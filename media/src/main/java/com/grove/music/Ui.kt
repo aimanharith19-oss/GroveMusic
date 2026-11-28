@@ -2414,7 +2414,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                     val target = if (v < 0) -size.width.toFloat() else size.width.toFloat()
                     val was = curId
                     scope.launch {
-                        drag.animateTo(target, tween(170, easing = LinearEasing))
+                        drag.animateTo(target, tween(120, easing = LinearEasing))
                         exitId = was; exitFrom = target
                         if (v < 0) nextFn() else prevFn()
                         delay(900)
@@ -2427,9 +2427,12 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
     }) {
         val w = constraints.maxWidth.toFloat()
         // 1 · the album cover fills the whole phone, drifting slowly (Ken Burns)
+        // the next songs' covers are decoded ahead of time, so the new cover is there the moment the song changes
+        val upNext = conn.queue.value.take(2).mapNotNull { it.second.mediaMetadata.artworkUri }
+        LaunchedEffect(item.mediaId, upNext) { upNext.forEach { u -> ctx.imageLoader.enqueue(coverRequest(ctx, u)) } }
         AnimatedContent(item.mediaId to md.artworkUri, contentKey = { it.first }, transitionSpec = {
-            (slideInHorizontally(tween(560, easing = WpEase)) { it * dir } + fadeIn(tween(320))) togetherWith
-                (slideOutHorizontally(tween(480, easing = WpEase)) { -it * dir / 2 } + fadeOut(tween(440)))
+            (slideInHorizontally(tween(300, easing = WpEase)) { it * dir } + fadeIn(tween(160))) togetherWith
+                (slideOutHorizontally(tween(260, easing = WpEase)) { -it * dir / 2 } + fadeOut(tween(220)))
         }, label = "cover") { (id, uri) ->
             Box(Modifier.fillMaxSize().graphicsLayer {
                 val x = when (id) { exitId -> exitFrom; curId -> drag.value; else -> 0f }
@@ -2438,7 +2441,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                 alpha = 1f - abs(x) / w * 0.5f
             }.background(accent)) {
                 Icon(Icons.Rounded.MusicNote, null, tint = White.copy(alpha = 0.3f), modifier = Modifier.align(Alignment.Center).size(120.dp))
-                if (uri != null) AsyncImage(uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                if (uri != null) AsyncImage(coverRequest(ctx, uri), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
         }
         // 2 · tint: accent wash over the cover, deep accent-black rising from the bottom
@@ -3165,3 +3168,9 @@ private fun ForYouStats(vm: MusicViewModel, accent: Color) {
         }
     }
 }
+
+
+/** One fixed-size request for the big player cover: decoded once, kept in memory, shared with the preload. */
+fun coverRequest(ctx: android.content.Context, uri: android.net.Uri) = coil.request.ImageRequest.Builder(ctx)
+    .data(uri).size(1080, 1080).memoryCacheKey("cover:$uri").placeholderMemoryCacheKey("cover:$uri")
+    .crossfade(false).allowHardware(true).build()
