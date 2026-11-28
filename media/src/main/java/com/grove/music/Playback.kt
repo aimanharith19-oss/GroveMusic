@@ -249,11 +249,11 @@ class PlaybackService : MediaLibraryService() {
         val ms = xPrefs.crossfade * 1000L
         if (ms <= 0 || perfectNow || !player.isPlaying) { blendJob?.cancel(); player.volume = 1f; skip(); return }
         blendJob?.cancel(); fader?.stop()
-        val half = (ms / 4).coerceIn(150L, 600L)
+        val half = (ms / 4).coerceIn(150L, 350L)
         blendJob = scope.launch {
             try {
                 val steps = (half / 20).toInt().coerceAtLeast(1)
-                for (i in steps downTo 1) { player.volume = i.toFloat() / steps; kotlinx.coroutines.delay(20) }
+                // change song straight away (the cover and title follow instantly), then fade the new one in
                 player.volume = 0f
                 skip()
                 var waited = 0
