@@ -1352,7 +1352,7 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
                 }
             }
             val subs = listOf("${x.music.top(period, 9999).sumOf { it.second }} plays", "${x.watch.top(period, 9999).size} watched",
-                "${x.comics.chapters} chapters", "${x.book.top.size} books")
+                "${x.comics.chapters} chapters", "${x.book.started} books")
             parts.chunked(2).forEachIndexed { r, row ->
                 Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEachIndexed { j, (l, v) ->
@@ -1426,7 +1426,7 @@ private fun ComicStats(accent: Color) {
         item {
             var rs by remember { mutableStateOf<Books.ReadStats?>(null) }
             LaunchedEffect(Unit) { rs = withContext(Dispatchers.IO) { Books.ReadStats(Books.history(ctx)) } }
-            if (rs?.chapters == 0) Text("read some comics — your reading stats will show up here", color = Dim, fontSize = 16.sp)
+            if (rs?.chapters == 0) Text(BookBridge.lastError?.let { "couldn't read the comic library: $it" } ?: "read some comics — your reading stats will show up here", color = Dim, fontSize = 16.sp)
             rs?.takeIf { it.chapters > 0 }?.let { r ->
                 SectionLabel("comics read", accent, Modifier.padding(top = 14.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1437,7 +1437,7 @@ private fun ComicStats(accent: Color) {
                         }
                     }
                 }
-                Text("${r.chapters} chapters read", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                Text("${r.chapters} chapters · ${r.books} comics read", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 r.top.forEachIndexed { i, (b, ms, ch) ->
                     Row(Modifier.fillMaxWidth().tilt { Books.openBook(ctx, b.mangaId) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = if (i < 3) accent else Dim, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.width(30.dp))
@@ -1464,7 +1464,7 @@ private fun BookStats(accent: Color) {
     val x = b ?: return
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         item {
-            if (x.total == 0L) Text("read a book in the book tab — your reading stats will show up here", color = Dim, fontSize = 16.sp)
+            if (x.started == 0) Text("read a book in the book tab — your reading stats will show up here", color = Dim, fontSize = 16.sp)
             else {
                 SectionLabel("books read", accent)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1475,6 +1475,7 @@ private fun BookStats(accent: Color) {
                         }
                     }
                 }
+                Text("${x.started} books started · ${x.finished} finished", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                 SectionLabel("most read", accent, Modifier.padding(top = 14.dp))
                 x.top.forEachIndexed { i, (t, ms, pr) ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {

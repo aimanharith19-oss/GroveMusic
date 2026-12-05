@@ -21,6 +21,8 @@ object BookBridge {
     val deep = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     /** runs a read-only query on Grove Book's own database connection; rows of strings */
     var sql: ((String, Int) -> List<Array<String?>>)? = null
+    /** last database error, shown in stats when nothing could be read */
+    @Volatile var lastError: String? = null
 }
 
 data class BookRead(
@@ -39,13 +41,19 @@ object Books {
         return if (f.exists()) f else url
     }
 
-    private fun rows(q: String, cols: Int): List<Array<String?>> = runCatching { BookBridge.sql?.invoke(q, cols) }.getOrNull().orEmpty()
+    private fun rows(q: String, cols: Int): List<Array<String?>> {
+        val f = BookBridge.sql ?: run { BookBridge.lastError = "comic library not ready"; return emptyList() }
+        return runCatching { f(q, cols) }.onSuccess { BookBridge.lastError = null }
+            .onFailure { BookBridge.lastError = it.message ?: it.javaClass.simpleName }.getOrNull().orEmpty()
+    }
 
     /** every history row, newest first */
     fun history(ctx: Context): List<BookRead> = rows("""
-        SELECT m.id, COALESCE(m.user_title, m.remote_title), m.remote_cover, c.id, c.remote_name, h.read_at, h.read_duration
-        FROM history h JOIN chapter c ON c.id = h.chapter_id JOIN manga m ON m.id = h.manga_id
-        ORDER BY h.read_at DESC""".trimIndent(), 7).map { r ->
+        SELECT CAST(m.id AS TEXT), CAST(COALESCE(m.user_title, m.remote_title) AS TEXT), CAST(m.remote_cover AS TEXT),
+          CAST(c.id AS TEXT), CAST(c.remote_name AS TEXT), CAST(COALESCE(h.read_at, 0) AS TEXT), CAST(COALESCE(h.read_duration, 0) AS TEXT)
+        FROM chapter c JOIN manga m ON m.id = c.manga_id LEFT JOIN history h ON h.chapter_id = c.id
+        WHERE h.id IS NOT NULL OR c.user_read = 1
+        ORDER BY COALESCE(h.read_at, 0) DESC""".trimIndent(), 7).map { r ->
         BookRead(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toLongOrNull() ?: 0, r[4] ?: "",
             r[5]?.toLongOrNull() ?: 0, r[6]?.toLongOrNull() ?: 0)
     }
@@ -54,15 +62,15 @@ object Books {
 
     /** books in the library (favourites), A–Z, with unread chapter count */
     fun library(ctx: Context): List<Lib> = rows("""
-        SELECT m.id, COALESCE(m.user_title, m.remote_title), m.remote_cover,
-          (SELECT COUNT(*) FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 0)
+        SELECT CAST(m.id AS TEXT), CAST(COALESCE(m.user_title, m.remote_title) AS TEXT), CAST(m.remote_cover AS TEXT),
+          CAST((SELECT COUNT(*) FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 0) AS TEXT)
         FROM manga m WHERE m.user_favorite_at IS NOT NULL ORDER BY 2 COLLATE NOCASE""".trimIndent(), 4).map { r ->
         Lib(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toIntOrNull() ?: 0)
     }
 
     /** unread chapters fetched in the last week for books in the library (the "updates" badge) */
     fun newChapters(ctx: Context): Int = rows("""
-        SELECT COUNT(*) FROM chapter c JOIN manga m ON m.id = c.manga_id
+        SELECT CAST(COUNT(*) AS TEXT) FROM chapter c JOIN manga m ON m.id = c.manga_id
         WHERE m.user_favorite_at IS NOT NULL AND c.user_read = 0 AND c.state_date_fetch > ${System.currentTimeMillis() - 7L * 86_400_000}""".trimIndent(), 1)
         .firstOrNull()?.get(0)?.toIntOrNull() ?: 0
 
@@ -90,14 +98,16 @@ object Books {
             when (f) { Calendar.DAY_OF_YEAR -> get(Calendar.YEAR) * 1000 + get(Calendar.DAY_OF_YEAR); Calendar.MONTH -> get(Calendar.YEAR) * 100 + get(Calendar.MONTH); else -> get(Calendar.YEAR) } }
         private val now = System.currentTimeMillis()
         private val r = h.filter { it.lastRead > 0 }
+        private val all = h
         val total = r.sumOf { it.readMs }
         val today = r.filter { k(it.lastRead, Calendar.DAY_OF_YEAR) == k(now, Calendar.DAY_OF_YEAR) }.sumOf { it.readMs }
         val month = r.filter { k(it.lastRead, Calendar.MONTH) == k(now, Calendar.MONTH) }.sumOf { it.readMs }
         val year = r.filter { k(it.lastRead, Calendar.YEAR) == k(now, Calendar.YEAR) }.sumOf { it.readMs }
         fun of(period: String) = when (period) { "today" -> today; "month" -> month; "year" -> year; else -> total }
-        val chapters = r.size
+        val chapters = all.size
+        val books = all.distinctBy { it.mangaId }.size
         /** (book, ms, chapters) most read */
-        val top = r.groupBy { it.mangaId }.map { (_, l) -> Triple(l.first(), l.sumOf { it.readMs }, l.size) }.sortedByDescending { it.second }.take(5)
+        val top = all.groupBy { it.mangaId }.map { (_, l) -> Triple(l.first(), l.sumOf { it.readMs }, l.size) }.sortedWith(compareByDescending<Triple<BookRead, Long, Int>> { it.second }.thenByDescending { it.third }).take(5)
     }
 }
 
@@ -111,13 +121,17 @@ class BookTime(ctx: Context) {
     val year = days.filter { it.first.year == now.year }.sumOf { it.second }
     val total = p.filterKeys { it.startsWith("time:") }.values.sumOf { (it as Number).toLong() }
     fun of(period: String) = when (period) { "today" -> today; "month" -> month; "year" -> year; else -> total }
+    private fun pct(uri: String): Int? { val pages = (p["pages:$uri"] as? Number)?.toInt() ?: 0; val page = (p["page:$uri"] as? Number)?.toInt() ?: 0
+        return if (pages > 0) ((page + 1) * 100 / pages).coerceIn(0, 100) else null }
+    /** every book opened in the book tab (has a saved page or reading time) */
+    private val opened = p.keys.mapNotNull { k -> when { k.startsWith("time:") -> k.drop(5); k.startsWith("page:") -> k.drop(5); else -> null } }.distinct()
+    val started = opened.size
+    val finished = opened.count { (pct(it) ?: 0) >= 100 }
     /** (title, ms, progress%) most read, all time */
-    val top = p.filterKeys { it.startsWith("time:") }.map { (k, v) ->
-        val uri = k.drop(5)
+    val top = opened.map { uri ->
         val name = Uri.decode(uri).substringAfterLast('/').substringAfterLast(':').substringBeforeLast('.')
-        val pages = (p["pages:$uri"] as? Int) ?: 0; val page = (p["page:$uri"] as? Int) ?: 0
-        Triple(name, (v as Number).toLong(), if (pages > 0) ((page + 1) * 100 / pages).coerceIn(0, 100) else null)
-    }.sortedByDescending { it.second }.take(5)
+        Triple(name, (p["time:$uri"] as? Number)?.toLong() ?: 0L, pct(uri))
+    }.sortedWith(compareByDescending<Triple<String, Long, Int?>> { it.second }.thenByDescending { it.third ?: 0 }).take(5)
 }
 
 /** Back up / restore GroveMedia's own music & video data (playlists, likes, pins, stats, settings, saved info). */
