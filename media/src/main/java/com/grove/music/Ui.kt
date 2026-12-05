@@ -1426,6 +1426,7 @@ private fun ComicStats(accent: Color) {
         item {
             var rs by remember { mutableStateOf<Books.ReadStats?>(null) }
             LaunchedEffect(Unit) { rs = withContext(Dispatchers.IO) { Books.ReadStats(Books.history(ctx)) } }
+            if (rs == null) Text("counting…", color = Dim, fontSize = 16.sp)
             if (rs?.chapters == 0) Text(BookBridge.lastError?.let { "couldn't read the comic library: $it" } ?: "read some comics — your reading stats will show up here", color = Dim, fontSize = 16.sp)
             rs?.takeIf { it.chapters > 0 }?.let { r ->
                 SectionLabel("comics read", accent, Modifier.padding(top = 14.dp))

@@ -41,14 +41,27 @@ object Books {
         return if (f.exists()) f else url
     }
 
-    private fun rows(q: String, cols: Int): List<Array<String?>> {
-        val f = BookBridge.sql ?: run { BookBridge.lastError = "comic library not ready"; return emptyList() }
-        return runCatching { f(q, cols) }.onSuccess { BookBridge.lastError = null }
-            .onFailure { BookBridge.lastError = it.message ?: it.javaClass.simpleName }.getOrNull().orEmpty()
+    /** reads the comic library straight from its database file (read-only); falls back to the app's own connection */
+    private fun rows(ctx: Context, q: String, cols: Int): List<Array<String?>> {
+        val f = ctx.getDatabasePath("tachiyomi.db")
+        val direct = if (f.exists()) runCatching {
+            android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null,
+                android.database.sqlite.SQLiteDatabase.OPEN_READONLY or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
+                db.rawQuery(q, null).use { c ->
+                    val out = ArrayList<Array<String?>>()
+                    while (c.moveToNext()) out += Array(cols) { i -> if (c.isNull(i)) null else c.getString(i) }
+                    out
+                }
+            }
+        } else Result.failure(IllegalStateException("comic library is empty"))
+        direct.onSuccess { BookBridge.lastError = null; return it }
+        val b = BookBridge.sql ?: run { BookBridge.lastError = direct.exceptionOrNull()?.message; return emptyList() }
+        return runCatching { b(q, cols) }.onSuccess { BookBridge.lastError = null }
+            .onFailure { BookBridge.lastError = direct.exceptionOrNull()?.message ?: it.message }.getOrNull().orEmpty()
     }
 
     /** every history row, newest first */
-    fun history(ctx: Context): List<BookRead> = rows("""
+    fun history(ctx: Context): List<BookRead> = rows(ctx, """
         SELECT CAST(m.id AS TEXT), CAST(COALESCE(m.user_title, m.remote_title) AS TEXT), CAST(m.remote_cover AS TEXT),
           CAST(c.id AS TEXT), CAST(c.remote_name AS TEXT), CAST(COALESCE(h.read_at, 0) AS TEXT), CAST(COALESCE(h.read_duration, 0) AS TEXT)
         FROM chapter c JOIN manga m ON m.id = c.manga_id LEFT JOIN history h ON h.chapter_id = c.id
@@ -61,7 +74,7 @@ object Books {
     data class Lib(val id: Long, val title: String, val cover: Any?, val unread: Int)
 
     /** books in the library (favourites), A–Z, with unread chapter count */
-    fun library(ctx: Context): List<Lib> = rows("""
+    fun library(ctx: Context): List<Lib> = rows(ctx, """
         SELECT CAST(m.id AS TEXT), CAST(COALESCE(m.user_title, m.remote_title) AS TEXT), CAST(m.remote_cover AS TEXT),
           CAST((SELECT COUNT(*) FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 0) AS TEXT)
         FROM manga m WHERE m.user_favorite_at IS NOT NULL ORDER BY 2 COLLATE NOCASE""".trimIndent(), 4).map { r ->
@@ -69,7 +82,7 @@ object Books {
     }
 
     /** unread chapters fetched in the last week for books in the library (the "updates" badge) */
-    fun newChapters(ctx: Context): Int = rows("""
+    fun newChapters(ctx: Context): Int = rows(ctx, """
         SELECT CAST(COUNT(*) AS TEXT) FROM chapter c JOIN manga m ON m.id = c.manga_id
         WHERE m.user_favorite_at IS NOT NULL AND c.user_read = 0 AND c.state_date_fetch > ${System.currentTimeMillis() - 7L * 86_400_000}""".trimIndent(), 1)
         .firstOrNull()?.get(0)?.toIntOrNull() ?: 0

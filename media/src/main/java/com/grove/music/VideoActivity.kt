@@ -118,6 +118,21 @@ class VideoActivity : ComponentActivity() {
 
     /** audio only: keep the sound going in the background with no picture */
     private val audioOnly = mutableStateOf(false)
+    /** setting (button in the player): leaving the player keeps the video's sound going, e.g. while reading comics or books */
+    private val keep by lazy { mutableStateOf(getSharedPreferences("grove", MODE_PRIVATE).getBoolean("video_keep_playing", false)) }
+    private fun setKeep(on: Boolean) {
+        keep.value = on
+        getSharedPreferences("grove", MODE_PRIVATE).edit().putBoolean("video_keep_playing", on).apply()
+        pipParams(true)
+        android.widget.Toast.makeText(this, if (on) "keeps playing when you leave the player" else "pauses when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
+    }
+    /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
+    private fun leave() {
+        if (!keep.value || !pPlaying) { finish(); return }
+        audioOnly.value = true
+        refresh()
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }
 
     private fun refresh() {
         val st = android.media.session.PlaybackState.Builder()
@@ -187,6 +202,7 @@ class VideoActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = leave() })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -391,7 +407,7 @@ class VideoActivity : ComponentActivity() {
         val r = (vw.toFloat() / vh).coerceIn(0.42f, 2.38f)
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000))
         // swiping home with the gesture bar drops the video into picture-in-picture
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto && !audioOnly.value).setSeamlessResizeEnabled(true)
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto && !audioOnly.value && !keep.value).setSeamlessResizeEnabled(true)
         return b.build().also { setPictureInPictureParams(it) }
     }
 
@@ -404,7 +420,7 @@ class VideoActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (audioOnly.value) return
+        if (audioOnly.value || keep.value) return
         if (Build.VERSION.SDK_INT in 26..30 && pPlaying) pipParams(true)?.let { enterPictureInPictureMode(it) }
     }
 
@@ -437,7 +453,9 @@ class VideoActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         savePos()
-        if (!inPip.value && !audioOnly.value && !isFinishing) pPause()
+        if (!inPip.value && !audioOnly.value && !isFinishing) {
+            if (keep.value && pPlaying) { audioOnly.value = true; refresh() } else pPause()
+        }
     }
 
     override fun onDestroy() {
@@ -599,7 +617,7 @@ class VideoActivity : ComponentActivity() {
                     // header: Grove style — small caps label, big light lowercase title
                     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout).then(if (split) Modifier else Modifier.statusBarsPadding())
                         .padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.Top) {
-                        Btn(Icons.AutoMirrored.Rounded.ArrowBack, outline = false) { finish() }
+                        Btn(Icons.AutoMirrored.Rounded.ArrowBack, outline = false) { leave() }
                         Column(Modifier.weight(1f).padding(start = 6.dp)) {
                             if (!split) Text("NOW PLAYING · VIDEO", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp,
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 1.sp)
@@ -607,6 +625,11 @@ class VideoActivity : ComponentActivity() {
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = if (split) 1 else 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = if (split) 10.dp else 0.dp))
                         }
+                        // keep playing when leaving the player (reading comics / books, other apps)
+                        Text(if (keep.value) "keep playing · on" else "keep playing · off", color = if (keep.value) Color.White else Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)
+                                .border(1.dp, Color.White.copy(alpha = if (keep.value) 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .pointerInput(Unit) { detectTapGestures { setKeep(!keep.value) } }.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
                         .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = if (split) 10.dp else 20.dp, vertical = if (split) 2.dp else 12.dp)) {
