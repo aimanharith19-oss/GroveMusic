@@ -25,6 +25,11 @@ class MediaStatsProvider : ContentProvider() {
             return c
         }
         val period = selection?.takeIf { it in setOf("today", "month", "year", "all") } ?: "month"
+        // any failure goes back to the launcher with its reason (shown on the card), instead of a silent nothing
+        return runCatching { stats(ctx, period) }.getOrElse { throw IllegalStateException("GroveMedia stats: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
+    }
+
+    private fun stats(ctx: android.content.Context, period: String): Cursor {
         val music = Stats(StatsLog.read(ctx))
         val watch = Stats(StatsLog.readWatch(ctx))
         val comics = runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(5_000) { Books.ReadStats(Books.history(ctx)) } } }.getOrNull()
