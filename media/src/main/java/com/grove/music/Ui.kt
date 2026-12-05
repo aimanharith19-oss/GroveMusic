@@ -1319,7 +1319,7 @@ fun StatsPage(vm: MusicViewModel, accent: Color) {
     }
 }
 
-private class AllData(val music: Stats, val watch: Stats, val comics: Books.ReadStats, val book: BookTime)
+private class AllData(val music: Stats, val watch: Stats, val comics: ComicTime, val book: BookTime)
 
 @Composable
 private fun AllStats(vm: MusicViewModel, accent: Color) {
@@ -1327,7 +1327,7 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
     var d by remember { mutableStateOf<AllData?>(null) }
     var period by rememberTab("stats_period", "month")
     LaunchedEffect(Unit) { d = withContext(Dispatchers.IO) {
-        AllData(Stats(StatsLog.read(ctx)), Stats(StatsLog.readWatch(ctx)), Books.ReadStats(Books.history(ctx)), BookTime(ctx)) } }
+        AllData(Stats(StatsLog.read(ctx)), Stats(StatsLog.readWatch(ctx)), ComicTime(ctx), BookTime(ctx)) } }
     val x = d ?: run { EmptyMsg("loading…"); return }
     fun ms(s: Stats) = when (period) { "today" -> s.todayMs; "month" -> s.monthMs; "year" -> s.yearMs; else -> s.totalMs }
     val parts = listOf("music" to ms(x.music), "videos" to ms(x.watch), "comics" to x.comics.of(period), "book" to x.book.of(period))
@@ -1377,7 +1377,7 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
             x.music.top(period, 1).firstOrNull()?.let { (id, n, _) -> TopRow(Icons.Rounded.MusicNote, songs[id]?.title ?: "song", "song · $n plays") }
             x.watch.top(period, 1).firstOrNull()?.let { (id, _, m) ->
                 TopRow(Icons.Rounded.Movie, vm.videos.value.firstOrNull { it.id == id }?.parsed?.title ?: "video", "video · ${hrs(m)}") }
-            x.comics.top.firstOrNull()?.let { (b, m, ch) -> TopRow(Icons.AutoMirrored.Rounded.MenuBook, b.title, "comic · $ch chapters · ${hrs(m)}") }
+            x.comics.top.firstOrNull()?.let { c -> TopRow(Icons.AutoMirrored.Rounded.MenuBook, c.title, "comic · ${c.chapters} chapters · ${hrs(c.ms)}") }
             x.book.top.firstOrNull()?.let { (t, m, _) -> TopRow(Icons.Rounded.Book, t, "book · ${hrs(m)}") }
             if (total == 0L) Text("nothing yet in this period", color = Dim, fontSize = 14.sp)
         }
@@ -1390,7 +1390,9 @@ private fun VideoStats(vm: MusicViewModel, accent: Color) {
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         // videos
         item {
-            val w = remember { Stats(StatsLog.readWatch(ctx)) }
+            var ws by remember { mutableStateOf<Stats?>(null) }
+            LaunchedEffect(Unit) { ws = withContext(Dispatchers.IO) { Stats(StatsLog.readWatch(ctx)) } }
+            val w = ws ?: run { Text("loading…", color = Dim, fontSize = 16.sp); return@item }
             if (w.all.isEmpty()) Text("watch something — your video stats will show up here", color = Dim, fontSize = 16.sp)
             else {
                 SectionLabel("videos watched", accent, Modifier.padding(top = 14.dp))
@@ -1418,40 +1420,79 @@ private fun VideoStats(vm: MusicViewModel, accent: Color) {
     }
 }
 
+/** little 14-day bar chart (oldest → today) */
+@Composable
+private fun DayBars(days: List<Pair<java.time.LocalDate, Long>>, accent: Color) {
+    val max = days.maxOfOrNull { it.second }?.coerceAtLeast(1) ?: 1
+    Row(Modifier.fillMaxWidth().height(70.dp).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(3.dp), verticalAlignment = Alignment.Bottom) {
+        days.forEachIndexed { i, (_, v) ->
+            Box(Modifier.weight(1f).fillMaxHeight((v.toFloat() / max).coerceAtLeast(0.03f))
+                .background(if (i == days.lastIndex) accent else lerp(accent, Color.Black, 0.45f)))
+        }
+    }
+    Row(Modifier.fillMaxWidth()) {
+        Text("2 weeks ago", color = Dim, fontSize = 10.sp, modifier = Modifier.weight(1f))
+        Text("today", color = Dim, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun PeriodTiles(accent: Color, vals: List<Pair<String, Long>>) {
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        vals.forEachIndexed { i, (l, v) ->
+            Column(Modifier.weight(1f).background(if (i == vals.lastIndex) accent else lerp(accent, Color.Black, 0.55f)).padding(8.dp)) {
+                Text(hrs(v), color = White, fontSize = 18.sp, fontWeight = FontWeight.Light, maxLines = 1)
+                Text(l, color = White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Comics: kept by GroveMedia's own comic reader log — opens instantly, never waits on the comic database. */
 @Composable
 private fun ComicStats(accent: Color) {
     val ctx = LocalContext.current
+    var c by remember { mutableStateOf<ComicTime?>(null) }
+    LaunchedEffect(Unit) {
+        c = withContext(Dispatchers.IO) { ComicTime(ctx) }
+        // first time: bring in what was read before (from the comic history), in the background
+        val sp = ctx.getSharedPreferences("grove_comics", Context.MODE_PRIVATE)
+        if (!sp.getBoolean("imported", false)) {
+            val h = withContext(Dispatchers.IO) { runCatching { Books.history(ctx) }.getOrDefault(emptyList()) }
+            if (h.isNotEmpty()) withContext(Dispatchers.IO) {
+                h.forEach { r -> ComicLog.add(ctx, r.mangaId, r.title, (r.cover as? String), r.chapterId, r.chapter, 0) }
+                h.groupBy { it.mangaId }.forEach { (id, l) -> sp.edit().putLong("time:$id", sp.getLong("time:$id", 0) + l.sumOf { it.readMs })
+                    .putLong("last:$id", l.maxOf { it.lastRead }).apply() }
+                // reading time by day
+                h.filter { it.lastRead > 0 && it.readMs > 0 }.groupBy { java.time.Instant.ofEpochMilli(it.lastRead).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() }
+                    .forEach { (d, l) -> sp.edit().putLong("day:$d", sp.getLong("day:$d", 0) + l.sumOf { it.readMs }).apply() }
+                sp.edit().putBoolean("imported", true).apply()
+                c = ComicTime(ctx)
+            }
+        }
+    }
+    val x = c ?: run { Text("loading…", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(20.dp)); return }
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-        // books
         item {
-            var rs by remember { mutableStateOf<Books.ReadStats?>(null) }
-            LaunchedEffect(Unit) { rs = withContext(Dispatchers.IO) { Books.ReadStats(Books.history(ctx)) } }
-            if (rs == null) Text("counting…", color = Dim, fontSize = 16.sp)
-            if (rs?.chapters == 0) Text(BookBridge.lastError?.let { "couldn't read the comic library: $it" } ?: "read some comics — your reading stats will show up here", color = Dim, fontSize = 16.sp)
-            rs?.takeIf { it.chapters > 0 }?.let { r ->
-                SectionLabel("comics read", accent, Modifier.padding(top = 14.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("today" to r.today, "this month" to r.month, "this year" to r.year, "all time" to r.total).forEachIndexed { i, (l, v) ->
-                        Column(Modifier.weight(1f).background(if (i == 3) accent else lerp(accent, Color.Black, 0.55f)).padding(8.dp)) {
-                            Text(hrs(v), color = White, fontSize = 18.sp, fontWeight = FontWeight.Light, maxLines = 1)
-                            Text(l, color = White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
-                        }
-                    }
+            if (x.comics == 0) { Text("open a chapter in comics — your reading stats will show up here", color = Dim, fontSize = 16.sp); return@item }
+            SectionLabel("comics read", accent, Modifier.padding(top = 14.dp))
+            PeriodTiles(accent, listOf("today" to x.today, "this month" to x.month, "this year" to x.year, "all time" to x.total))
+            Text("${x.chapters} chapters · ${x.comics} comics", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            DayBars(x.daily, accent)
+            SectionLabel("most read", accent, Modifier.padding(top = 14.dp))
+        }
+        items(x.top.size) { i ->
+            val b = x.top[i]
+            Row(Modifier.fillMaxWidth().tilt { Books.openBook(ctx, b.id) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${i + 1}", color = if (i < 3) accent else Dim, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.width(30.dp))
+                Box(Modifier.width(34.dp).height(50.dp).background(lerp(accent, Color.Black, 0.4f))) {
+                    if (b.cover != null) AsyncImage(b.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 }
-                Text("${r.chapters} chapters · ${r.books} comics read", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                r.top.forEachIndexed { i, (b, ms, ch) ->
-                    Row(Modifier.fillMaxWidth().tilt { Books.openBook(ctx, b.mangaId) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", color = if (i < 3) accent else Dim, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.width(30.dp))
-                        Box(Modifier.width(34.dp).height(50.dp).background(lerp(accent, Color.Black, 0.4f))) {
-                            if (b.cover != null) AsyncImage(b.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
-                        }
-                        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-                            Text(b.title, color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("$ch chapters", color = Dim, fontSize = 11.sp)
-                        }
-                        Text(hrs(ms), color = Dim, fontSize = 12.sp)
-                    }
+                Column(Modifier.padding(start = 10.dp).weight(1f)) {
+                    Text(b.title, color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text("${b.chapters} chapters" + (b.chapter?.let { " · last: $it" } ?: ""), color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                Text(hrs(b.ms), color = Dim, fontSize = 12.sp)
             }
         }
     }
@@ -1462,31 +1503,23 @@ private fun BookStats(accent: Color) {
     val ctx = LocalContext.current
     var b by remember { mutableStateOf<BookTime?>(null) }
     LaunchedEffect(Unit) { b = withContext(Dispatchers.IO) { BookTime(ctx) } }
-    val x = b ?: return
+    val x = b ?: run { Text("loading…", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(20.dp)); return }
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         item {
-            if (x.started == 0) Text("read a book in the book tab — your reading stats will show up here", color = Dim, fontSize = 16.sp)
-            else {
-                SectionLabel("books read", accent)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("today" to x.today, "this month" to x.month, "this year" to x.year, "all time" to x.total).forEachIndexed { i, (l, v) ->
-                        Column(Modifier.weight(1f).background(if (i == 3) accent else lerp(accent, Color.Black, 0.55f)).padding(8.dp)) {
-                            Text(hrs(v), color = White, fontSize = 18.sp, fontWeight = FontWeight.Light, maxLines = 1)
-                            Text(l, color = White.copy(alpha = 0.75f), fontSize = 11.sp, maxLines = 1)
-                        }
+            if (x.started == 0) { Text("open a book in the book tab — your reading stats will show up here", color = Dim, fontSize = 16.sp); return@item }
+            SectionLabel("books read", accent, Modifier.padding(top = 14.dp))
+            PeriodTiles(accent, listOf("today" to x.today, "this month" to x.month, "this year" to x.year, "all time" to x.total))
+            Text("${x.started} books started · ${x.finished} finished", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+            DayBars(x.daily, accent)
+            SectionLabel("most read", accent, Modifier.padding(top = 14.dp))
+            x.top.forEachIndexed { i, (t, ms, pr) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${i + 1}", color = if (i < 3) accent else Dim, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.width(30.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(t, color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (pr != null) Text("$pr% read", color = Dim, fontSize = 11.sp)
                     }
-                }
-                Text("${x.started} books started · ${x.finished} finished", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
-                SectionLabel("most read", accent, Modifier.padding(top = 14.dp))
-                x.top.forEachIndexed { i, (t, ms, pr) ->
-                    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("${i + 1}", color = if (i < 3) accent else Dim, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.width(30.dp))
-                        Column(Modifier.weight(1f)) {
-                            Text(t, color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            if (pr != null) Text("$pr% read", color = Dim, fontSize = 11.sp)
-                        }
-                        Text(hrs(ms), color = Dim, fontSize = 12.sp)
-                    }
+                    Text(hrs(ms), color = Dim, fontSize = 12.sp)
                 }
             }
         }

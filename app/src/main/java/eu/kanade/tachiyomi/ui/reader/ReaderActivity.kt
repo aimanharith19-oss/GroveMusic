@@ -486,7 +486,20 @@ class ReaderActivity : BaseActivity() {
 
     override fun onPause() {
         viewModel.saveHistory()
+        groveLog()
         super.onPause()
+    }
+
+    // GroveMedia stats: reading time and chapters, kept by GroveMedia itself
+    private var groveStart = 0L
+    private fun groveLog() {
+        runCatching {
+            val m = viewModel.manga ?: return
+            val ch = viewModel.state.value.currentChapter?.chapter
+            val ms = if (groveStart > 0) System.currentTimeMillis() - groveStart else 0L
+            com.grove.music.ComicLog.add(this, m.id, m.title, m.thumbnailUrl, ch?.id, ch?.name, ms)
+        }
+        groveStart = System.currentTimeMillis()
     }
 
     /**
@@ -495,6 +508,7 @@ class ReaderActivity : BaseActivity() {
      */
     override fun onResume() {
         super.onResume()
+        groveStart = System.currentTimeMillis()
         viewModel.restartReadTimer()
         setMenuVisibility(viewModel.state.value.menuVisible)
     }
@@ -1021,6 +1035,7 @@ class ReaderActivity : BaseActivity() {
     @SuppressLint("RestrictedApi")
     private fun setChapters(viewerChapters: ViewerChapters) {
         binding.readerContainer.removeView(loadingIndicator)
+        groveLog() // a new chapter: count it, and the time spent so far
         // SY -->
         val state = viewModel.state.value
         if (state.indexChapterToShift != null && state.indexPageToShift != null) {

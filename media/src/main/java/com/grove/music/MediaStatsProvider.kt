@@ -32,7 +32,7 @@ class MediaStatsProvider : ContentProvider() {
     private fun stats(ctx: android.content.Context, period: String): Cursor {
         val music = Stats(StatsLog.read(ctx))
         val watch = Stats(StatsLog.readWatch(ctx))
-        val comics = runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(5_000) { Books.ReadStats(Books.history(ctx)) } } }.getOrNull()
+        val comics = runCatching { ComicTime(ctx) }.getOrNull()
         val book = runCatching { BookTime(ctx) }.getOrNull()
         fun ms(s: Stats) = when (period) { "today" -> s.todayMs; "month" -> s.monthMs; "year" -> s.yearMs; else -> s.totalMs }
         val topSong = music.top(period, 1).firstOrNull()
@@ -56,7 +56,7 @@ class MediaStatsProvider : ContentProvider() {
             book?.of(period) ?: 0L, book?.top?.size ?: 0,
             topSong?.let { title(ctx, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.first) }, topSong?.second ?: 0,
             topVideo?.let { title(ctx, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.first) }, topVideo?.third ?: 0L,
-            comics?.top?.firstOrNull()?.first?.title,
+            comics?.top?.firstOrNull()?.title,
             book?.top?.firstOrNull()?.first,
             songArt, topArtist?.key, topArtist?.value ?: 0, artistArt,
             topSong?.let { info[it.first]?.first },

@@ -123,6 +123,8 @@ class BookTime(ctx: Context) {
     val month = days.filter { it.first.year == now.year && it.first.month == now.month }.sumOf { it.second }
     val year = days.filter { it.first.year == now.year }.sumOf { it.second }
     val total = p.filterKeys { it.startsWith("time:") }.values.sumOf { (it as Number).toLong() }
+    /** last 14 days, oldest first */
+    val daily = (13 downTo 0).map { now.minusDays(it.toLong()).let { d -> d to (days.firstOrNull { it.first == d }?.second ?: 0L) } }
     fun of(period: String) = when (period) { "today" -> today; "month" -> month; "year" -> year; else -> total }
     private fun pct(uri: String): Int? { val pages = (p["pages:$uri"] as? Number)?.toInt() ?: 0; val page = (p["page:$uri"] as? Number)?.toInt() ?: 0
         return if (pages > 0) ((page + 1) * 100 / pages).coerceIn(0, 100) else null }
