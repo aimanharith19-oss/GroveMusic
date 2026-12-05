@@ -26,6 +26,16 @@ class MediaStatsProvider : ContentProvider() {
         fun ms(s: Stats) = when (period) { "today" -> s.todayMs; "month" -> s.monthMs; "year" -> s.yearMs; else -> s.totalMs }
         val topSong = music.top(period, 1).firstOrNull()
         val topVideo = watch.top(period, 1).firstOrNull()
+        // pictures for the launcher: the top song's album cover and the top artist's photo (served by ArtProvider)
+        val songs = music.top(period, 9999)
+        val info = songInfo(ctx, songs.map { it.first })
+        val songArt = topSong?.let { info[it.first]?.second }?.let { ArtProvider.album(it).toString() }
+        val byArtist = HashMap<String, Int>()
+        for ((id, plays, _) in songs) info[id]?.first?.takeIf { it.isNotBlank() && it != "<unknown>" }?.let { a ->
+            val n = ArtistRepository.primary(a); byArtist[n] = (byArtist[n] ?: 0) + plays }
+        val topArtist = byArtist.maxByOrNull { it.value }
+        val artistArt = topArtist?.let { runCatching { ArtistRepository.cached(ctx, it.key)?.image }.getOrNull() }
+            ?.takeIf { it.isNotBlank() }?.let { ArtProvider.url(it).toString() }
         val c = MatrixCursor(COLUMNS, 1)
         c.addRow(arrayOf<Any?>(
             period,
@@ -37,6 +47,8 @@ class MediaStatsProvider : ContentProvider() {
             topVideo?.let { title(ctx, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.first) }, topVideo?.third ?: 0L,
             comics?.top?.firstOrNull()?.first?.title,
             book?.top?.firstOrNull()?.first,
+            songArt, topArtist?.key, topArtist?.value ?: 0, artistArt,
+            topSong?.let { info[it.first]?.first },
         ))
         return c
     }
@@ -47,6 +59,22 @@ class MediaStatsProvider : ContentProvider() {
         }
     }.getOrNull()
 
+    /** song id → (artist, album id), in one query */
+    private fun songInfo(ctx: android.content.Context, ids: List<Long>): Map<Long, Pair<String?, Long>> {
+        if (ids.isEmpty()) return emptyMap()
+        val out = HashMap<Long, Pair<String?, Long>>()
+        runCatching {
+            ids.chunked(500).forEach { part ->
+                ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM_ID),
+                    MediaStore.Audio.Media._ID + " IN (" + part.joinToString(",") + ")", null, null)?.use {
+                    while (it.moveToNext()) out[it.getLong(0)] = it.getString(1) to it.getLong(2)
+                }
+            }
+        }
+        return out
+    }
+
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
@@ -54,6 +82,7 @@ class MediaStatsProvider : ContentProvider() {
 
     companion object {
         val COLUMNS = arrayOf("period", "music_ms", "music_plays", "videos_ms", "videos_watched", "comics_ms", "comics_chapters",
-            "book_ms", "books", "top_song", "top_song_plays", "top_video", "top_video_ms", "top_comic", "top_book")
+            "book_ms", "books", "top_song", "top_song_plays", "top_video", "top_video_ms", "top_comic", "top_book",
+            "top_song_art", "top_artist", "top_artist_plays", "top_artist_art", "top_song_artist")
     }
 }
