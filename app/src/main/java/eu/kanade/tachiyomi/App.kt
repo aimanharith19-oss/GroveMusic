@@ -159,16 +159,14 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         eu.kanade.tachiyomi.ui.grovemedia.OnlineImpl.install(applicationContext)
         runCatching { com.grove.music.ComicUpdateWorker.schedule(applicationContext) }
         com.grove.music.BookBridge.sql = { sql, cols ->
-            // the books database driver is asynchronous: await each step (callers are already off the main thread)
-            kotlinx.coroutines.runBlocking {
-                applicationContext.appGraph.sqlDriver.executeQuery(null, sql, { c: app.cash.sqldelight.db.SqlCursor ->
-                    app.cash.sqldelight.db.QueryResult.AsyncValue {
-                        val out = ArrayList<Array<String?>>()
-                        while (c.next().await()) out += Array(cols) { i -> c.getString(i) }
-                        out
-                    }
-                }, 0).await()
-            }
+            // the books database driver is asynchronous: await each step
+            applicationContext.appGraph.sqlDriver.executeQuery(null, sql, { c: app.cash.sqldelight.db.SqlCursor ->
+                app.cash.sqldelight.db.QueryResult.AsyncValue {
+                    val out = ArrayList<Array<String?>>()
+                    while (c.next().await()) out += Array(cols) { i -> c.getString(i) }
+                    out
+                }
+            }, 0).await()
         }
         com.grove.music.BookBridge.rescan = { ctx ->
             kotlinx.coroutines.MainScope().launch {

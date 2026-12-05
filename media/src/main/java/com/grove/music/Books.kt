@@ -20,7 +20,7 @@ object BookBridge {
     /** true while a Grove Book screen has opened something on top (a book, settings…) — GroveMedia then hides its headers */
     val deep = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     /** runs a read-only query on Grove Book's own database connection; rows of strings */
-    var sql: ((String, Int) -> List<Array<String?>>)? = null
+    var sql: (suspend (String, Int) -> List<Array<String?>>)? = null
     /** last database error, shown in stats when nothing could be read */
     @Volatile var lastError: String? = null
 }
@@ -41,23 +41,16 @@ object Books {
         return if (f.exists()) f else url
     }
 
-    /** reads the comic library straight from its database file (read-only); falls back to the app's own connection */
+    /** reads the comic library through the app's own (asynchronous) database connection, never a second one */
     private fun rows(ctx: Context, q: String, cols: Int): List<Array<String?>> {
-        val f = ctx.getDatabasePath("tachiyomi.db")
-        val direct = if (f.exists()) runCatching {
-            android.database.sqlite.SQLiteDatabase.openDatabase(f.path, null,
-                android.database.sqlite.SQLiteDatabase.OPEN_READONLY or android.database.sqlite.SQLiteDatabase.NO_LOCALIZED_COLLATORS).use { db ->
-                db.rawQuery(q, null).use { c ->
-                    val out = ArrayList<Array<String?>>()
-                    while (c.moveToNext()) out += Array(cols) { i -> if (c.isNull(i)) null else c.getString(i) }
-                    out
-                }
+        val b = BookBridge.sql ?: run { BookBridge.lastError = "comic library not ready"; return emptyList() }
+        return runCatching {
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                kotlinx.coroutines.withTimeout(10_000) { b(q, cols) }
             }
-        } else Result.failure(IllegalStateException("comic library is empty"))
-        direct.onSuccess { BookBridge.lastError = null; return it }
-        val b = BookBridge.sql ?: run { BookBridge.lastError = direct.exceptionOrNull()?.message; return emptyList() }
-        return runCatching { b(q, cols) }.onSuccess { BookBridge.lastError = null }
-            .onFailure { BookBridge.lastError = direct.exceptionOrNull()?.message ?: it.message }.getOrNull().orEmpty()
+        }.onSuccess { BookBridge.lastError = null }
+            .onFailure { BookBridge.lastError = if (it is kotlinx.coroutines.TimeoutCancellationException) "the comic library took too long to answer" else it.message ?: it.javaClass.simpleName }
+            .getOrNull().orEmpty()
     }
 
     /** every history row, newest first */
