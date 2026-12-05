@@ -21,7 +21,7 @@ class MediaStatsProvider : ContentProvider() {
         val period = selection?.takeIf { it in setOf("today", "month", "year", "all") } ?: "month"
         val music = Stats(StatsLog.read(ctx))
         val watch = Stats(StatsLog.readWatch(ctx))
-        val comics = runCatching { Books.ReadStats(Books.history(ctx)) }.getOrNull()
+        val comics = runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(5_000) { Books.ReadStats(Books.history(ctx)) } } }.getOrNull()
         val book = runCatching { BookTime(ctx) }.getOrNull()
         fun ms(s: Stats) = when (period) { "today" -> s.todayMs; "month" -> s.monthMs; "year" -> s.yearMs; else -> s.totalMs }
         val topSong = music.top(period, 1).firstOrNull()

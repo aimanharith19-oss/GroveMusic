@@ -1,5 +1,6 @@
 package com.grove.music
 
+import kotlinx.coroutines.sync.withLock
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -43,34 +44,41 @@ object Books {
         return if (f.exists()) f else url
     }
 
-    /** runs one of the typed queries through the app's own database connection, never a second one */
-    private fun rows(key: String): List<Array<String?>> {
+    /** runs one of the typed queries through the app's own database connection (suspends, never blocks a thread) */
+    private suspend fun rows(key: String): List<Array<String?>> {
         val b = BookBridge.query ?: run { BookBridge.lastError = "comic library not ready"; return emptyList() }
-        return runCatching {
-            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.withTimeout(15_000) { b(key) } }
-        }.onSuccess { BookBridge.lastError = null }
-            .onFailure { BookBridge.lastError = if (it is kotlinx.coroutines.TimeoutCancellationException) "the comic library took too long to answer" else "${it.javaClass.simpleName}: ${it.message}" }
-            .getOrNull().orEmpty()
+        return try {
+            kotlinx.coroutines.withTimeout(20_000) { b(key) }.also { BookBridge.lastError = null }
+        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+            BookBridge.lastError = "the comic library took too long to answer"; emptyList()
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
+        } catch (e: Throwable) { BookBridge.lastError = "${e.javaClass.simpleName}: ${e.message}"; emptyList() }
     }
 
+    // a short cache so home, widget, stats and the launcher don't all ask at once
+    private var histCache: Pair<Long, List<BookRead>>? = null
+    private val histLock = kotlinx.coroutines.sync.Mutex()
+
     /** every chapter read (history or marked read), newest first */
-    fun history(ctx: Context): List<BookRead> = rows("read").map { r ->
-        BookRead(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toLongOrNull() ?: 0, r[4] ?: "",
-            r[5]?.toLongOrNull() ?: 0, r[6]?.toLongOrNull() ?: 0)
+    suspend fun history(ctx: Context): List<BookRead> = histLock.withLock {
+        histCache?.takeIf { System.currentTimeMillis() - it.first < 30_000 }?.second ?: rows("read").map { r ->
+            BookRead(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toLongOrNull() ?: 0, r[4] ?: "",
+                r[5]?.toLongOrNull() ?: 0, r[6]?.toLongOrNull() ?: 0)
+        }.also { if (BookBridge.lastError == null) histCache = System.currentTimeMillis() to it }
     }
 
     data class Lib(val id: Long, val title: String, val cover: Any?, val unread: Int)
 
     /** books in the library (favourites), A–Z, with unread chapter count */
-    fun library(ctx: Context): List<Lib> = rows("library").map { r ->
+    suspend fun library(ctx: Context): List<Lib> = rows("library").map { r ->
         Lib(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toIntOrNull() ?: 0)
     }
 
     /** unread chapters fetched in the last week for books in the library (the "updates" badge) */
-    fun newChapters(ctx: Context): Int = rows("new:${System.currentTimeMillis() - 7L * 86_400_000}").firstOrNull()?.get(0)?.toIntOrNull() ?: 0
+    suspend fun newChapters(ctx: Context): Int = rows("new:${System.currentTimeMillis() - 7L * 86_400_000}").firstOrNull()?.get(0)?.toIntOrNull() ?: 0
 
     /** last read chapter of each book, newest first */
-    fun recent(ctx: Context, n: Int = 15) = history(ctx).filter { it.lastRead > 0 }.distinctBy { it.mangaId }.take(n)
+    suspend fun recent(ctx: Context, n: Int = 15) = history(ctx).filter { it.lastRead > 0 }.distinctBy { it.mangaId }.take(n)
 
     fun openReader(ctx: Context, b: BookRead) = runCatching {
         ctx.startActivity(Intent().setClassName(ctx.packageName, "eu.kanade.tachiyomi.ui.reader.ReaderActivity")
