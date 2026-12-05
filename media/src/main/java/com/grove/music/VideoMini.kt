@@ -64,6 +64,25 @@ object VideoMini {
         val pfd: android.os.ParcelFileDescriptor?,
     )
     val held = mutableStateOf<Held?>(null)
+    /** the screen currently showing the mini window (GroveMedia, or a comic / book reader on top of it) */
+    val host = mutableStateOf(0)
+    /** bumps each time a screen takes the window, so it makes a fresh picture surface */
+    val tick = androidx.compose.runtime.mutableIntStateOf(0)
+    /** the picture view VLC is drawing into now */
+    internal var attached: Any? = null
+
+    /** show the mini window on top of another screen too (comic and book readers) */
+    fun attachTo(a: androidx.activity.ComponentActivity) {
+        val root = a.findViewById<android.view.ViewGroup>(android.R.id.content) ?: return
+        root.addView(androidx.compose.ui.platform.ComposeView(a).apply {
+            setContent {
+                androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
+                    VideoMiniOverlay(Color(Prefs(a).accent), androidx.compose.ui.Modifier.align(Alignment.BottomEnd)
+                        .padding(end = 12.dp, bottom = 96.dp))
+                }
+            }
+        }, android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
+    }
 
     fun hold(h: Held) {
         held.value = h
@@ -102,6 +121,18 @@ object VideoMini {
 fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
     val h = VideoMini.held.value ?: return
     val ctx = LocalContext.current
+    // only the screen in front shows it; each screen takes it when it comes to the front
+    val me = System.identityHashCode(ctx)
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    androidx.compose.runtime.DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME && VideoMini.host.value != me) { VideoMini.host.value = me; VideoMini.tick.intValue++ }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (VideoMini.host.value != 0 && VideoMini.host.value != me) return
+    val tick = VideoMini.tick.intValue
     var playing by remember(h) { mutableStateOf(true) }
     LaunchedEffect(h) { while (true) { playing = VideoMini.playing(h); delay(400) } }
     var ox by remember { mutableFloatStateOf(0f) }
@@ -112,16 +143,20 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
         .pointerInput(h) { detectDragGestures { ch, d -> ch.consume(); ox += d.x; oy += d.y } }) {
         Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black)
             .pointerInput(h) { detectTapGestures { expand(ctx, h) } }) {
+            androidx.compose.runtime.key(tick) {
             if (h.exo != null) AndroidView({ c -> androidx.media3.ui.PlayerView(c).apply { useController = false; player = h.exo } },
                 Modifier.fillMaxSize(), onRelease = { it.player = null })
             else AndroidView({ c -> VLCVideoLayout(c).also {
+                    runCatching { h.vlc.detachViews() }
                     runCatching { h.vlc.attachViews(it, null, false, false) }
+                    VideoMini.attached = it
                     // redraw the picture on this new (small) surface
                     android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
                         if (VideoMini.held.value === h) runCatching { h.vlc.setVideoTrackEnabled(false); h.vlc.setVideoTrackEnabled(true) }
                     }, 250)
                 } },
-                Modifier.fillMaxSize(), onRelease = { if (VideoMini.held.value === h) runCatching { h.vlc.detachViews() } })
+                Modifier.fillMaxSize(), onRelease = { if (VideoMini.held.value === h && VideoMini.attached === it) runCatching { h.vlc.detachViews(); VideoMini.attached = null } })
+            }
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(h.title.lowercase(), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,

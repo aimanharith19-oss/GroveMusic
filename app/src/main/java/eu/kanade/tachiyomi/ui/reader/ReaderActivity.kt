@@ -208,6 +208,7 @@ class ReaderActivity : BaseActivity() {
 
         binding = ReaderActivityBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        com.grove.music.VideoMini.attachTo(this) // the mini video keeps showing while reading
         binding.setComposeOverlay()
 
         if (!viewModel.hasValidArgs) {

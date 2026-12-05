@@ -101,6 +101,7 @@ class OfflineReaderActivity : ComponentActivity() {
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
         setContentView(root)
+        com.grove.music.VideoMini.attachTo(this) // the mini video keeps showing while reading
         load(OfflineLibrary.lastPage(this, uri))
     }
 
