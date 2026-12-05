@@ -179,6 +179,7 @@ sealed interface Screen {
     data object Playing : Screen
     data object Settings : Screen
     data object NoInfo : Screen
+    data object Duplicates : Screen
     data class Artist(val name: String) : Screen
     data class PlaylistView(val id: String) : Screen
     data object Search : Screen
@@ -255,6 +256,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                     is Screen.Show -> ShowScreen(s.name, vm, accent, open)
                     is Screen.PersonView -> PersonScreen(s.id, vm, accent, open)
                     is Screen.EditTags -> EditTagsScreen(s.songId, vm, accent) { forward = false; stack = stack.dropLast(1) }
+                    Screen.Duplicates -> DuplicatesScreen(vm, accent)
                     is Screen.PlaylistView -> PlaylistScreen(s.id, vm, conn, accent, open) { forward = false; stack = stack.dropLast(1) }
                 }
                 }
@@ -682,6 +684,7 @@ fun HomeScreen(
                 "shuffle all" to { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) },
                 "rescan library" to { vm.rescanAll(cctx); Unit },
                 "songs with no info" to { open(Screen.NoInfo) },
+                "find duplicate songs" to { open(Screen.Duplicates) },
                 "settings" to { open(Screen.Settings) },
             ).forEach { (label, act) ->
                 Text(label, color = White, fontSize = 24.sp, fontWeight = FontWeight.Light,
@@ -805,7 +808,8 @@ fun ComicsPage(accent: Color) {
     val ctx = LocalContext.current
     var sub by rememberTab("comics", "library")
     var updates by remember { mutableStateOf(0) }
-    LaunchedEffect(Unit) { updates = withContext(Dispatchers.IO) { Books.newChapters(ctx) } }
+    // how many new chapters are waiting (refreshed while the comics tab is open, e.g. after an update check)
+    LaunchedEffect(sub) { while (true) { updates = withContext(Dispatchers.IO) { Books.newChapters(ctx) }; kotlinx.coroutines.delay(20_000) } }
     val deep = BookBridge.deep.values.any { it }
     Column(Modifier.fillMaxSize()) {
         AnimatedVisibility(!deep && sub == "library") {
@@ -813,7 +817,7 @@ fun ComicsPage(accent: Color) {
         }
         key(sub) { BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth()) }
         AnimatedVisibility(!deep) {
-            SubPivot(listOf("library", "updates", "history", "browse", "more"), sub, accent, { if (it == "updates") updates else 0 }) { sub = it }
+            SubPivot(listOf("library", if (updates > 0) "updates · $updates" else "updates", "history", "browse", "more").map { it }, if (sub == "updates" && updates > 0) "updates · $updates" else sub, accent) { sub = it.substringBefore(" ·") }
         }
     }
 }
@@ -1766,6 +1770,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                 row("new videos", newest)
             }
         }
+        item { ContinueWatching(vm, accent) }
         item { HomeForToday(vm, accent) }
         item { ContinueReading(accent, Modifier.padding(top = 14.dp)) }
         if (rediscover.size >= 5) item {
@@ -2100,6 +2105,8 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
             color = Dim, fontSize = 12.sp)
         Toggle("swipe down to mini player", "swipe the now playing screen or a video down to shrink it, like the YouTube app (videos float in picture-in-picture)",
             prefs.swipeMini) { prefs.swipeMini = it }
+        Toggle("fill in song info automatically", "songs missing their artist, album, year, genre or cover get it from the internet by themselves (each song once)",
+            prefs.autoTags) { prefs.autoTags = it }
         // ── icon style
         SectionLabel("icon style", accent, Modifier.padding(top = 18.dp))
         var iconStyle by remember { mutableStateOf(prefs.iconStyle) }
@@ -3019,7 +3026,7 @@ private fun HomePicks(vm: MusicViewModel, conn: PlayerConnection, accent: Color,
             }.padding(horizontal = 16.dp, vertical = 9.dp))
         }
         if (updates.isNotEmpty()) {
-            SectionLabel("new chapters", accent)
+            SectionLabel("${updates.sumOf { it.unread }} new chapters · ${updates.size} comics", accent)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(updates, key = { it.id }) { f ->
                     Column(Modifier.width(96.dp).tilt(onLongClick = { Peek.comic(ctx, f) }) { Books.openBook(ctx, f.id) }) {
@@ -3145,7 +3152,8 @@ private fun ForYouStats(vm: MusicViewModel, accent: Color) {
             val mx = p.weights.values.maxOrNull() ?: 1.0
             p.weights.entries.sortedByDescending { it.value }.forEach { (k, v) ->
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("same $k", color = White, fontSize = 13.sp, modifier = Modifier.width(120.dp))
+                    Text(when (k) { "song" -> "favourite songs"; "time" -> "time of day"; "session" -> "played together"; else -> "same $k" },
+                        color = White, fontSize = 13.sp, modifier = Modifier.width(120.dp))
                     Box(Modifier.weight(1f).height(10.dp).background(White.copy(alpha = 0.08f))) {
                         Box(Modifier.fillMaxWidth((v / mx).toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().background(lerp(accent, White, 0.35f)))
                     }

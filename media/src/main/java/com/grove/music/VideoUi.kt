@@ -302,6 +302,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val noKey = Prefs(ctx).tmdbKey.isBlank()
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         if (videos.isEmpty()) item { Text("no videos found on your phone", color = D, fontSize = 16.sp) }
+        item { ContinueWatching(vm, accent) }
         if (noKey && movies.isNotEmpty()) item {
             Text("add a free TMDB key in settings to get movie posters, cast and info (TV shows work without it)",
                 color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
@@ -748,5 +749,63 @@ fun PersonScreen(id: String, vm: MusicViewModel, accent: Color, open: (Screen) -
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+
+/** One "continue watching" entry: what to play, and how to describe it. */
+class Resume(val v: Video, val label: String, val sub: String, val at: Long)
+
+/**
+ * Last shows and videos you watched, newest first. A show you stopped in the middle resumes that
+ * episode; a show whose episode you finished goes on to the next one (next season too).
+ */
+fun resumeList(ctx: Context, all: List<Video>): List<Resume> {
+    val last = ctx.getSharedPreferences("video_last", Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> k.toLongOrNull()?.let { it to (v as? Long ?: 0L) } }.toMap()
+    if (last.isEmpty()) return emptyList()
+    val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE)
+    val byId = all.associateBy { it.id }
+    fun left(v: Video, p: Long) = ((v.duration - p) / 60000).coerceAtLeast(1).let { if (it >= 60) "${it / 60}h ${it % 60}m left" else "$it min left" }
+    val out = ArrayList<Resume>(); val seenShows = HashSet<String>()
+    for ((id, at) in last.entries.sortedByDescending { it.value }) {
+        val v = byId[id] ?: continue
+        val p = pos.getLong(id.toString(), 0)
+        if (v.parsed.isEpisode) {
+            val show = v.parsed.title.lowercase()
+            if (!seenShows.add(show)) continue
+            val label = v.parsed.title
+            if (p > 5000) out += Resume(v, label, "S%02dE%02d · ${left(v, p)}".format(v.parsed.season ?: 0, v.parsed.episode ?: 0), at)
+            else VideoQueue.next(v.id)?.let { n -> out += Resume(n, label, "next · S%02dE%02d".format(n.parsed.season ?: 0, n.parsed.episode ?: 0), at) }
+        } else if (p > 5000) out += Resume(v, v.parsed.title.ifBlank { v.name }, left(v, p), at)
+        if (out.size >= 12) break
+    }
+    return out
+}
+
+/** Row of shows / videos to pick up where you left off. */
+@Composable
+fun ContinueWatching(vm: MusicViewModel, accent: Color, modifier: Modifier = Modifier) {
+    val ctx = LocalContext.current
+    val ver = WatchVersion.intValue
+    val all = vm.videos.value
+    val list = remember(all, ver) { resumeList(ctx, all) }
+    if (list.isEmpty()) return
+    Column(modifier) {
+        SectionLabel("continue watching", accent, Modifier.padding(top = 10.dp))
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(list, key = { it.v.id }) { r ->
+                Column(Modifier.width(180.dp).tilt(onLongClick = { Peek.video(ctx, r.v) { VideoActivity.open(ctx, r.v, VideoQueue.label(r.v)) } }) {
+                    VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else r.label)
+                }) {
+                    Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                        VideoThumb(r.v, Modifier.matchParentSize())
+                        Icon(Icons.Rounded.PlayArrow, null, tint = W, modifier = Modifier.align(Alignment.Center).size(34.dp)
+                            .background(Color.Black.copy(alpha = 0.45f), CircleShape).padding(4.dp))
+                    }
+                    Text(r.label, color = W, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                    Text(r.sub, color = D, fontSize = 11.sp, maxLines = 1)
+                }
+            }
+        }
     }
 }

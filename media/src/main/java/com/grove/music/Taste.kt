@@ -22,7 +22,11 @@ object Taste {
     )
     class Pick(val song: Song, val score: Double, val why: String)
 
-    private val DEFAULT = mapOf("artist" to 1.0, "genre" to 0.7, "era" to 0.4, "album" to 0.3)
+    private val DEFAULT = mapOf("artist" to 1.0, "genre" to 0.7, "era" to 0.4, "album" to 0.3, "song" to 0.6, "time" to 0.4, "session" to 0.5)
+
+    /** time of day: 0 night (0–5), 1 morning (6–11), 2 afternoon (12–17), 3 evening (18–23) */
+    private fun slot(ts: Long) = java.util.Calendar.getInstance().apply { timeInMillis = ts }.get(java.util.Calendar.HOUR_OF_DAY) / 6
+    private val SLOT = listOf("night", "morning", "afternoon", "evening")
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("taste", Context.MODE_PRIVATE)
 
     fun weights(ctx: Context): Map<String, Double> {
@@ -34,12 +38,29 @@ object Taste {
     private fun decadeOf(s: Song) = s.year.takeIf { it in 1900..2100 }?.let { it / 10 * 10 }
 
     private class Raw(val a: Map<String, Double>, val g: Map<String, Double>, val d: Map<Int, Double>, val al: Map<String, Double>,
-                      val listens: Int, val skips: Int)
+                      val listens: Int, val skips: Int,
+                      /** each song: finished listens count for it, skips against it */
+                      val song: Map<Long, Double> = emptyMap(),
+                      /** genre / artist liked at each time of day */
+                      val slotG: Map<Int, Map<String, Double>> = emptyMap(), val slotA: Map<Int, Map<String, Double>> = emptyMap(),
+                      /** songs you play close together: a → (b → how often) */
+                      val co: Map<Long, Map<Long, Double>> = emptyMap())
 
     private fun raw(plays: List<Play>, byId: Map<Long, Song>): Raw {
         val now = System.currentTimeMillis()
         val a = HashMap<String, Double>(); val g = HashMap<String, Double>(); val d = HashMap<Int, Double>(); val al = HashMap<String, Double>()
+        val song = HashMap<Long, Double>()
+        val slotG = HashMap<Int, HashMap<String, Double>>(); val slotA = HashMap<Int, HashMap<String, Double>>()
+        val co = HashMap<Long, HashMap<Long, Double>>()
         var listens = 0; var skips = 0
+        // listening sessions (a gap of 30 min starts a new one): songs played near each other go together
+        val good = plays.filter { p -> byId[p.id]?.let { !(p.ms < 30_000 && it.duration > 60_000) } == true }.sortedBy { it.ts }
+        for (i in good.indices) for (j in (i + 1)..minOf(i + 3, good.lastIndex)) {
+            if (good[j].ts - good[i].ts > 30 * 60_000L || good[i].id == good[j].id) continue
+            val w = 1.0 / (j - i)
+            co.getOrPut(good[i].id) { HashMap() }.merge(good[j].id, w, Double::plus)
+            co.getOrPut(good[j].id) { HashMap() }.merge(good[i].id, w * 0.6, Double::plus)
+        }
         for (p in plays) {
             val s = byId[p.id] ?: continue
             val fade = 0.5.pow((now - p.ts) / (45 * 86_400_000.0))
@@ -49,10 +70,18 @@ object Taste {
             val w = signal * fade
             ArtistRepository.split(s.artist).forEach { a.merge(it.lowercase(), w, Double::plus) }
             genreOf(s)?.let { g.merge(it, w, Double::plus) }
+            song.merge(s.id, if (skipped) -1.0 * fade else fade, Double::plus)
+            val sl = slot(p.ts)
+            genreOf(s)?.let { slotG.getOrPut(sl) { HashMap() }.merge(it, w, Double::plus) }
+            slotA.getOrPut(sl) { HashMap() }.merge(ArtistRepository.primary(s.artist).lowercase(), w, Double::plus)
             decadeOf(s)?.let { d.merge(it, w, Double::plus) }
             if (s.album != "unknown album") al.merge(s.album.lowercase(), w * 0.5, Double::plus)
         }
-        return Raw(a.norm(), g.norm(), d.norm(), al.norm(), listens, skips)
+        val songMax = song.values.maxOrNull()?.takeIf { it > 0 } ?: 1.0
+        return Raw(a.norm(), g.norm(), d.norm(), al.norm(), listens, skips,
+            song.mapValues { (it.value / songMax).coerceIn(-1.0, 1.0) },
+            slotG.mapValues { it.value.norm() }, slotA.mapValues { it.value.norm() },
+            co.mapValues { (_, m) -> m.norm() })
     }
 
     private fun <K> Map<K, Double>.norm(): Map<K, Double> { val m = values.maxOrNull()?.takeIf { it > 0 } ?: return this; return mapValues { it.value / m } }
@@ -80,12 +109,19 @@ object Taste {
         val count = plays.filter { now - it.ts < 30 * 86_400_000L }.groupingBy { it.id }.eachCount()
         val last = plays.groupBy { it.id }.mapValues { e -> e.value.maxOf { it.ts } }
         val rnd = kotlin.random.Random(now / 86_400_000L)
+        val sl = slot(now)
+        // what you've been playing in the last 2 hours steers the picks towards songs that go with it
+        val recentIds = plays.filter { now - it.ts < 2 * 3_600_000L }.sortedByDescending { it.ts }.map { it.id }.distinct().take(5)
         val picks = songs.map { s ->
             val parts = linkedMapOf(
                 "artist" to (ArtistRepository.split(s.artist).maxOfOrNull { r.a[it.lowercase()] ?: 0.0 } ?: 0.0) * w["artist"]!!,
                 "genre" to (genreOf(s)?.let { r.g[it] } ?: 0.0) * w["genre"]!!,
                 "era" to (decadeOf(s)?.let { r.d[it] } ?: 0.0) * w["era"]!!,
                 "album" to (r.al[s.album.lowercase()] ?: 0.0) * w["album"]!!,
+                "song" to (r.song[s.id] ?: 0.0) * w["song"]!!,
+                "time" to maxOf(genreOf(s)?.let { r.slotG[sl]?.get(it) } ?: 0.0,
+                    r.slotA[sl]?.get(ArtistRepository.primary(s.artist).lowercase()) ?: 0.0) * w["time"]!!,
+                "session" to (recentIds.mapIndexed { i, id -> (r.co[id]?.get(s.id) ?: 0.0) / (i + 1) }.maxOrNull() ?: 0.0) * w["session"]!!,
             )
             var score = parts.values.sum()
             val heard = last[s.id]
@@ -99,6 +135,9 @@ object Taste {
                 top.key == "artist" -> "you listen to ${ArtistRepository.primary(s.artist)}"
                 top.key == "genre" -> "you like ${genreOf(s)}"
                 top.key == "era" -> "more from the ${decadeOf(s)}s"
+                top.key == "song" -> "one of your favourites"
+                top.key == "time" -> "what you like in the ${SLOT[sl]}"
+                top.key == "session" -> "goes with what you just played"
                 else -> "from ${s.album}"
             } + if (heard == null) " · never played" else ""
             Triple(s, score, top?.key ?: "new") to why

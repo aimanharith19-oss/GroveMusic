@@ -374,9 +374,15 @@ class VideoActivity : ComponentActivity() {
         if (videoId == 0L || !::player.isInitialized) return
         StatsLog.recordWatch(this, watchStart, videoId, watched); watched = 0; watchStart = System.currentTimeMillis()
         val t = pTime; val len = pLen
+        val done = len > 0 && t > len - 30_000
         getSharedPreferences("video_pos", MODE_PRIVATE).edit().apply {
-            if (len > 0 && t > len - 30_000) remove(videoId.toString()) else putLong(videoId.toString(), t)
+            if (done) remove(videoId.toString()) else putLong(videoId.toString(), t)
         }.apply()
+        // when it was last watched (for "continue watching"), and whether it was finished
+        if (t > 5000 || done) getSharedPreferences("video_last", MODE_PRIVATE).edit().putLong(videoId.toString(), System.currentTimeMillis()).apply()
+        if (done) getSharedPreferences("grove", MODE_PRIVATE).let { p ->
+            p.edit().putStringSet("watched_eps", (p.getStringSet("watched_eps", emptySet()) ?: emptySet()) + videoId.toString()).apply()
+        }
         WatchVersion.intValue++
     }
 
@@ -485,7 +491,16 @@ class VideoActivity : ComponentActivity() {
         val swipeMini = remember { Prefs(this@VideoActivity).swipeMini }
         var downY by remember { mutableFloatStateOf(0f) }
         val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
-        val eps = remember(title.value) { VideoQueue.all.firstOrNull { it.id == videoId }?.let { VideoQueue.episodes(it) } ?: emptyList() }
+        val cur = remember(title.value) { VideoQueue.all.firstOrNull { it.id == videoId } }
+        // TV show: its episodes; a movie / other video: all your movies (music videos left out)
+        val eps = remember(title.value) {
+            when {
+                cur == null -> emptyList()
+                cur.parsed.isEpisode -> VideoQueue.episodes(cur)
+                else -> VideoQueue.all.filter { !it.parsed.isEpisode && !isMusicVideo(this@VideoActivity, it, emptySet()) }
+                    .sortedBy { it.parsed.title.lowercase() }
+            }
+        }
         val split = portrait && eps.size > 1 && !pip
         // old YouTube app: the whole player (video + episode list) slides down together, the video shrinks
         // towards the bottom-right corner and the list fades, then it docks as the mini player
@@ -642,14 +657,15 @@ class VideoActivity : ComponentActivity() {
     @Composable
     private fun EpisodeList(eps: List<Video>, accent: Color, modifier: Modifier) {
         val cur = eps.indexOfFirst { it.id == videoId }.coerceAtLeast(0)
+        val isShow = eps.firstOrNull()?.parsed?.isEpisode == true
         val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (cur - 1).coerceAtLeast(0))
         LaunchedEffect(cur) { state.animateScrollToItem((cur - 1).coerceAtLeast(0)) }
         val watched = remember { getSharedPreferences("grove", MODE_PRIVATE).getStringSet("watched_eps", emptySet()) ?: emptySet() }
         Column(modifier.fillMaxWidth().navigationBarsPadding()) {
-            Text(eps[cur].parsed.title.lowercase(), color = Color.White, fontSize = 24.sp,
+            Text(if (isShow) eps[cur].parsed.title.lowercase() else "movies", color = Color.White, fontSize = 24.sp,
                 fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-            Text("${eps.size} episodes · the next one plays by itself", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
+            Text(if (isShow) "${eps.size} episodes · the next one plays by itself" else "${eps.size} to watch", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
                 modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
             androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
                 items(eps.size) { i ->
@@ -664,9 +680,12 @@ class VideoActivity : ComponentActivity() {
                                 .background(accent).padding(horizontal = 4.dp, vertical = 1.dp))
                         }
                         Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text("S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0), color = if (now) accent else Color.White,
+                            Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0)
+                                else e.parsed.title.ifBlank { e.name.substringBeforeLast('.') } + (e.parsed.year?.let { " ($it)" } ?: ""),
+                                color = if (now) accent else Color.White, maxLines = if (isShow) 1 else 2, overflow = TextOverflow.Ellipsis,
                                 fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                            Text(e.name.substringBeforeLast('.'), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (isShow) Text(e.name.substringBeforeLast('.'), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            else Text(t(e.duration), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                             if (e.id.toString() in watched && !now) Text("watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
                         }
                     }

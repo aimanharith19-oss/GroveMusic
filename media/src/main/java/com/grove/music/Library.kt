@@ -152,6 +152,24 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         apply()
         loading.value = false
         syncArtists()
+        autoFix()
+    }
+
+    private var autoRan = false
+    /** once per app start: songs with missing info get it from the internet automatically (each song tried once) */
+    private fun autoFix() {
+        val app = getApplication<Application>()
+        if (autoRan || !Prefs(app).autoTags) return
+        autoRan = true
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(8000)
+            val sp = app.getSharedPreferences("grove", Context.MODE_PRIVATE)
+            val tried = sp.getStringSet("autotag_tried", emptySet()) ?: emptySet()
+            val list = findMissing().filter { it.id.toString() !in tried }.take(80)
+            if (list.isEmpty()) return@launch
+            sp.edit().putStringSet("autotag_tried", tried + list.map { it.id.toString() }).apply()
+            fixMissing(list)
+        }
     }
 
     // ── fix songs with missing info (no cover / unknown artist or album) ──
@@ -352,6 +370,10 @@ class Prefs(ctx: Context) {
     var videoEngine: String
         get() = sp.getString("video_engine", "auto") ?: "auto"
         set(v) = sp.edit().putString("video_engine", v).apply()
+    /** fill in missing song info (artist, album, year, genre, cover) from the internet by itself */
+    var autoTags: Boolean
+        get() = sp.getBoolean("auto_tags", true)
+        set(v) = sp.edit().putBoolean("auto_tags", v).apply()
     var swipeMini: Boolean
         get() = sp.getBoolean("swipe_mini", true)
         set(v) = sp.edit().putBoolean("swipe_mini", v).apply()
