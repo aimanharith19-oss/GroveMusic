@@ -1,0 +1,24 @@
+-- GroveMedia: read-only queries for stats, home and widgets
+
+groveRead:
+SELECT m.id AS manga_id, COALESCE(m.user_title, m.remote_title) AS title, m.remote_cover AS cover,
+  c.id AS chapter_id, c.remote_name AS chapter_name,
+  CAST(COALESCE(h.read_at, 0) AS INTEGER) AS read_at, CAST(COALESCE(h.read_duration, 0) AS INTEGER) AS read_ms
+FROM chapter c JOIN manga m ON m.id = c.manga_id LEFT JOIN history h ON h.chapter_id = c.id
+WHERE h.id IS NOT NULL OR c.user_read = 1
+ORDER BY read_at DESC;
+
+groveLibrary:
+SELECT m.id, COALESCE(m.user_title, m.remote_title) AS title, m.remote_cover,
+  (SELECT COUNT(*) FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 0) AS unread
+FROM manga m WHERE m.user_favorite_at IS NOT NULL
+ORDER BY title COLLATE NOCASE;
+
+groveNewChapters:
+SELECT COUNT(*) FROM chapter c JOIN manga m ON m.id = c.manga_id
+WHERE m.user_favorite_at IS NOT NULL AND c.user_read = 0 AND CAST(c.state_date_fetch AS INTEGER) > :since;
+
+groveLegacy:
+SELECT source_id, remote_url, COALESCE(user_title, remote_title) AS title, COALESCE(user_thumbnail_url, remote_cover) AS cover,
+  CAST(remote_genre AS TEXT) AS genre
+FROM manga WHERE user_favorite_at IS NOT NULL;

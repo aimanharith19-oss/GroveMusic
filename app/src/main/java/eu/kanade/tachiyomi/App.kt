@@ -1,5 +1,7 @@
 package eu.kanade.tachiyomi
 
+import app.cash.sqldelight.async.coroutines.awaitAsList
+import app.cash.sqldelight.async.coroutines.awaitAsOne
 import mihon.app.di.appGraph
 import kotlinx.coroutines.launch
 
@@ -158,15 +160,17 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
         eu.kanade.tachiyomi.ui.grovemedia.MediaEmbed.install()
         eu.kanade.tachiyomi.ui.grovemedia.OnlineImpl.install(applicationContext)
         runCatching { com.grove.music.ComicUpdateWorker.schedule(applicationContext) }
-        com.grove.music.BookBridge.sql = { sql, cols ->
-            // the books database driver is asynchronous: await each step
-            applicationContext.appGraph.sqlDriver.executeQuery(null, sql, { c: app.cash.sqldelight.db.SqlCursor ->
-                app.cash.sqldelight.db.QueryResult.AsyncValue {
-                    val out = ArrayList<Array<String?>>()
-                    while (c.next().await()) out += Array(cols) { i -> c.getString(i) }
-                    out
+        com.grove.music.BookBridge.query = { key ->
+            val q = applicationContext.appGraph.groveDatabase.groveQueries
+            when {
+                key == "read" -> q.groveRead().awaitAsList().map {
+                    arrayOf(it.manga_id.toString(), it.title, it.cover, it.chapter_id.toString(), it.chapter_name, it.read_at?.toString(), it.read_ms?.toString())
                 }
-            }, 0).await()
+                key == "library" -> q.groveLibrary().awaitAsList().map { arrayOf(it.id.toString(), it.title, it.remote_cover, it.unread.toString()) }
+                key.startsWith("new:") -> listOf(arrayOf(q.groveNewChapters(key.drop(4).toLong()).awaitAsOne().toString()))
+                key == "legacy" -> q.groveLegacy().awaitAsList().map { arrayOf(it.source_id.toString(), it.remote_url, it.title, it.cover, it.genre) }
+                else -> emptyList()
+            }
         }
         com.grove.music.BookBridge.rescan = { ctx ->
             kotlinx.coroutines.MainScope().launch {

@@ -124,14 +124,14 @@ class VideoActivity : ComponentActivity() {
         keep.value = on
         getSharedPreferences("grove", MODE_PRIVATE).edit().putBoolean("video_keep_playing", on).apply()
         pipParams(true)
-        android.widget.Toast.makeText(this, if (on) "keeps playing when you leave the player" else "pauses when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, if (on) "leaving the player floats the video on top of comics, books and other apps" else "the video stops when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
     }
     /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
     private fun leave() {
         if (!keep.value || !pPlaying) { finish(); return }
-        audioOnly.value = true
-        refresh()
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        // float the video in a small window that stays on top of comics, books and other apps
+        if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null) enterPip()
+        else { audioOnly.value = true; refresh(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
     }
 
     private fun refresh() {
@@ -407,7 +407,7 @@ class VideoActivity : ComponentActivity() {
         val r = (vw.toFloat() / vh).coerceIn(0.42f, 2.38f)
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000))
         // swiping home with the gesture bar drops the video into picture-in-picture
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto && !audioOnly.value && !keep.value).setSeamlessResizeEnabled(true)
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto && !audioOnly.value).setSeamlessResizeEnabled(true)
         return b.build().also { setPictureInPictureParams(it) }
     }
 
@@ -420,8 +420,8 @@ class VideoActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (audioOnly.value || keep.value) return
-        if (Build.VERSION.SDK_INT in 26..30 && pPlaying) pipParams(true)?.let { enterPictureInPictureMode(it) }
+        if (audioOnly.value) return
+        if (Build.VERSION.SDK_INT in 26..30 && pPlaying || keep.value && pPlaying && Build.VERSION.SDK_INT >= 26 && !inPip.value) pipParams(true)?.let { enterPictureInPictureMode(it) }
     }
 
     /** portrait: keep the status bar (time, battery) at the top; landscape: true full screen */
@@ -626,7 +626,7 @@ class VideoActivity : ComponentActivity() {
                                 modifier = Modifier.padding(top = if (split) 10.dp else 0.dp))
                         }
                         // keep playing when leaving the player (reading comics / books, other apps)
-                        Text(if (keep.value) "keep playing · on" else "keep playing · off", color = if (keep.value) Color.White else Color.White.copy(alpha = 0.6f),
+                        Text(if (keep.value) "float · on" else "float · off", color = if (keep.value) Color.White else Color.White.copy(alpha = 0.6f),
                             fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)
                                 .border(1.dp, Color.White.copy(alpha = if (keep.value) 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                                 .pointerInput(Unit) { detectTapGestures { setKeep(!keep.value) } }.padding(horizontal = 10.dp, vertical = 4.dp))

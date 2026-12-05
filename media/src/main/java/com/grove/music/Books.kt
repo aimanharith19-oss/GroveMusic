@@ -21,6 +21,8 @@ object BookBridge {
     val deep = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
     /** runs a read-only query on Grove Book's own database connection; rows of strings */
     var sql: (suspend (String, Int) -> List<Array<String?>>)? = null
+    /** typed queries on Grove Book's database: "read", "library", "new:<since ms>", "legacy" — rows of strings */
+    var query: (suspend (String) -> List<Array<String?>>)? = null
     /** last database error, shown in stats when nothing could be read */
     @Volatile var lastError: String? = null
 }
@@ -41,25 +43,18 @@ object Books {
         return if (f.exists()) f else url
     }
 
-    /** reads the comic library through the app's own (asynchronous) database connection, never a second one */
-    private fun rows(ctx: Context, q: String, cols: Int): List<Array<String?>> {
-        val b = BookBridge.sql ?: run { BookBridge.lastError = "comic library not ready"; return emptyList() }
+    /** runs one of the typed queries through the app's own database connection, never a second one */
+    private fun rows(key: String): List<Array<String?>> {
+        val b = BookBridge.query ?: run { BookBridge.lastError = "comic library not ready"; return emptyList() }
         return runCatching {
-            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
-                kotlinx.coroutines.withTimeout(10_000) { b(q, cols) }
-            }
+            kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.withTimeout(15_000) { b(key) } }
         }.onSuccess { BookBridge.lastError = null }
-            .onFailure { BookBridge.lastError = if (it is kotlinx.coroutines.TimeoutCancellationException) "the comic library took too long to answer" else it.message ?: it.javaClass.simpleName }
+            .onFailure { BookBridge.lastError = if (it is kotlinx.coroutines.TimeoutCancellationException) "the comic library took too long to answer" else "${it.javaClass.simpleName}: ${it.message}" }
             .getOrNull().orEmpty()
     }
 
-    /** every history row, newest first */
-    fun history(ctx: Context): List<BookRead> = rows(ctx, """
-        SELECT CAST(m.id AS TEXT), CAST(COALESCE(m.user_title, m.remote_title) AS TEXT), CAST(m.remote_cover AS TEXT),
-          CAST(c.id AS TEXT), CAST(c.remote_name AS TEXT), CAST(COALESCE(h.read_at, 0) AS TEXT), CAST(COALESCE(h.read_duration, 0) AS TEXT)
-        FROM chapter c JOIN manga m ON m.id = c.manga_id LEFT JOIN history h ON h.chapter_id = c.id
-        WHERE h.id IS NOT NULL OR c.user_read = 1
-        ORDER BY COALESCE(h.read_at, 0) DESC""".trimIndent(), 7).map { r ->
+    /** every chapter read (history or marked read), newest first */
+    fun history(ctx: Context): List<BookRead> = rows("read").map { r ->
         BookRead(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toLongOrNull() ?: 0, r[4] ?: "",
             r[5]?.toLongOrNull() ?: 0, r[6]?.toLongOrNull() ?: 0)
     }
@@ -67,18 +62,12 @@ object Books {
     data class Lib(val id: Long, val title: String, val cover: Any?, val unread: Int)
 
     /** books in the library (favourites), A–Z, with unread chapter count */
-    fun library(ctx: Context): List<Lib> = rows(ctx, """
-        SELECT CAST(m.id AS TEXT), CAST(COALESCE(m.user_title, m.remote_title) AS TEXT), CAST(m.remote_cover AS TEXT),
-          CAST((SELECT COUNT(*) FROM chapter c WHERE c.manga_id = m.id AND c.user_read = 0) AS TEXT)
-        FROM manga m WHERE m.user_favorite_at IS NOT NULL ORDER BY 2 COLLATE NOCASE""".trimIndent(), 4).map { r ->
+    fun library(ctx: Context): List<Lib> = rows("library").map { r ->
         Lib(r[0]?.toLongOrNull() ?: 0, r[1] ?: "", cover(ctx, r[2]), r[3]?.toIntOrNull() ?: 0)
     }
 
     /** unread chapters fetched in the last week for books in the library (the "updates" badge) */
-    fun newChapters(ctx: Context): Int = rows(ctx, """
-        SELECT CAST(COUNT(*) AS TEXT) FROM chapter c JOIN manga m ON m.id = c.manga_id
-        WHERE m.user_favorite_at IS NOT NULL AND c.user_read = 0 AND c.state_date_fetch > ${System.currentTimeMillis() - 7L * 86_400_000}""".trimIndent(), 1)
-        .firstOrNull()?.get(0)?.toIntOrNull() ?: 0
+    fun newChapters(ctx: Context): Int = rows("new:${System.currentTimeMillis() - 7L * 86_400_000}").firstOrNull()?.get(0)?.toIntOrNull() ?: 0
 
     /** last read chapter of each book, newest first */
     fun recent(ctx: Context, n: Int = 15) = history(ctx).filter { it.lastRead > 0 }.distinctBy { it.mangaId }.take(n)
