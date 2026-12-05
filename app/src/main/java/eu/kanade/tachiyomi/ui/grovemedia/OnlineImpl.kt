@@ -73,11 +73,11 @@ object OnlineImpl {
             }
         }
         OnlineBridge.legacyLibrary = {
-            com.grove.music.BookBridge.sql?.invoke(
+            runCatching { kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { com.grove.music.BookBridge.sql?.invoke(
                 """SELECT source_id, remote_url, COALESCE(user_title, remote_title), COALESCE(user_thumbnail_url, remote_cover), remote_genre
                    FROM manga WHERE user_favorite_at IS NOT NULL""",
                 5,
-            ).orEmpty().mapNotNull { r ->
+            ) } }.getOrNull().orEmpty().mapNotNull { r ->
                 val source = r[0]?.toLongOrNull() ?: return@mapNotNull null
                 OManga(source, r[1] ?: return@mapNotNull null, r[2] ?: "", r[3], genre = r[4])
             }
