@@ -761,9 +761,11 @@ class Resume(val v: Video, val label: String, val sub: String, val at: Long)
  * episode; a show whose episode you finished goes on to the next one (next season too).
  */
 fun resumeList(ctx: Context, all: List<Video>): List<Resume> {
-    val last = ctx.getSharedPreferences("video_last", Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> k.toLongOrNull()?.let { it to (v as? Long ?: 0L) } }.toMap()
-    if (last.isEmpty()) return emptyList()
+    val timed = ctx.getSharedPreferences("video_last", Context.MODE_PRIVATE).all.mapNotNull { (k, v) -> k.toLongOrNull()?.let { it to ((v as? Number)?.toLong() ?: 0L) } }.toMap()
     val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE)
+    // videos stopped half way before times were kept still show (after the timed ones)
+    val last = pos.all.keys.mapNotNull { it.toLongOrNull() }.associateWith { 0L } + timed
+    if (last.isEmpty()) return emptyList()
     val byId = all.associateBy { it.id }
     fun left(v: Video, p: Long) = ((v.duration - p) / 60000).coerceAtLeast(1).let { if (it >= 60) "${it / 60}h ${it % 60}m left" else "$it min left" }
     val out = ArrayList<Resume>(); val seenShows = HashSet<String>()
