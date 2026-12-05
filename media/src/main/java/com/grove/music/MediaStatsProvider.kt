@@ -18,6 +18,12 @@ class MediaStatsProvider : ContentProvider() {
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?, selectionArgs: Array<out String>?, sortOrder: String?): Cursor? {
         val ctx = context ?: return null
         if (callingPackage != "org.canopy.launcher" && callingPackage != ctx.packageName) throw SecurityException("GroveMedia stats are for Grove Launcher")
+        if (uri.lastPathSegment == "artist") { // artist photo by name, for the launcher's top artists list
+            val c = MatrixCursor(arrayOf("art"), 1)
+            val img = runCatching { ArtistRepository.cached(ctx, ArtistRepository.primary(uri.getQueryParameter("name") ?: ""))?.image }.getOrNull()
+            c.addRow(arrayOf<Any?>(img?.takeIf { it.isNotBlank() }?.let { ArtProvider.url(it).toString() }))
+            return c
+        }
         val period = selection?.takeIf { it in setOf("today", "month", "year", "all") } ?: "month"
         val music = Stats(StatsLog.read(ctx))
         val watch = Stats(StatsLog.readWatch(ctx))
