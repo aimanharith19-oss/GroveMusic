@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -302,6 +303,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val noKey = Prefs(ctx).tmdbKey.isBlank()
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         if (videos.isEmpty()) item { Text("no videos found on your phone", color = D, fontSize = 16.sp) }
+        item { AllFormatsBanner(vm, accent) }
         item { ContinueWatching(vm, accent) }
         if (noKey && movies.isNotEmpty()) item {
             Text("add a free TMDB key in settings to get movie posters, cast and info (TV shows work without it)",
@@ -809,5 +811,33 @@ fun ContinueWatching(vm: MusicViewModel, accent: Color, modifier: Modifier = Mod
                 }
             }
         }
+    }
+}
+
+
+/** Android only lists some video types; with all-files access GroveMedia finds every format VLC plays (rmvb, vob, iso, flv, mxf, ts…). */
+@Composable
+fun AllFormatsBanner(vm: MusicViewModel, accent: Color) {
+    val ctx = LocalContext.current
+    var ok by remember { mutableStateOf(android.os.Environment.isExternalStorageManager()) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
+                val now = android.os.Environment.isExternalStorageManager()
+                if (now && !ok) vm.loadVideos() // just allowed: look again for every format
+                ok = now
+            }
+        }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    if (ok) return
+    Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().background(androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.55f))
+        .clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+            android.net.Uri.parse("package:${ctx.packageName}"))) } }.padding(12.dp)) {
+        Text("find every video format", color = Color.White, fontSize = 16.sp)
+        Text("Android only lists some videos. Tap and allow file access so mkv, avi, rmvb, flv, vob, iso, ts, wmv and every other format show up here.",
+            color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
     }
 }

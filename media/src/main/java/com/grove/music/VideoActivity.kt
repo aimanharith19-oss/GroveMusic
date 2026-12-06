@@ -190,12 +190,12 @@ class VideoActivity : ComponentActivity() {
         fun open(ctx: Context, v: Video, title: String) {
             val eng = Prefs(ctx).videoEngine
             val hw = eng == "exo" || (eng == "auto" && maxOf(v.w, v.h) >= 3000)
-            if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setData(Uri.fromFile(java.io.File(v.path ?: "")))
+            if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
                 .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("id", v.id).putExtra("title", title)
                 .putExtra("w", v.w).putExtra("h", v.h).putExtra("hw", hw).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        fun openVlc(ctx: Context, v: Video, title: String) = ctx.startActivity(Intent(ctx, VideoActivity::class.java)
+        fun openVlc(ctx: Context, v: Video, title: String) = if (v.id < 0) open(ctx, v, title) else ctx.startActivity(Intent(ctx, VideoActivity::class.java)
             .putExtra("id", v.id).putExtra("title", title).putExtra("w", v.w).putExtra("h", v.h)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
