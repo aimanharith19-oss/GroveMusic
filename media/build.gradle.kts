@@ -7,6 +7,8 @@ plugins {
 android {
     namespace = "com.grove.music"
     defaultConfig { consumerProguardFiles("consumer-rules.pro") }
+    // Chromaprint (audio fingerprint) for recognising songs by their sound
+    externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 }
 
 dependencies {

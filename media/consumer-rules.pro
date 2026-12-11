@@ -9,3 +9,6 @@
 # VLC
 -keep class org.videolan.libvlc.** { *; }
 -dontwarn org.videolan.**
+
+# audio fingerprint (JNI)
+-keepclasseswithmembernames class com.grove.music.Fingerprint { native <methods>; }

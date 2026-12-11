@@ -169,11 +169,42 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             kotlinx.coroutines.delay(8000)
             val sp = app.getSharedPreferences("grove", Context.MODE_PRIVATE)
             val tried = sp.getStringSet("autotag_tried", emptySet()) ?: emptySet()
+            renameAll()
             val list = findMissing().filter { it.id.toString() !in tried }.take(80)
             if (list.isEmpty()) return@launch
             sp.edit().putStringSet("autotag_tried", tried + list.map { it.id.toString() }).apply()
             fixMissing(list)
         }
+    }
+
+    /** "Artist - Title.ext" for a song, safe as a file name */
+    private fun infoName(artist: String, title: String, ext: String): String? {
+        if (title.isBlank() || artist.isBlank() || artist == "unknown artist") return null
+        val n = "${ArtistRepository.primary(artist)} - $title".replace(Regex("""[\\/:*?"<>|]+"""), " ").replace(Regex("\\s+"), " ").trim().take(150)
+        return "$n.$ext"
+    }
+
+    /** rename the file to match the song's info (needs "all files" access, so no prompt for each song) */
+    private suspend fun renameToInfo(s: Song, artist: String, title: String): Boolean = withContext(Dispatchers.IO) {
+        val app = getApplication<Application>()
+        if (!Prefs(app).autoRename || android.os.Build.VERSION.SDK_INT < 30 || !android.os.Environment.isExternalStorageManager()) return@withContext false
+        val ext = s.displayName.substringAfterLast('.', "mp3")
+        val name = infoName(artist, title, ext) ?: return@withContext false
+        if (name.equals(s.displayName, ignoreCase = true)) return@withContext false
+        val f = java.io.File(s.path ?: return@withContext false)
+        val t = java.io.File(f.parentFile, name)
+        if (t.exists()) return@withContext false
+        val ok = runCatching { f.renameTo(t) }.getOrDefault(false)
+        if (ok) android.media.MediaScannerConnection.scanFile(app, arrayOf(f.path, t.path), null, null)
+        ok
+    }
+
+    /** every song whose file name doesn't match its info gets renamed "Artist - Title" */
+    suspend fun renameAll(): Int {
+        var n = 0
+        songs.value.forEach { s -> if (renameToInfo(s, s.artist, s.title)) n++ }
+        if (n > 0) { delay(3000); load() }
+        return n
     }
 
     // ── fix songs with missing info (no cover / unknown artist or album) ──
@@ -195,6 +226,21 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
             var fixed = 0
             list.forEachIndexed { i, s ->
                 fixJob.value = i to list.size
+                // 1. by its sound (most accurate: works even when the name / tags are wrong)
+                val heard = withContext(Dispatchers.IO) { runCatching { Fingerprint.identify(getApplication(), s) }.getOrNull() }
+                if (heard != null) {
+                    val m = runCatching { TagEditor.search("${heard.title} ${ArtistRepository.primary(heard.artist)}") }.getOrDefault(emptyList()).firstOrNull { m ->
+                        ArtistRepository.norm(m.tags.title) == ArtistRepository.norm(heard.title) }
+                    val cur = TagEditor.current(s)
+                    val tags = cur.copy(title = heard.title, artist = heard.artist,
+                        album = heard.album.ifBlank { m?.tags?.album ?: cur.album }, albumArtist = m?.tags?.albumArtist ?: heard.artist.substringBefore(","),
+                        track = cur.track.ifBlank { m?.tags?.track.orEmpty() }, year = m?.tags?.year ?: cur.year,
+                        genre = if (s.genre == "unknown genre") m?.tags?.genre ?: cur.genre else cur.genre)
+                    val cover = m?.coverUrl?.let { TagEditor.download(it) }
+                    if (TagEditor.write(getApplication(), s, tags, cover).isSuccess) { fixed++; renameToInfo(s, tags.artist, tags.title) }
+                    return@forEachIndexed
+                }
+                // 2. by name
                 val base = if (s.title.isBlank()) s.displayName.substringBeforeLast('.') else s.title
                 val q = if (s.artist == "unknown artist") base else "$base ${ArtistRepository.primary(s.artist)}"
                 val match = runCatching { TagEditor.search(q) }.getOrDefault(emptyList()).firstOrNull { m ->
@@ -212,7 +258,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                         albumArtist = match.tags.albumArtist, track = cur.track.ifBlank { match.tags.track },
                         year = match.tags.year, genre = if (s.genre == "unknown genre") match.tags.genre else cur.genre)
                     val cover = match.coverUrl?.let { TagEditor.download(it) }
-                    if (TagEditor.write(getApplication(), s, tags, cover).isSuccess) fixed++
+                    if (TagEditor.write(getApplication(), s, tags, cover).isSuccess) { fixed++; renameToInfo(s, tags.artist, tags.title) }
                 }
             }
             fixJob.value = null
@@ -328,6 +374,14 @@ class Prefs(ctx: Context) {
     fun saveQueuePosition(index: Int, pos: Long) = sp.edit().putInt("q_idx", index).putLong("q_pos", pos).apply()
     fun loadQueue(): Triple<List<String>, Int, Long> = Triple(
         sp.getString("q_ids", "")!!.split(',').filter { it.isNotBlank() }, sp.getInt("q_idx", 0), sp.getLong("q_pos", 0))
+    /** acoustid.org application key (free): recognise songs by their sound */
+    var acoustidKey: String
+        get() = sp.getString("acoustid_key", "")!!
+        set(v) = sp.edit().putString("acoustid_key", v).apply()
+    /** rename song files to "Artist - Title" when the name doesn't match the song's info */
+    var autoRename: Boolean
+        get() = sp.getBoolean("auto_rename", true)
+        set(v) = sp.edit().putBoolean("auto_rename", v).apply()
     /** themoviedb.org API key (free) for movie info */
     var tmdbKey: String
         get() = sp.getString("tmdb_key", "")!!

@@ -2228,6 +2228,17 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
             color = Dim, fontSize = 12.sp)
         Toggle("swipe down to mini player", "swipe the now playing screen or a video down to shrink it, like the YouTube app (videos float in picture-in-picture)",
             prefs.swipeMini) { prefs.swipeMini = it }
+        var acou by remember { mutableStateOf(prefs.acoustidKey) }
+        Column(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+            Text("recognise songs by sound (AcoustID key)", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+            Text("free key from acoustid.org → \"Register your application\". With it, songs are recognised by the music itself, so even badly named files get the right info",
+                color = Dim, fontSize = 14.sp)
+            OutlinedTextField(acou, { acou = it; prefs.acoustidKey = it.trim() }, singleLine = true, placeholder = { Text("paste API key") },
+                shape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = White, focusedTextColor = White, unfocusedTextColor = White))
+        }
+        var ren by remember { mutableStateOf(prefs.autoRename) }
+        Toggle("rename song files to match their info", "files are renamed \"Artist - Title\" when the name doesn't match the song (needs file access)", ren) { ren = it; prefs.autoRename = it }
         Toggle("fill in song info automatically", "songs missing their artist, album, year, genre or cover get it from the internet by themselves (each song once)",
             prefs.autoTags) { prefs.autoTags = it }
         // ── icon style

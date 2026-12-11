@@ -94,6 +94,7 @@ data class ParsedName(val title: String, val year: Int?, val season: Int?, val e
         private val junk = Regex("""(?i)\b(2160p|1080p|720p|480p|4k|uhd|hdr|x264|x265|h264|h265|hevc|bluray|blu-ray|brrip|bdrip|web-?dl|webrip|hdrip|dvdrip|hdtv|aac|ac3|dts|ddp?5\.1|10bit|proper|repack|extended|unrated|remastered|yify|rarbg)\b.*""")
         private val tv1 = Regex("""(?i)^(.*?)[\s._-]*s(\d{1,2})[\s._-]*e(\d{1,3})""")
         private val tv2 = Regex("""(?i)^(.*?)[\s._-]+(\d{1,2})x(\d{2,3})\b""")
+        private val tv3 = Regex("""(?i)^(.*?)[\s._-]*season[\s._-]*(\d{1,2})[\s._-]*episode[\s._-]*(\d{1,3})""")
         private val yearR = Regex("""^(.*?)[\s._(\[-]+((?:19|20)\d{2})(?:[)\]\s._-]|$)""")
 
         private fun clean(s: String) = s.replace(Regex("""[._]+"""), " ").replace(Regex("""\s*[\[(].*?[])]\s*"""), " ")
@@ -101,7 +102,7 @@ data class ParsedName(val title: String, val year: Int?, val season: Int?, val e
 
         fun of(file: String): ParsedName {
             val base = file.substringBeforeLast('.')
-            (tv1.find(base) ?: tv2.find(base))?.let { m ->
+            (tv1.find(base) ?: tv2.find(base) ?: tv3.find(base))?.let { m ->
                 val t = clean(m.groupValues[1]).replace(Regex("""\s(19|20)\d{2}$"""), "")
                 if (t.isNotBlank()) return ParsedName(t, null, m.groupValues[2].toInt(), m.groupValues[3].toInt())
             }
