@@ -209,7 +209,7 @@ fun TintBackground(accent: Color, strength: Float = 0.38f) {
     val ctx = LocalContext.current
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val u = ZuneArt.uri.value
-        androidx.compose.animation.Crossfade(u, label = "zune", animationSpec = tween<Float>(600)) { m ->
+        androidx.compose.animation.Crossfade(u, tween(600), label = "zune") { m ->
             if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = 0.6f,
                 modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f))
         }
