@@ -114,6 +114,10 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private val prefs = Prefs(app)
     val playlists = PlaylistStore.get(app)
     val mixSalt = androidx.compose.runtime.mutableIntStateOf(prefs.mixSalt)
+    init {
+        // a TV show choice changed (••• or long press): read the videos again so shows / movies regroup
+        viewModelScope.launch { androidx.compose.runtime.snapshotFlow { TvPick.version.intValue }.collect { if (it > 0) loadVideos() } }
+    }
     /** start a radio from a song (seed first, then a related random mix) */
     var playRadio: ((List<Song>) -> Unit)? = null
     var editTags: ((Long) -> Unit)? = null

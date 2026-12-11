@@ -126,6 +126,46 @@ class VideoActivity : ComponentActivity() {
         pipParams(true)
         android.widget.Toast.makeText(this, if (on) "leaving the player floats the video on top of comics, books and other apps" else "the video stops when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
     }
+    /** subtitles from the internet: "off", "en" or "ms" (button in the player) */
+    private val subs by lazy { mutableStateOf(Subs.lang(this)) }
+    private var subsFor = Long.MIN_VALUE
+    private fun fetchSubs(force: Boolean = false) {
+        val l = subs.value
+        if (l == "off") return
+        val id = videoId
+        if (!force && subsFor == id) return
+        subsFor = id
+        val v = VideoQueue.all.firstOrNull { it.id == id }
+        val name = v?.name ?: title.value
+        val parsed = v?.parsed ?: ParsedName.of(name)
+        lifecycleScope.launch {
+            val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Subs.find(this@VideoActivity, name, parsed, l) }
+            if (dead || id != videoId) return@launch
+            if (f == null) { android.widget.Toast.makeText(this@VideoActivity, "no subtitles found online", android.widget.Toast.LENGTH_SHORT).show(); return@launch }
+            val u = Uri.fromFile(f)
+            val e = exo
+            if (hw.value && e != null) {
+                val pos = e.currentPosition
+                val item = (e.currentMediaItem ?: return@launch).buildUpon().setSubtitleConfigurations(listOf(
+                    androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(u).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP)
+                        .setLanguage(l).setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build())).build()
+                e.setMediaItem(item, pos); e.prepare()
+            } else vlc(Unit) { player.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, u, true) }
+            android.widget.Toast.makeText(this@VideoActivity, "subtitles added", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+    private fun cycleSubs() {
+        val next = when (subs.value) { "off" -> "en"; "en" -> "ms"; else -> "off" }
+        subs.value = next; Subs.setLang(this, next)
+        android.widget.Toast.makeText(this, when (next) { "en" -> "finding English subtitles online"; "ms" -> "finding Malay subtitles online"; else -> "online subtitles off" },
+            android.widget.Toast.LENGTH_SHORT).show()
+        if (next != "off") fetchSubs(force = true)
+        else exo?.let { e -> if (hw.value) e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build() } ?: vlc(Unit) { player.spuTrack = -1 }
+        if (next != "off") exo?.let { e -> e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).build() }
+    }
+
     /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
     private fun leave() {
         if (!keep.value || !pPlaying) { finish(); return }
@@ -287,6 +327,7 @@ class VideoActivity : ComponentActivity() {
             val resume = getSharedPreferences("video_pos", MODE_PRIVATE).getLong(videoId.toString(), 0)
             if (resume > 5000) exo!!.seekTo(resume)
             exo!!.prepare(); exo!!.play()
+            fetchSubs()
             lifecycleScope.launch { thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, android.util.Size(512, 288), null) }.getOrNull() } }
             return
         }
@@ -304,7 +345,7 @@ class VideoActivity : ComponentActivity() {
             player.media = m; m.release()
             @Suppress("DEPRECATION")
             (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-            pPlay(); return
+            pPlay(); fetchSubs(); return
         }
         i.getStringExtra("url")?.let { url ->
             val m = Media(lib, Uri.parse(url)).apply { addOption(":network-caching=1500"); setHWDecoderEnabled(true, false) }
@@ -333,6 +374,7 @@ class VideoActivity : ComponentActivity() {
             pPlay()
             val resume = getSharedPreferences("video_pos", MODE_PRIVATE).getLong(id.toString(), 0)
             if (resume > 5000) pTime = resume
+            fetchSubs()
             thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, android.util.Size(512, 288), null) }.getOrNull() }
             refresh()
         }
@@ -630,6 +672,12 @@ class VideoActivity : ComponentActivity() {
                             fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)
                                 .border(1.dp, Color.White.copy(alpha = if (keep.value) 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
                                 .pointerInput(Unit) { detectTapGestures { setKeep(!keep.value) } }.padding(horizontal = 10.dp, vertical = 4.dp))
+                        // subtitles from the internet: off → English → Malay
+                        Text(when (subs.value) { "en" -> "subtitles · english"; "ms" -> "subtitles · malay"; else -> "subtitles · off" },
+                            color = if (subs.value != "off") Color.White else Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
+                                .border(1.dp, Color.White.copy(alpha = if (subs.value != "off") 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
+                                .pointerInput(Unit) { detectTapGestures { cycleSubs() } }.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
                         .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = if (split) 10.dp else 20.dp, vertical = if (split) 2.dp else 12.dp)) {

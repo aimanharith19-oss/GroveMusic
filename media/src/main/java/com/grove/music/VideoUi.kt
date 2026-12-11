@@ -608,7 +608,9 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
                         .padding(horizontal = 16.dp, vertical = 9.dp))
                     val artistsSet = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
                     val isMv = MvPick.version.intValue.let { isMusicVideo(ctx, v, artistsSet) }
-                    MoreMenu(accent, listOf("hide video" to {
+                    var tvOpen by remember { mutableStateOf(false) }
+                    if (tvOpen) TvDialog(v, vm, accent) { tvOpen = false }
+                    MoreMenu(accent, listOf((if (v.parsed.isEpisode) "TV show options" else "this is a TV show") to { tvOpen = true }, "hide video" to {
                         vm.hideVideo("v:${v.id}"); android.widget.Toast.makeText(ctx, "moved to hidden — find it in videos → hidden", android.widget.Toast.LENGTH_SHORT).show()
                     }, (if (isMv) "not a music video" else "this is a music video (MTV)") to {
                         MvPick.set(ctx, v.id, !isMv)
@@ -840,4 +842,49 @@ fun AllFormatsBanner(vm: MusicViewModel, accent: Color) {
         Text("Android only lists some videos. Tap and allow file access so mkv, avi, rmvb, flv, vob, iso, ts, wmv and every other format show up here.",
             color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
     }
+}
+
+
+/** TV show options for a video (like MTV): mark it as an episode of a show, the whole folder as a show, or not a TV show. */
+@Composable
+fun TvDialog(v: Video, vm: MusicViewModel, accent: Color, onDone: () -> Unit) {
+    val ctx = LocalContext.current
+    val folderName = v.folder.trimEnd('/').substringAfterLast('/')
+    val guess = TvPick.guessFolder(vm.videos.value.filter { it.folder == v.folder }, v.parsed.title, v.parsed.season ?: 1).firstOrNull { it.first.id == v.id }?.second
+    var show by remember { mutableStateOf(if (v.parsed.isEpisode) v.parsed.title else folderName.ifBlank { v.parsed.title }) }
+    var season by remember { mutableStateOf((v.parsed.season ?: 1).toString()) }
+    var episode by remember { mutableStateOf((v.parsed.episode ?: guess?.third ?: 1).toString()) }
+    fun toast(m: String) = android.widget.Toast.makeText(ctx, m, android.widget.Toast.LENGTH_SHORT).show()
+    AlertDialog(onDismissRequest = onDone, containerColor = lerp(accent, Color.Black, 0.6f),
+        title = { Text("TV show", color = W, fontWeight = FontWeight.Light) },
+        text = {
+            Column {
+                Text(v.name, color = D, fontSize = 12.sp, maxLines = 2)
+                val fc = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = W, unfocusedTextColor = W,
+                    focusedBorderColor = W, unfocusedBorderColor = D, cursorColor = W, focusedLabelColor = W, unfocusedLabelColor = D)
+                androidx.compose.material3.OutlinedTextField(show, { show = it }, label = { Text("show name") }, singleLine = true, colors = fc,
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(season, { season = it.filter(Char::isDigit).take(3) }, label = { Text("season") }, singleLine = true, colors = fc,
+                        modifier = Modifier.weight(1f).padding(top = 6.dp))
+                    androidx.compose.material3.OutlinedTextField(episode, { episode = it.filter(Char::isDigit).take(4) }, label = { Text("episode") }, singleLine = true, colors = fc,
+                        modifier = Modifier.weight(1f).padding(top = 6.dp))
+                }
+                Spacer(Modifier.height(10.dp))
+                val s = season.toIntOrNull() ?: 1; val e = episode.toIntOrNull() ?: 1
+                listOf(
+                    "save for this video" to {
+                        TvPick.setShow(ctx, listOf(v to Triple(show.trim().ifBlank { v.parsed.title }, s, e))); toast("saved as ${show.trim()} · S%02dE%02d".format(s, e))
+                    },
+                    "whole folder is this show (season $s)" to {
+                        val list = TvPick.guessFolder(vm.videos.value.filter { it.folder == v.folder }, show.trim().ifBlank { v.parsed.title }, s)
+                        TvPick.setShow(ctx, list); toast("${list.size} videos saved as ${show.trim()}")
+                    },
+                    "not a TV show" to { TvPick.setNot(ctx, listOf(v)); toast("moved out of TV shows") },
+                    "let the file name decide" to { TvPick.clear(ctx, listOf(v)); toast("back to automatic") },
+                ).forEach { (l, act) ->
+                    Text(l, color = W, fontSize = 19.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { act(); onDone() }.padding(vertical = 7.dp))
+                }
+            }
+        }, confirmButton = {})
 }

@@ -12,7 +12,55 @@ data class Video(
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
     val ext: String get() = name.substringAfterLast('.', "mp4")
     val folder: String get() = path?.substringBeforeLast('/', "")?.ifEmpty { null } ?: "unknown folder"
-    val parsed: ParsedName by lazy { ParsedName.of(name) }
+    val parsed: ParsedName by lazy { TvPick.override(id, name) ?: ParsedName.of(name) }
+}
+
+/**
+ * Your own choice of what is / isn't a TV show episode (••• on a video, or long press → TV), like MTV.
+ * Kept in "grove" prefs as tv:<id> = "show|season|episode" or "no".
+ */
+object TvPick {
+    val version = androidx.compose.runtime.mutableIntStateOf(0)
+    @Volatile private var map: Map<Long, String> = emptyMap()
+    private fun p(ctx: Context) = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE)
+
+    fun load(ctx: Context) {
+        map = p(ctx).all.mapNotNull { (k, v) -> if (k.startsWith("tv:")) k.drop(3).toLongOrNull()?.let { it to (v as? String ?: "") } else null }.toMap()
+    }
+    /** null = no choice made (the file name decides) */
+    fun override(id: Long, name: String): ParsedName? {
+        val v = map[id] ?: return null
+        if (v == "no") return plain(name)
+        val parts = v.split('|')
+        if (parts.size < 3) return null
+        return ParsedName(parts[0], null, parts[1].toIntOrNull() ?: 1, parts[2].toIntOrNull() ?: 1)
+    }
+    fun choice(id: Long): String? = map[id]
+
+    fun setShow(ctx: Context, items: List<Pair<Video, Triple<String, Int, Int>>>) {
+        val e = p(ctx).edit()
+        items.forEach { (v, t) -> e.putString("tv:${v.id}", "${t.first.replace('|', ' ').trim()}|${t.second}|${t.third}") }
+        e.apply(); load(ctx); version.intValue++
+    }
+    fun setNot(ctx: Context, vs: List<Video>) {
+        val e = p(ctx).edit()
+        vs.forEach { v -> e.putString("tv:${v.id}", "no") }
+        e.apply(); load(ctx); version.intValue++
+    }
+    fun clear(ctx: Context, vs: List<Video>) {
+        val e = p(ctx).edit(); vs.forEach { e.remove("tv:${it.id}") }; e.apply(); load(ctx); version.intValue++
+    }
+    /** the file name read as a movie / plain video (no season or episode) */
+    fun plain(file: String): ParsedName {
+        val p = ParsedName.of(file)
+        return if (p.isEpisode) ParsedName(p.title, null, null, null) else p
+    }
+    /** episode guesses for a folder: names with SxxEyy keep their numbers, the rest are numbered in name order */
+    fun guessFolder(folderVideos: List<Video>, show: String, season: Int): List<Pair<Video, Triple<String, Int, Int>>> =
+        folderVideos.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).mapIndexed { i, v ->
+            val f = ParsedName.of(v.name)
+            v to if (f.isEpisode) Triple(show, f.season!!, f.episode!!) else Triple(show, season, i + 1)
+        }
 }
 
 /** What a file name says: "Breaking.Bad.S02E05.720p.mkv" → show Breaking Bad, season 2, episode 5. */
@@ -45,6 +93,7 @@ data class ParsedName(val title: String, val year: Int?, val season: Int?, val e
 
 object VideoRepository {
     fun query(ctx: Context): List<Video> {
+        TvPick.load(ctx)
         val cols = arrayOf(
             MediaStore.Video.Media._ID, MediaStore.Video.Media.TITLE, MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.DATA, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE,
