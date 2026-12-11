@@ -174,6 +174,20 @@ fun TintBackground(accent: Color, strength: Float = 0.38f) {
         0f to accent.copy(alpha = strength), 0.45f to accent.copy(alpha = strength * 0.25f), 1f to Color.Black)))
 }
 
+/** A page's own picture (artist photo, poster, cover) filling the background under the accent tint. */
+@Composable
+fun TintPhoto(img: Any?, accent: Color) {
+    val deep = lerp(accent, Color.Black, 0.74f)
+    Box(Modifier.fillMaxSize().background(deep)) {
+        androidx.compose.animation.Crossfade(img, label = "tintphoto") { m ->
+            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+        }
+        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.32f)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent, 0.62f to deep.copy(alpha = 0.88f), 1f to deep)))
+    }
+}
+
 sealed interface Screen {
     data object Home : Screen
     data object Playing : Screen
@@ -2437,8 +2451,12 @@ fun DetailScreen(d0: Screen.Detail, conn: PlayerConnection, accent: Color, open:
         AlbumOrder.load(ctx, d0.songs[0].album, d0.songs[0].artist)?.let { songs = AlbumOrder.sort(d0.songs, it) }
     }
     val d = d0.copy(songs = songs)
+    val artistOf = remember(d0) { d0.songs.groupingBy { ArtistRepository.primary(it.artist) }.eachCount().maxByOrNull { it.value }?.key }
+    val photo by produceState<Any?>(d0.songs.firstOrNull()?.artUri, artistOf) {
+        if (artistOf != null && artistOf != "unknown artist") runCatching { ArtistRepository.load(ctx, artistOf)?.image }.getOrNull()?.let { value = it }
+    }
     Box(Modifier.fillMaxSize()) {
-    TintBackground(accent, 0.30f)
+    TintPhoto(photo, accent)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         Text(d.sub.uppercase(), color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 20.dp, top = 14.dp))

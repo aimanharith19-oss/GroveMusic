@@ -191,8 +191,12 @@ fun PeekOverlay(accent: Color) {
     LaunchedEffect(d) { d.more?.let { f -> more = withContext(Dispatchers.IO) { runCatching { f() }.getOrDefault(PeekMore()) } } }
     Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
         .pointerInput(d) { detectTapGestures { Peek.shown.value = null } }, contentAlignment = Alignment.Center) {
-        Column(Modifier.width(300.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.85f) / 0.15f).coerceIn(0f, 1f) }
-            .clip(RoundedCornerShape(14.dp)).background(Color(0xF01A1A1A))
+        Box(Modifier.width(300.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.85f) / 0.15f).coerceIn(0f, 1f) }
+            .clip(RoundedCornerShape(14.dp)).background(Color(0xF01A1A1A))) {
+        // its own picture (cover, poster, artist), tinted, behind the card
+        if (d.image != null) AsyncImage(d.image, null, contentScale = ContentScale.Crop, alpha = 0.45f, modifier = Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.28f)).background(Color.Black.copy(alpha = 0.35f)))
+        Column(Modifier.fillMaxWidth()
             .pointerInput(d) { detectTapGestures { } }) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 val iw = if (d.ratio > 1.2f) 96.dp else 60.dp
@@ -226,6 +230,7 @@ fun PeekOverlay(accent: Color) {
                     }
                 }
             }
+        }
         }
     }
 }

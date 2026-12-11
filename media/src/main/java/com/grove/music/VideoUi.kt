@@ -579,10 +579,12 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
     val (_, rename) = rememberRenamer { n -> android.widget.Toast.makeText(ctx, if (n > 0) "renamed" else "name already matches", android.widget.Toast.LENGTH_SHORT).show(); vm.loadVideos() }
     val epScope = rememberCoroutineScope()
     val deep = lerp(accent, Color.Black, 0.78f)
-    LazyColumn(Modifier.fillMaxSize().background(deep)) {
+    val yt by produceState<YtInfo?>(null, id, t) { value = if (t == null) VideoMeta.youtube(ctx, v.parsed.title) else null }
+    Box(Modifier.fillMaxSize()) {
+    TintPhoto(t?.poster ?: t?.backdrop ?: yt?.thumb, accent)
+    LazyColumn(Modifier.fillMaxSize()) {
         item {
-            val yt by produceState<YtInfo?>(null, id, t) { value = if (t == null) VideoMeta.youtube(ctx, v.parsed.title) else null }
-            Hero(t?.backdrop ?: yt?.thumb, accent) {
+            Hero(null, accent) {
                 yt?.let { Text("YOUTUBE · ${it.channel}".uppercase(), color = W.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
                 Text((t?.name ?: yt?.title ?: v.parsed.title).lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, fmtDur(v.duration),
@@ -634,6 +636,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
             }
         }
     }
+    }
 }
 
 /** A TV show: info, cast and episodes in the official order (yours playable, missing ones dimmed). */
@@ -651,9 +654,11 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     val list: List<Pair<Episode, Video?>> = if (eps.isEmpty())
         mine.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode })).map { Episode(it.parsed.season!!, it.parsed.episode!!, "", "", null, "") to it }
     else eps.map { it to have[it.season * 1000 + it.number] }.filter { !onlyMine || it.second != null }
-    LazyColumn(Modifier.fillMaxSize().background(deep)) {
+    Box(Modifier.fillMaxSize()) {
+    TintPhoto(t?.poster ?: t?.backdrop, accent)
+    LazyColumn(Modifier.fillMaxSize()) {
         item {
-            Hero(t?.backdrop ?: t?.poster, accent) {
+            Hero(null, accent) {
                 Text((t?.name ?: name).lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, "${mine.size} episodes on your phone")
                     .joinToString(" · "), color = W.copy(alpha = 0.8f), fontSize = 14.sp)
@@ -707,6 +712,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
             }
         }
         item { Spacer(Modifier.height(24.dp)) }
+    }
     }
 }
 
