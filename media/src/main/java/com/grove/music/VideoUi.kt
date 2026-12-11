@@ -538,8 +538,11 @@ fun StreamBox(accent: Color) {
 private fun Hero(img: String?, accent: Color, content: @Composable ColumnScope.() -> Unit) {
     val deep = lerp(accent, Color.Black, 0.78f)
     Box(Modifier.fillMaxWidth()) {
-        if (img != null) AsyncImage(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f))
-        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent, 1f to deep)))
+        if (img != null) {
+            AsyncImage(img, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(16f / 10f))
+            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.4f), 0.5f to Color.Transparent, 1f to deep)))
+        }
+        // no picture of its own: the page's tinted poster shows through, with no band or edge
         Column(Modifier.align(Alignment.BottomStart).statusBarsPadding().padding(start = 20.dp, end = 20.dp, top = 150.dp), content = content)
     }
 }
