@@ -168,11 +168,26 @@ fun rememberIntro(): Boolean {
     return on
 }
 
+/** The cover of the song playing, for the Zune-style dim background (set by GroveApp). */
+object ZuneArt { val uri = mutableStateOf<Uri?>(null) }
+
+/** Zune / Sonetro background: black, with the playing song's art dimmed behind the title. */
 @Composable
 fun TintBackground(accent: Color, strength: Float = 0.38f) {
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to accent.copy(alpha = strength), 0.45f to accent.copy(alpha = strength * 0.25f), 1f to Color.Black)))
+    val ctx = LocalContext.current
+    Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val u = ZuneArt.uri.value
+        if (u != null) AsyncImage(coverRequest(ctx, u), null, contentScale = ContentScale.Crop, alpha = 0.32f,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f).align(Alignment.TopEnd))
+        else Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515), Color.Black),
+            center = androidx.compose.ui.geometry.Offset(900f, 380f), radius = 900f)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Black, 1f to Color.Black)))
+    }
 }
+
+/** Zune / Sonetro title colours: orange → pink → purple. */
+val ZuneGradient = Brush.horizontalGradient(listOf(Color(0xFFF7941D), Color(0xFFEC407A), Color(0xFFB0258F), Color(0xFF7B1FA2)))
 
 sealed interface Screen {
     data object Home : Screen
@@ -192,6 +207,7 @@ sealed interface Screen {
 
 @Composable
 fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
+    ZuneArt.uri.value = conn.current.value?.mediaMetadata?.artworkUri
     var accentInt by remember { mutableIntStateOf(prefs.accent) }
     val accent by animateColorAsState(Color(accentInt), tween(500), label = "accent")
     val perms = remember {
@@ -619,7 +635,7 @@ fun HomeScreen(
         AnimatedVisibility(!deep, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { Column {
         // panorama title: huge, light, lowercase, slides slower than the content (parallax)
         Box(Modifier.fillMaxWidth().clipToBounds()) {
-            Text("grovemedia", color = White, fontSize = 84.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp,
+            Text("grovemedia", style = androidx.compose.ui.text.TextStyle(brush = ZuneGradient), fontSize = 92.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp,
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
                     .graphicsLayer { translationX = -pos() * 70.dp.toPx() }
@@ -960,7 +976,7 @@ fun BooksPage(accent: Color) {
 /** Minimised Windows Phone application bar: just the "•••" at the right. */
 @Composable
 fun AppBar(accent: Color, onSearch: () -> Unit, onMore: () -> Unit) {
-    Row(Modifier.fillMaxWidth().height(52.dp).background(Color.Black.copy(alpha = 0.55f)).background(accent.copy(alpha = 0.12f))
+    Row(Modifier.fillMaxWidth().height(44.dp).background(Color(0xFF1F1F1F))
         .tilt(onMore), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
         AppBarButton(Icons.Rounded.Search, onSearch)
         Spacer(Modifier.width(6.dp))
@@ -2389,31 +2405,37 @@ fun Art(uri: Uri?, accent: Color, modifier: Modifier) {
 @Composable
 fun MiniPlayer(conn: PlayerConnection, accent: Color, onMore: (() -> Unit)? = null, onSearch: (() -> Unit)? = null, onOpen: () -> Unit) {
     val md = conn.current.value?.mediaMetadata ?: return
-    val prog = remember { mutableFloatStateOf(0f) }
-    LaunchedEffect(Unit) {
-        while (true) { val d = conn.duration(); prog.floatValue = if (d > 0) conn.position().toFloat() / d else 0f; delay(250) }
-    }
-    Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.88f))) {
-        Canvas(Modifier.fillMaxWidth().height(2.dp)) {
-            drawRect(Color.White.copy(alpha = 0.12f))
-            drawRect(accent, size = size.copy(width = size.width * prog.floatValue))
+    val pos = remember { mutableLongStateOf(0L) }; val dur = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { pos.longValue = conn.position(); dur.longValue = conn.duration(); delay(250) } }
+    Column(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.92f), Color.Black)))) {
+        Row(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(fmt(pos.longValue), color = White.copy(alpha = 0.8f), fontSize = 11.sp)
+            Canvas(Modifier.weight(1f).height(2.dp).padding(horizontal = 10.dp)) {
+                drawRect(Color.White.copy(alpha = 0.25f))
+                val f = if (dur.longValue > 0) pos.longValue.toFloat() / dur.longValue else 0f
+                drawRect(Color.White, size = size.copy(width = size.width * f.coerceIn(0f, 1f)))
+            }
+            Text("-" + fmt((dur.longValue - pos.longValue).coerceAtLeast(0)), color = White.copy(alpha = 0.8f), fontSize = 11.sp)
         }
-        Row(Modifier.fillMaxWidth().tilt(onOpen).padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+        Row(Modifier.fillMaxWidth().tilt(onOpen).padding(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             Art(md.artworkUri, accent, Modifier.size(46.dp))
             Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 SlideText(md.title?.toString().orEmpty() to md.artist?.toString().orEmpty(), 1) { (t, a) ->
                     Column {
-                        Text(t.lowercase(), color = White, fontSize = 19.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(a.uppercase(), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(t, color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(a, color = White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
+            AppBarButton(Icons.Rounded.SkipPrevious) { conn.prev() }
             AppBarButton(if (conn.isPlaying.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) { conn.playPause() }
             AppBarButton(Icons.Rounded.SkipNext) { conn.next() }
-            if (onSearch != null) AppBarButton(Icons.Rounded.Search, onSearch)
-            if (onMore != null) Icon(Icons.Rounded.MoreHoriz, "more", tint = White,
-                modifier = Modifier.padding(start = 2.dp).size(38.dp).clip(CircleShape).tilt(onMore).padding(6.dp))
+        }
+        if (onMore != null || onSearch != null) Row(Modifier.fillMaxWidth().height(40.dp).background(Color(0xFF1F1F1F)).let { m -> if (onMore != null) m.tilt(onMore) else m },
+            horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (onSearch != null) Icon(Icons.Rounded.Search, "search", tint = White, modifier = Modifier.size(40.dp).clip(CircleShape).tilt(onSearch).padding(9.dp))
+            Icon(Icons.Rounded.MoreHoriz, "more", tint = White, modifier = Modifier.padding(start = 4.dp, end = 14.dp).size(26.dp))
         }
     }
 }
@@ -2575,47 +2597,46 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                 translationX = x * 0.85f
                 val sc = 1.05f + 0.07f * kb - abs(x) / w * 0.06f; scaleX = sc; scaleY = sc
                 alpha = 1f - abs(x) / w * 0.5f
-            }.background(accent)) {
-                Icon(Icons.Rounded.MusicNote, null, tint = White.copy(alpha = 0.3f), modifier = Modifier.align(Alignment.Center).size(120.dp))
-                if (uri != null) AsyncImage(coverRequest(ctx, uri), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            }.background(Color.Black)) {
+                if (uri != null) AsyncImage(coverRequest(ctx, uri), null, contentScale = ContentScale.Crop, alpha = 0.3f, modifier = Modifier.fillMaxSize())
             }
         }
         // 2 · tint: accent wash over the cover, deep accent-black rising from the bottom
-        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.20f)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.55f), 0.2f to Color.Transparent, 0.42f to Color.Transparent,
-            0.66f to deep.copy(alpha = 0.9f), 1f to deep)))
+            0f to Color.Black.copy(alpha = 0.3f), 0.4f to Color.Black.copy(alpha = 0.45f), 0.7f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black)))
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = lyricA }.background(deep.copy(alpha = 0.8f)))
 
         // 3 · content
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(horizontal = 20.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                Text("NOW PLAYING", color = White.copy(alpha = 0.8f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 1.sp, modifier = Modifier.weight(1f))
+            // Zune / Sonetro: the big gradient title running off the edge, then "live"
+            Box(Modifier.fillMaxWidth().clipToBounds()) {
+                Text("grovemedia", style = androidx.compose.ui.text.TextStyle(brush = ZuneGradient), fontSize = 86.sp, fontWeight = FontWeight.Light,
+                    letterSpacing = (-3).sp, maxLines = 1, softWrap = false, modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("live", color = White, fontSize = 44.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
                 val addTo = LocalAddToPlaylist.current
                 if (song != null) Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, "add to playlist", tint = White,
-                    modifier = Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.25f)).tilt { addTo(listOf(song.id)) }.padding(9.dp))
+                    modifier = Modifier.padding(end = 8.dp).size(38.dp).clip(CircleShape)
+                        .border(1.5.dp, White, CircleShape).tilt { addTo(listOf(song.id)) }.padding(8.dp))
                 if (song != null) Icon(Icons.Rounded.Radio, "start radio", tint = White,
-                    modifier = Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.25f)).tilt {
+                    modifier = Modifier.padding(end = 8.dp).size(38.dp).clip(CircleShape)
+                        .border(1.5.dp, White, CircleShape).tilt {
                             conn.startRadio(Radio.build(song, vm.songs.value))
                             android.widget.Toast.makeText(ctx, "radio from ${song.title}", android.widget.Toast.LENGTH_SHORT).show()
                         }.padding(9.dp))
                 Icon(Icons.AutoMirrored.Rounded.QueueMusic, "up next", tint = White,
-                    modifier = Modifier.padding(end = 8.dp).size(42.dp).clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.25f)).tilt { showQueue = true }.padding(9.dp))
+                    modifier = Modifier.padding(end = 8.dp).size(38.dp).clip(CircleShape)
+                        .border(1.5.dp, White, CircleShape).tilt { showQueue = true }.padding(8.dp))
                 Icon(Icons.Rounded.Lyrics, "lyrics", tint = White,
-                    modifier = Modifier.size(42.dp).clip(CircleShape)
-                        .background(if (showLyrics) accent else Color.Black.copy(alpha = 0.25f))
-                        .tilt { showLyrics = !showLyrics }.padding(9.dp))
+                    modifier = Modifier.size(38.dp).clip(CircleShape).border(1.5.dp, White, CircleShape)
+                        .background(if (showLyrics) White.copy(alpha = 0.25f) else Color.Transparent)
+                        .tilt { showLyrics = !showLyrics }.padding(8.dp))
             }
             SlideText(artistName to (md.albumTitle ?: "").toString(), dir) { (a, al) ->
                 Column {
-                    Text(a.lowercase(), color = White, fontSize = 64.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
-                        maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
-                        modifier = Modifier.tilt { open(Screen.Artist(a)) }.wrapContentWidth(Alignment.Start, unbounded = true))
-                    Text(al.lowercase(), color = White.copy(alpha = 0.75f), fontSize = 18.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (al.isNotBlank()) Text(al, color = White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 2.dp))
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2623,7 +2644,12 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                     .graphicsLayer { alpha = lyricA; translationY = (1f - lyricA) * 40.dp.toPx() }) {
                     LyricsView(lyrics, lyricsLoading, { posS.longValue }, accent, conn::seekTo, { pickLrc.launch(arrayOf("*/*")) }, Modifier.fillMaxSize())
                 }
-                if (!showLyrics) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showLyrics = true } })
+                if (!showLyrics) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showLyrics = true } }) {
+                    BoxWithConstraints(Modifier.fillMaxSize().padding(top = 14.dp)) {
+                        val side = minOf(maxWidth * 0.86f, maxHeight)
+                        Box(Modifier.size(side).graphicsLayer { alpha = 1f - lyricA }) { Art(md.artworkUri, Color(0xFF222222), Modifier.fillMaxSize()) }
+                    }
+                }
             }
             LiveLyric(if (showLyrics) null else lyrics, { posS.longValue }) { showLyrics = true }
             Spacer(Modifier.height(14.dp))
@@ -2631,10 +2657,10 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                 // title uses all the room up to the heart; the heart stays pinned on the right
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                        Text(t, color = White, fontSize = if (t.length > 40) 22.sp else 28.sp, lineHeight = if (t.length > 40) 26.sp else 32.sp,
-                            fontWeight = FontWeight.Light, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (f.isNotEmpty()) Text(f, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 8.dp).background(accent).padding(horizontal = 5.dp, vertical = 1.dp))
+                        Text(t, color = White, fontSize = if (t.length > 40) 17.sp else 20.sp, lineHeight = if (t.length > 40) 21.sp else 25.sp,
+                            fontWeight = FontWeight.Normal, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                        if (f.isNotEmpty()) Text(f, color = White.copy(alpha = 0.7f), fontSize = 10.sp, fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 8.dp).border(1.dp, White.copy(alpha = 0.5f)).padding(horizontal = 5.dp, vertical = 1.dp))
                     }
                     if (song != null) Box(Modifier.padding(start = 8.dp)) { LikeButton(vm.playlists, song.id, accent) }
                 }
@@ -2642,7 +2668,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
             // singer(s) under the title — tap one to open their artist page
             val credited = remember(artistName) { ArtistRepository.split(artistName) }
             Row(Modifier.padding(top = 2.dp, bottom = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Person, null, tint = accent, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Person, null, tint = White.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
                 credited.forEachIndexed { i, a ->
                     if (i > 0) Text(" · ", color = White.copy(alpha = 0.5f), fontSize = 17.sp)
                     Text(a, color = White.copy(alpha = 0.9f), fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
@@ -2651,7 +2677,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                 }
             }
             Spacer(Modifier.height(4.dp))
-            SeekBar(posS, durS, accent, onSeek = conn::seekTo)
+            SeekBar(posS, durS, White, onSeek = conn::seekTo)
             TimeRow(posS, durS)
             // output info + A-B loop
             var la by remember(md.title) { mutableStateOf<Long?>(null) }
@@ -2676,12 +2702,12 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
             }
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                ToggleIcon(Icons.Rounded.Shuffle, conn.shuffle.value, accent) { conn.toggleShuffle() }
-                CircleButton(Icons.Rounded.SkipPrevious, 58.dp) { goPrev() }
-                PlayButton(conn.isPlaying.value, accent) { conn.playPause() }
-                CircleButton(Icons.Rounded.SkipNext, 58.dp) { goNext() }
+                ToggleIcon(Icons.Rounded.Shuffle, conn.shuffle.value, White) { conn.toggleShuffle() }
+                CircleButton(Icons.Rounded.SkipPrevious, 56.dp) { goPrev() }
+                CircleButton(if (conn.isPlaying.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, 64.dp) { conn.playPause() }
+                CircleButton(Icons.Rounded.SkipNext, 56.dp) { goNext() }
                 ToggleIcon(if (conn.repeatMode.intValue == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-                    conn.repeatMode.intValue != Player.REPEAT_MODE_OFF, accent) { conn.cycleRepeat() }
+                    conn.repeatMode.intValue != Player.REPEAT_MODE_OFF, White) { conn.cycleRepeat() }
             }
             Spacer(Modifier.height(46.dp))
         }
