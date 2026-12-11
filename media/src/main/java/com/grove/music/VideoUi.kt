@@ -283,8 +283,9 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val ctx = LocalContext.current
     val videos = vm.videos.value
     LaunchedEffect(Unit) { if (videos.isEmpty()) vm.loadVideos() }
-    val shows = remember(videos) { videos.filter { it.parsed.isEpisode }.groupBy { it.parsed.title.lowercase() }.values.sortedBy { it[0].parsed.title.lowercase() } }
-    val all = remember(videos) { videos.filter { !it.parsed.isEpisode } }
+    val tvVer = TvPick.version.intValue
+    val shows = remember(videos, tvVer) { videos.filter { it.parsed.isEpisode }.groupBy { it.parsed.title.lowercase() }.values.sortedBy { it[0].parsed.title.lowercase() } }
+    val all = remember(videos, tvVer) { videos.filter { !it.parsed.isEpisode } }
     // look every video up once (cached), then split into movies found online vs. everything else
     var found by remember { mutableStateOf<Map<Long, Title>>(emptyMap()) }
     var checked by remember { mutableStateOf(false) }
@@ -635,7 +636,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
 @Composable
 fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     val ctx = LocalContext.current
-    val mine = remember(vm.videos.value, name) { vm.videos.value.filter { it.parsed.isEpisode && it.parsed.title.equals(name, true) } }
+    val mine = remember(vm.videos.value, name, TvPick.version.intValue) { vm.videos.value.filter { it.parsed.isEpisode && it.parsed.title.equals(name, true) } }
     val t by produceState<Title?>(null, name) { value = VideoMeta.show(ctx, name) }
     var eps by remember { mutableStateOf<List<Episode>>(emptyList()) }
     LaunchedEffect(t) { t?.let { eps = VideoMeta.episodes(ctx, it) } }

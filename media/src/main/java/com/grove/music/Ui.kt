@@ -3176,7 +3176,7 @@ private fun HomeForToday(vm: MusicViewModel, accent: Color) {
     val videos = vm.videos.value
     var reroll by remember { mutableIntStateOf(0) }
     val seed = dayNo() * 31 + reroll
-    val episodes = remember(videos, seed) {
+    val episodes = remember(videos, seed, TvPick.version.intValue) {
         val rnd = kotlin.random.Random(seed)
         val watched = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).getStringSet("watched_eps", emptySet()) ?: emptySet()
         val shows = videos.filter { it.parsed.isEpisode }.groupBy { it.parsed.title.lowercase() }.values.shuffled(rnd)

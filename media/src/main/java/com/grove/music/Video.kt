@@ -12,7 +12,9 @@ data class Video(
     val uri: Uri get() = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
     val ext: String get() = name.substringAfterLast('.', "mp4")
     val folder: String get() = path?.substringBeforeLast('/', "")?.ifEmpty { null } ?: "unknown folder"
-    val parsed: ParsedName by lazy { TvPick.override(id, name) ?: ParsedName.of(name) }
+    private val fromName: ParsedName by lazy { ParsedName.of(name) }
+    /** your TV show choice first (always current), otherwise what the file name says */
+    val parsed: ParsedName get() = TvPick.override(id, name) ?: fromName
 }
 
 /**
