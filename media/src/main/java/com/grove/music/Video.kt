@@ -26,12 +26,22 @@ object TvPick {
     @Volatile private var map: Map<Long, String> = emptyMap()
     private fun p(ctx: Context) = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE)
 
+    @Volatile private var auto: Map<Long, String> = emptyMap()
     fun load(ctx: Context) {
-        map = p(ctx).all.mapNotNull { (k, v) -> if (k.startsWith("tv:")) k.drop(3).toLongOrNull()?.let { it to (v as? String ?: "") } else null }.toMap()
+        val all = p(ctx).all
+        map = all.mapNotNull { (k, v) -> if (k.startsWith("tv:")) k.drop(3).toLongOrNull()?.let { it to (v as? String ?: "") } else null }.toMap()
+        auto = all.mapNotNull { (k, v) -> if (k.startsWith("tvauto:")) k.drop(7).toLongOrNull()?.let { it to (v as? String ?: "") } else null }.toMap()
+    }
+    /** found by searching the internet (your own choice always wins) */
+    fun setAuto(ctx: Context, items: List<Pair<Video, Triple<String, Int, Int>>>) {
+        if (items.isEmpty()) return
+        val e = p(ctx).edit()
+        items.forEach { (v, t) -> e.putString("tvauto:${v.id}", "${t.first.replace('|', ' ').trim()}|${t.second}|${t.third}") }
+        e.apply(); load(ctx); version.intValue++
     }
     /** null = no choice made (the file name decides) */
     fun override(id: Long, name: String): ParsedName? {
-        val v = map[id] ?: return null
+        val v = map[id] ?: auto[id] ?: return null
         if (v == "no") return plain(name)
         val parts = v.split('|')
         if (parts.size < 3) return null
@@ -57,11 +67,22 @@ object TvPick {
         val p = ParsedName.of(file)
         return if (p.isEpisode) ParsedName(p.title, null, null, null) else p
     }
+    private val epR = Regex("""(?i)(?:\bep(?:isode)?|\be|第)[\s._-]*(\d{1,4})""")
+    private val numR = Regex("""(?:^|[\s._\-\[(])(\d{1,3})(?=[\s._\-\])]|$)""")
+    private val seasonR = Regex("""(?i)(?:season|\bs)[\s._-]*(\d{1,2})\b""")
+    /** episode number written in a file name without SxxEyy ("Episode 5", "Ep05", "Show - 12") */
+    fun epNumber(file: String): Int? {
+        val base = file.substringBeforeLast('.')
+        epR.find(base)?.let { return it.groupValues[1].toIntOrNull() }
+        return numR.findAll(base).map { it.groupValues[1].toInt() }.lastOrNull { it in 1..999 && it !in setOf(264, 265, 480, 720) }
+    }
+    fun seasonOf(folder: String): Int? = seasonR.find(folder)?.groupValues?.get(1)?.toIntOrNull()
+
     /** episode guesses for a folder: names with SxxEyy keep their numbers, the rest are numbered in name order */
     fun guessFolder(folderVideos: List<Video>, show: String, season: Int): List<Pair<Video, Triple<String, Int, Int>>> =
         folderVideos.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }).mapIndexed { i, v ->
             val f = ParsedName.of(v.name)
-            v to if (f.isEpisode) Triple(show, f.season!!, f.episode!!) else Triple(show, season, i + 1)
+            v to if (f.isEpisode) Triple(show, f.season!!, f.episode!!) else Triple(show, season, epNumber(v.name) ?: (i + 1))
         }
 }
 

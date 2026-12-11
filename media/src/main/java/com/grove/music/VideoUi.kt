@@ -290,8 +290,10 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     var found by remember { mutableStateOf<Map<Long, Title>>(emptyMap()) }
     var checked by remember { mutableStateOf(false) }
     LaunchedEffect(all) {
+        // first: videos that are really TV shows (searched online), so they never land in movies
+        runCatching { TvAuto.run(ctx, all.filter { !isMusicVideo(ctx, it, MvPick.artists(vm.songs.value)) }) }
         val m = HashMap<Long, Title>()
-        all.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
+        all.filter { !it.parsed.isEpisode }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
         found = m.toMap(); checked = true
     }
     // music videos (MTV): their own row, never mixed into movies or YouTube videos

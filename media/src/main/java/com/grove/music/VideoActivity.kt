@@ -492,6 +492,14 @@ class VideoActivity : ComponentActivity() {
 
     override fun onResume() { super.onResume(); if (audioOnly.value) { audioOnly.value = false; pipParams(true) } }
 
+    /** swiping to the recent-apps page (or anywhere away) while a video plays: drop it into picture-in-picture */
+    override fun onPause() {
+        super.onPause()
+        if (Build.VERSION.SDK_INT >= 26 && pPlaying && !isFinishing && !inPip.value && !audioOnly.value && !handedOff &&
+            !isInPictureInPictureMode && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive)
+            runCatching { pipParams(true)?.let { enterPictureInPictureMode(it) } }
+    }
+
     override fun onStop() {
         super.onStop()
         savePos()
@@ -667,17 +675,19 @@ class VideoActivity : ComponentActivity() {
                                 fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = if (split) 1 else 2, overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.padding(top = if (split) 10.dp else 0.dp))
                         }
-                        // keep playing when leaving the player (reading comics / books, other apps)
-                        Text(if (keep.value) "float · on" else "float · off", color = if (keep.value) Color.White else Color.White.copy(alpha = 0.6f),
-                            fontSize = 12.sp, modifier = Modifier.padding(top = 12.dp)
-                                .border(1.dp, Color.White.copy(alpha = if (keep.value) 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                .pointerInput(Unit) { detectTapGestures { setKeep(!keep.value) } }.padding(horizontal = 10.dp, vertical = 4.dp))
-                        // subtitles from the internet: off → English → Malay
-                        Text(when (subs.value) { "en" -> "subtitles · english"; "ms" -> "subtitles · malay"; else -> "subtitles · off" },
-                            color = if (subs.value != "off") Color.White else Color.White.copy(alpha = 0.6f),
-                            fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp)
-                                .border(1.dp, Color.White.copy(alpha = if (subs.value != "off") 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(12.dp))
-                                .pointerInput(Unit) { detectTapGestures { cycleSubs() } }.padding(horizontal = 10.dp, vertical = 4.dp))
+                        // float (keep playing when leaving) · online subtitles: one row, same size, centred together
+                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            listOf(
+                                Triple(if (keep.value) "float · on" else "float · off", keep.value) { setKeep(!keep.value) },
+                                Triple(when (subs.value) { "en" -> "subtitles · english"; "ms" -> "subtitles · malay"; else -> "subtitles · off" }, subs.value != "off") { cycleSubs() },
+                            ).forEach { (label, on, act) ->
+                                Box(Modifier.height(30.dp)
+                                    .border(1.dp, Color.White.copy(alpha = if (on) 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
+                                    .pointerInput(on) { detectTapGestures { act() } }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                                    Text(label, color = if (on) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1)
+                                }
+                            }
+                        }
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
                         .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = if (split) 10.dp else 20.dp, vertical = if (split) 2.dp else 12.dp)) {
