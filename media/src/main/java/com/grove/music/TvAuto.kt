@@ -9,12 +9,17 @@ import android.content.Context
  */
 object TvAuto {
     private fun norm(s: String) = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-        .lowercase().replace("&", " and ").replace(Regex("[^a-z0-9]+"), " ").trim()
+        .lowercase().replace(Regex("['’`]"), "").replace("&", " and ").replace(Regex("[^a-z0-9]+"), " ").trim()
     private val epWord = Regex("""(?i)^(.*?)[\s._-]*(?:\bep(?:isode)?|\be)[\s._-]*\d{1,4}""")
     // anime style: "[Group] Show Name - 05 [1080p]" / "Show Name - 105v2"
     private val anime = Regex("""^(?:\[[^\]]*]\s*)?(.+?)\s+-\s+(\d{1,4})(?:v\d)?\s*(?:[\[(].*)?$""")
     // "Show Name Season 1 Episode 2" / "Show S1 - 02"
     private val seasonEp = Regex("""(?i)^(.*?)[\s._-]*(?:season|\bs)[\s._-]*(\d{1,2})[\s._-]+(?:episode|ep|e|-)?[\s._-]*(\d{1,4})\b""")
+
+    /** "Police Squad! Series (1982) Complete 720p" → "Police Squad!" */
+    private fun clean(name: String): String = ParsedName.of(
+        name.replace(Regex("""(?i)\b(the\s+)?(complete|series|tv\s*series|tv\s*show|collection|full|all\s+seasons?|seasons?\s*\d+(\s*-\s*\d+)?|s\d{1,2}(\s*-\s*s?\d{1,2})?|box\s*set)\b"""), " ")
+            .replace(Regex("\\s+"), " ").trim() + ".x").title
 
     suspend fun run(ctx: Context, videos: List<Video>) {
         val p = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE)
@@ -24,14 +29,14 @@ object TvAuto {
         suspend fun isShow(name: String): String? {
             val n = norm(name)
             if (n.length < 2) return null
-            val seen = p.getString("tvauto2_q:$n", null)
+            val seen = p.getString("tvauto3_q:$n", null)
             if (seen != null) return seen.ifBlank { null }
             val t = runCatching { VideoMeta.show(ctx, name) }.getOrNull()
             val tn = t?.name?.let(::norm)
             // the show's name must match closely (word for word, ignoring "the", accents, a year or a country), so movies don't become shows
             fun core(x: String) = x.removePrefix("the ").replace(Regex("""\b(19|20)\d{2}\b|\b(us|uk)\b"""), "").replace(Regex("\\s+"), " ").trim()
             val ok = tn != null && (core(tn) == core(n) || (core(n).length >= 5 && (core(tn).startsWith(core(n) + " ") || core(n).startsWith(core(tn) + " "))))
-            p.edit().putString("tvauto2_q:$n", if (ok) t!!.name else "").apply()
+            p.edit().putString("tvauto3_q:$n", if (ok) t!!.name else "").apply()
             return if (ok) t!!.name else null
         }
 
@@ -41,7 +46,7 @@ object TvAuto {
             val season = TvPick.seasonOf(leaf)
             val showName = if (season != null && leaf.replace(Regex("""(?i)(season|\bs)[\s._-]*\d{1,2}"""), "").isBlank())
                 folder.trimEnd('/').substringBeforeLast('/').substringAfterLast('/') else leaf.replace(Regex("""(?i)[\s._-]*(season|\bs)[\s._-]*\d{1,2}\b.*"""), "")
-            val show = isShow(ParsedName.of("$showName.x").title) ?: return@forEach
+            val show = isShow(clean(showName)) ?: return@forEach
             found += TvPick.guessFolder(vs, show, season ?: 1)
         }
         // 2. single files: "Show Season 1 Episode 2", "Show Name Episode 5", "[Group] Show - 05"
@@ -49,16 +54,16 @@ object TvAuto {
         cand.filter { it.id !in done }.forEach { v ->
             val base = v.name.substringBeforeLast('.').replace('_', ' ')
             seasonEp.find(base)?.let { m ->
-                val show = isShow(ParsedName.of(m.groupValues[1] + ".x").title)
+                val show = isShow(clean(m.groupValues[1]))
                 if (show != null) { found += v to Triple(show, m.groupValues[2].toInt(), m.groupValues[3].toInt()); return@forEach }
             }
             epWord.find(base)?.let { m ->
                 val ep = TvPick.epNumber(v.name)
-                val show = if (ep != null) isShow(ParsedName.of(m.groupValues[1] + ".x").title) else null
+                val show = if (ep != null) isShow(clean(m.groupValues[1])) else null
                 if (show != null) { found += v to Triple(show, TvPick.seasonOf(v.name) ?: TvPick.seasonOf(v.folder) ?: 1, ep!!); return@forEach }
             }
             anime.find(base)?.let { m ->
-                val show = isShow(ParsedName.of(m.groupValues[1] + ".x").title)
+                val show = isShow(clean(m.groupValues[1]))
                 if (show != null) found += v to Triple(show, TvPick.seasonOf(v.folder) ?: 1, m.groupValues[2].toInt())
             }
         }
@@ -89,7 +94,7 @@ object TvAuto {
         }
         TvPick.setShow(ctx, items)
         // forget earlier "not a show" answers for this name
-        ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).edit().remove("tvauto2_q:${norm(typed)}").apply()
+        ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).edit().remove("tvauto3_q:${norm(typed)}").apply()
         return official to items.size
     }
 }
