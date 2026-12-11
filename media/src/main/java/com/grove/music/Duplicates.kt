@@ -99,7 +99,7 @@ fun DuplicatesScreen(vm: MusicViewModel, accent: Color) {
                     val uris = picked.map { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) }
                     if (Build.VERSION.SDK_INT >= 30) {
                         // one Android prompt for all of them
-                        val pi = MediaStore.createDeleteRequest(ctx.contentResolver, uris)
+                        val pi = runCatching { MediaStore.createDeleteRequest(ctx.contentResolver, uris) }.getOrNull() ?: return@tilt
                         deleter.launch(IntentSenderRequest.Builder(pi.intentSender).build())
                     } else {
                         uris.forEach { u -> runCatching { ctx.contentResolver.delete(u, null, null) } }

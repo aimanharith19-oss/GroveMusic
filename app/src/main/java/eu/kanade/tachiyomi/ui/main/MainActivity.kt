@@ -193,6 +193,14 @@ class MainActivity : BaseActivity() {
         val splashScreen = if (isLaunch) installSplashScreen() else null
 
         super.onCreate(savedInstanceState)
+        // GroveMedia is the app: never show the old comic app's first-run setup
+        if (!preferences.shownOnboardingFlow.get()) preferences.shownOnboardingFlow.set(true)
+        // opened on its own (e.g. Android restarting the app after a crash): go to GroveMedia instead
+        if (isTaskRoot && isLaunch && intent.action.let { it == null || it == Intent.ACTION_MAIN }) {
+            startActivity(Intent(this, com.grove.music.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish()
+            return
+        }
 
         if (isLaunch) {
             addAnalytics()
@@ -480,7 +488,7 @@ class MainActivity : BaseActivity() {
         val navigator = LocalNavigator.currentOrThrow
 
         LaunchedEffect(Unit) {
-            if (!preferences.shownOnboardingFlow.get() && navigator.lastItem !is OnboardingScreen) {
+            if (false && !preferences.shownOnboardingFlow.get() && navigator.lastItem !is OnboardingScreen) {
                 navigator.push(OnboardingScreen())
             }
         }

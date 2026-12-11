@@ -180,8 +180,10 @@ fun rememberRenamer(onDone: (Int) -> Unit): Pair<Renamer, (List<Pair<Video, Stri
         r.pending = list.filter { it.second != it.first.name }
         if (r.pending.isEmpty()) onDone(0)
         else if (Build.VERSION.SDK_INT >= 30) {
-            val pi = MediaStore.createWriteRequest(ctx.contentResolver, r.pending.map { it.first.uri })
-            launcher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
+            val pi = runCatching { MediaStore.createWriteRequest(ctx.contentResolver, r.pending.map { it.first.uri }.filter { u ->
+                runCatching { ctx.contentResolver.query(u, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } == true }.getOrDefault(false) }) }.getOrNull()
+
+            if (pi == null) r.run() else launcher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
         } else r.run()
     }
 }

@@ -308,10 +308,8 @@ fun EditTagsScreen(songId: Long, vm: MusicViewModel, accent: Color, close: () ->
         if (r.resultCode == android.app.Activity.RESULT_OK) doSave() else toast("permission needed to change the file")
     }
     fun save() {
-        if (Build.VERSION.SDK_INT >= 30) {
-            val pi = android.provider.MediaStore.createWriteRequest(ctx.contentResolver, listOf(song.uri))
-            writePerm.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build())
-        } else doSave()
+        val pi = writeRequest(ctx, listOf(song.uri))
+        if (pi != null) writePerm.launch(androidx.activity.result.IntentSenderRequest.Builder(pi).build()) else doSave()
     }
     val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) { cover = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }; coverPreview = cover }
@@ -2050,10 +2048,8 @@ fun MissingPage(vm: MusicViewModel, accent: Color) {
                 modifier = Modifier.padding(bottom = 10.dp).background(accent).tilt {
                     if (fix != null) return@tilt
                     vm.missingCache = l
-                    if (Build.VERSION.SDK_INT >= 30) {
-                        val pi = android.provider.MediaStore.createWriteRequest(ctx.contentResolver, l.map { it.uri })
-                        writeAll.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build())
-                    } else vm.fixMissing(l)
+                    val pi = writeRequest(ctx, l.map { it.uri })
+                    if (pi != null) writeAll.launch(androidx.activity.result.IntentSenderRequest.Builder(pi).build()) else vm.fixMissing(l)
                 }.padding(horizontal = 20.dp, vertical = 9.dp))
             vm.fixResult.value?.let { Text(it, color = White, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
         }
@@ -2176,10 +2172,8 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
                 val list = vm.findMissing()
                 if (list.isEmpty()) { android.widget.Toast.makeText(ctxF, "every song has its info and cover", android.widget.Toast.LENGTH_SHORT).show(); return@launch }
                 vm.missingCache = list
-                if (Build.VERSION.SDK_INT >= 30) {
-                    val pi = android.provider.MediaStore.createWriteRequest(ctxF.contentResolver, list.map { it.uri })
-                    writeAll.launch(androidx.activity.result.IntentSenderRequest.Builder(pi.intentSender).build())
-                } else vm.fixMissing(list)
+                val pi = writeRequest(ctxF, list.map { it.uri })
+                if (pi != null) writeAll.launch(androidx.activity.result.IntentSenderRequest.Builder(pi).build()) else vm.fixMissing(list)
             }
         }
         // ── sound: bit-perfect, hi-res, gapless, DSD
@@ -3317,3 +3311,15 @@ private fun ForYouStats(vm: MusicViewModel, accent: Color) {
 fun coverRequest(ctx: android.content.Context, uri: android.net.Uri) = coil.request.ImageRequest.Builder(ctx)
     .data(uri).size(1080, 1080).memoryCacheKey("cover:$uri").placeholderMemoryCacheKey("cover:$uri")
     .crossfade(false).allowHardware(true).build()
+
+
+/**
+ * Android's "allow GroveMedia to change these files" prompt, or null when none is needed (older Android, or "all files" access).
+ * Files that are gone from Android's media list (moved, renamed, deleted) are left out instead of crashing the app.
+ */
+fun writeRequest(ctx: Context, uris: List<android.net.Uri>): android.content.IntentSender? {
+    if (Build.VERSION.SDK_INT < 30 || android.os.Environment.isExternalStorageManager()) return null
+    val ok = uris.filter { u -> runCatching { ctx.contentResolver.query(u, arrayOf(android.provider.MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } == true }.getOrDefault(false) }
+    if (ok.isEmpty()) return null
+    return runCatching { android.provider.MediaStore.createWriteRequest(ctx.contentResolver, ok).intentSender }.getOrNull()
+}
