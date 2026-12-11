@@ -169,39 +169,7 @@ fun rememberIntro(): Boolean {
 }
 
 /** The cover of the song playing, for the Zune-style dim background (set by GroveApp). */
-object ZuneArt {
-    /** the picture behind the title: the artist playing, the show / movie being watched, or the book / comic being read */
-    val uri = mutableStateOf<Any?>(null)
-    private val cache = HashMap<String, String?>()
-
-    suspend fun resolve(ctx: Context, conn: PlayerConnection): Any? {
-        val md = conn.current.value?.mediaMetadata
-        val held = VideoMini.held.value
-        suspend fun artist(): Any? {
-            val a = ArtistRepository.primary(md?.artist?.toString().orEmpty())
-            if (a.isBlank() || a == "unknown artist") return md?.artworkUri
-            val img = cache.getOrPut("a:$a") { runCatching { ArtistRepository.load(ctx, a)?.image }.getOrNull() }
-            return img ?: md?.artworkUri
-        }
-        suspend fun video(id: Long): Any? {
-            val v = VideoQueue.all.firstOrNull { it.id == id } ?: return null
-            val key = "v:${v.parsed.title}:${v.parsed.isEpisode}"
-            val img = cache.getOrPut(key) {
-                runCatching {
-                    val t = if (v.parsed.isEpisode) VideoMeta.show(ctx, v.parsed.title) else VideoMeta.movieFor(ctx, v)
-                    t?.backdrop ?: t?.poster
-                }.getOrNull()
-            }
-            return img
-        }
-        return when {
-            md != null && conn.isPlaying.value -> artist()
-            held != null -> video(held.videoId) ?: (if (md != null) artist() else null)
-            md != null -> artist()
-            else -> Reading.recent(ctx, 1).firstOrNull()?.cover
-        }
-    }
-}
+object ZuneArt { val uri = mutableStateOf<Uri?>(null) }
 
 /** Zune / Sonetro background: black, with the playing song's art dimmed behind the title. */
 @Composable
@@ -209,14 +177,12 @@ fun TintBackground(accent: Color, strength: Float = 0.38f) {
     val ctx = LocalContext.current
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         val u = ZuneArt.uri.value
-        androidx.compose.animation.Crossfade(u, tween(600), label = "zune") { m ->
-            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = 0.6f,
-                modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f))
-        }
-        if (u == null) Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515), Color.Black),
+        if (u != null) AsyncImage(coverRequest(ctx, u), null, contentScale = ContentScale.Crop, alpha = 0.32f,
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f).align(Alignment.TopEnd))
+        else Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF3A3A3A), Color(0xFF151515), Color.Black),
             center = androidx.compose.ui.geometry.Offset(900f, 380f), radius = 900f)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.15f), 0.3f to Color.Black.copy(alpha = 0.3f), 0.58f to Color.Black, 1f to Color.Black)))
+            0f to Color.Black.copy(alpha = 0.35f), 0.35f to Color.Black.copy(alpha = 0.45f), 0.62f to Color.Black, 1f to Color.Black)))
     }
 }
 
@@ -241,10 +207,7 @@ sealed interface Screen {
 
 @Composable
 fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
-    val zctx = LocalContext.current
-    LaunchedEffect(conn.current.value?.mediaMetadata?.artist, conn.isPlaying.value, VideoMini.held.value) {
-        ZuneArt.uri.value = withContext(Dispatchers.IO) { ZuneArt.resolve(zctx, conn) }
-    }
+    ZuneArt.uri.value = conn.current.value?.mediaMetadata?.artworkUri
     var accentInt by remember { mutableIntStateOf(prefs.accent) }
     val accent by animateColorAsState(Color(accentInt), tween(500), label = "accent")
     val perms = remember {
@@ -2635,14 +2598,12 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                 val sc = 1.05f + 0.07f * kb - abs(x) / w * 0.06f; scaleX = sc; scaleY = sc
                 alpha = 1f - abs(x) / w * 0.5f
             }.background(Color.Black)) {
-                val bg = ZuneArt.uri.value ?: uri
-                if (bg != null) AsyncImage(bg, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = 0.6f,
-                    modifier = Modifier.fillMaxWidth().fillMaxHeight(0.62f))
+                if (uri != null) AsyncImage(coverRequest(ctx, uri), null, contentScale = ContentScale.Crop, alpha = 0.3f, modifier = Modifier.fillMaxSize())
             }
         }
         // 2 · tint: accent wash over the cover, deep accent-black rising from the bottom
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.15f), 0.3f to Color.Black.copy(alpha = 0.3f), 0.58f to Color.Black, 1f to Color.Black)))
+            0f to Color.Black.copy(alpha = 0.3f), 0.4f to Color.Black.copy(alpha = 0.45f), 0.7f to Color.Black.copy(alpha = 0.92f), 1f to Color.Black)))
         Box(Modifier.fillMaxSize().graphicsLayer { alpha = lyricA }.background(deep.copy(alpha = 0.8f)))
 
         // 3 · content
