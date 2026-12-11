@@ -16,6 +16,15 @@ object TvAuto {
     // "Show Name Season 1 Episode 2" / "Show S1 - 02"
     private val seasonEp = Regex("""(?i)^(.*?)[\s._-]*(?:season|\bs)[\s._-]*(\d{1,2})[\s._-]+(?:episode|ep|e|-)?[\s._-]*(\d{1,4})\b""")
 
+    /** common short names people give show folders and files */
+    private val short = mapOf("iasip" to "It's Always Sunny in Philadelphia", "himym" to "How I Met Your Mother", "got" to "Game of Thrones",
+        "twd" to "The Walking Dead", "tbbt" to "The Big Bang Theory", "b99" to "Brooklyn Nine-Nine", "bb" to "Breaking Bad",
+        "bcs" to "Better Call Saul", "aot" to "Attack on Titan", "snk" to "Attack on Titan", "op" to "One Piece", "hxh" to "Hunter x Hunter",
+        "fmab" to "Fullmetal Alchemist: Brotherhood", "jjk" to "Jujutsu Kaisen", "mha" to "My Hero Academia", "bnha" to "My Hero Academia",
+        "tlou" to "The Last of Us", "hotd" to "House of the Dragon", "lotr" to "The Lord of the Rings: The Rings of Power",
+        "tng" to "Star Trek: The Next Generation", "ds9" to "Star Trek: Deep Space Nine", "sg1" to "Stargate SG-1", "xf" to "The X-Files",
+        "fotc" to "Flight of the Conchords", "aitc" to "Arrested Development", "ad" to "Arrested Development", "sp" to "South Park")
+
     /** "Police Squad! Series (1982) Complete 720p" → "Police Squad!" */
     private fun clean(name: String): String = ParsedName.of(
         name.replace(Regex("""(?i)\b(the\s+)?(complete|series|tv\s*series|tv\s*show|collection|full|all\s+seasons?|seasons?\s*\d+(\s*-\s*\d+)?|s\d{1,2}(\s*-\s*s?\d{1,2})?|box\s*set)\b"""), " ")
@@ -38,6 +47,19 @@ object TvAuto {
             val ok = tn != null && (core(tn) == core(n) || (core(n).length >= 5 && (core(tn).startsWith(core(n) + " ") || core(n).startsWith(core(tn) + " "))))
             p.edit().putString("tvauto3_q:$n", if (ok) t!!.name else "").apply()
             return if (ok) t!!.name else null
+        }
+
+        // 0. episodes whose show name online can't find ("iasip", "Police Squad! - Original 1982 … [Complete]"):
+        //    try the name cleaned up, the part before " - ", then the folder names, and put them under the show's real name
+        videos.filter { it.parsed.isEpisode && TvPick.choice(it.id) == null }.groupBy { it.parsed.title }.forEach { (title, eps) ->
+            if (isShow(title) != null) return@forEach
+            val folders = eps.map { it.folder.trimEnd('/') }.distinct()
+            val tries = (listOfNotNull(short[norm(title).replace(" ", "")], clean(title), clean(title.substringBefore(" - ")), clean(title.replace(Regex("""[\[(].*?[\])]"""), " "))) +
+                folders.flatMap { f -> listOf(f.substringAfterLast('/'), f.substringBeforeLast('/').substringAfterLast('/')) }
+                    .map { leaf -> clean(leaf.replace(Regex("""(?i)[\s._-]*(season|\bs)[\s._-]*\d{1,2}\b.*"""), "")) })
+                .map { it.trim() }.filter { it.length >= 2 && !it.equals(title, true) }.distinct().take(6)
+            val show = tries.firstNotNullOfOrNull { isShow(it) } ?: return@forEach
+            eps.forEach { v -> found += v to Triple(show, v.parsed.season ?: 1, v.parsed.episode ?: 1) }
         }
 
         // 1. folders named after a show (2+ videos), or "Show/Season 2"
