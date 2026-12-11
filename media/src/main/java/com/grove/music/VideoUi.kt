@@ -876,6 +876,7 @@ fun TvDialog(v: Video, vm: MusicViewModel, accent: Color, onDone: () -> Unit) {
                 Spacer(Modifier.height(10.dp))
                 val s = season.toIntOrNull() ?: 1; val e = episode.toIntOrNull() ?: 1
                 listOf(
+                    "search online & combine" to { TvPick.ask.value = v },
                     "save for this video" to {
                         TvPick.setShow(ctx, listOf(v to Triple(show.trim().ifBlank { v.parsed.title }, s, e))); toast("saved as ${show.trim()} · S%02dE%02d".format(s, e))
                     },
@@ -888,6 +889,40 @@ fun TvDialog(v: Video, vm: MusicViewModel, accent: Color, onDone: () -> Unit) {
                 ).forEach { (l, act) ->
                     Text(l, color = W, fontSize = 19.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { act(); onDone() }.padding(vertical = 7.dp))
                 }
+            }
+        }, confirmButton = {})
+}
+
+
+/** Long press → "TV show…": type the show's name; it's searched online and every matching video is put together under it. */
+@Composable
+fun TvNameDialog(vm: MusicViewModel, accent: Color) {
+    val v = TvPick.ask.value ?: return
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var name by remember(v) { mutableStateOf(if (v.parsed.isEpisode) v.parsed.title else v.folder.trimEnd('/').substringAfterLast('/').let { ParsedName.of("$it.x").title }) }
+    var busy by remember(v) { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = { if (!busy) TvPick.ask.value = null }, containerColor = lerp(accent, Color.Black, 0.6f),
+        title = { Text("which TV show is this?", color = W, fontWeight = FontWeight.Light) },
+        text = {
+            Column {
+                Text(v.name, color = D, fontSize = 12.sp, maxLines = 2)
+                androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text("show name") }, singleLine = true,
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = W, unfocusedTextColor = W,
+                        focusedBorderColor = W, unfocusedBorderColor = D, cursorColor = W, focusedLabelColor = W, unfocusedLabelColor = D),
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
+                Text("searched online for its proper name; this video, its folder and every video named after the show are put together",
+                    color = D, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+                Text(if (busy) "searching…" else "search & combine", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light,
+                    modifier = Modifier.padding(top = 12.dp).border(2.dp, W).tilt {
+                        if (busy || name.isBlank()) return@tilt
+                        busy = true
+                        scope.launch {
+                            val (show, n) = TvAuto.combine(ctx, v, name, vm.videos.value)
+                            busy = false; TvPick.ask.value = null
+                            android.widget.Toast.makeText(ctx, "$n video${if (n == 1) "" else "s"} put together as $show", android.widget.Toast.LENGTH_LONG).show()
+                        }
+                    }.padding(horizontal = 16.dp, vertical = 9.dp))
             }
         }, confirmButton = {})
 }

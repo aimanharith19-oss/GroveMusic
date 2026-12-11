@@ -23,6 +23,8 @@ data class Video(
  */
 object TvPick {
     val version = androidx.compose.runtime.mutableIntStateOf(0)
+    /** a video waiting for you to type its show's name (long press → TV show…) */
+    val ask = androidx.compose.runtime.mutableStateOf<Video?>(null)
     @Volatile private var map: Map<Long, String> = emptyMap()
     private fun p(ctx: Context) = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE)
 

@@ -64,4 +64,32 @@ object TvAuto {
         }
         TvPick.setAuto(ctx, found)
     }
+
+    /**
+     * You typed the show's name: look it up online for its proper name, then gather this video, the rest of its folder
+     * and every other video whose name has the show's name, and give each its season / episode. Returns (show, count).
+     */
+    suspend fun combine(ctx: Context, v: Video, typed: String, all: List<Video>): Pair<String, Int> {
+        val t = runCatching { VideoMeta.show(ctx, typed) }.getOrNull()
+        val official = t?.name?.takeIf { norm(it).contains(norm(typed)) || norm(typed).contains(norm(it)) } ?: typed.trim()
+        val keys = setOf(norm(typed), norm(official)).filter { it.length >= 2 }
+        fun named(x: Video) = keys.any { k -> norm(x.name.substringBeforeLast('.')).contains(k) || norm(x.parsed.title) == k }
+        val pick = all.filter { x -> x.id == v.id || (x.folder == v.folder && (!x.parsed.isEpisode || named(x))) || named(x) }
+            .filter { MvPick.of(ctx, it.id) != true }
+        val items = pick.groupBy { it.folder }.flatMap { (folder, vs) ->
+            val season = TvPick.seasonOf(folder.trimEnd('/').substringAfterLast('/'))
+            val sorted = vs.sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+            sorted.mapIndexed { i, x ->
+                val f = ParsedName.of(x.name)
+                x to when {
+                    f.isEpisode -> Triple(official, f.season!!, f.episode!!)
+                    else -> Triple(official, TvPick.seasonOf(x.name) ?: season ?: 1, TvPick.epNumber(x.name) ?: (i + 1))
+                }
+            }
+        }
+        TvPick.setShow(ctx, items)
+        // forget earlier "not a show" answers for this name
+        ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).edit().remove("tvauto2_q:${norm(typed)}").apply()
+        return official to items.size
+    }
 }

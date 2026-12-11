@@ -274,6 +274,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
             // long-press peek card (songs, videos, comics, books)
             BackHandler(Peek.shown.value != null) { Peek.shown.value = null }
             PeekOverlay(accent)
+            TvNameDialog(vm, accent)
         }
         }
     }
