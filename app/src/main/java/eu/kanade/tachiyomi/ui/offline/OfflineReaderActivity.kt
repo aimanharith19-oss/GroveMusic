@@ -282,6 +282,10 @@ class OfflineReaderActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         sessionStart = System.currentTimeMillis()
+        // GroveMedia home: "now reading" / continue reading
+        if (::uri.isInitialized) getSharedPreferences("grove_offline", MODE_PRIVATE).edit()
+            .putString("lastbook", uri.toString()).putString("lastbook_title", intent.getStringExtra(EXTRA_TITLE).orEmpty())
+            .putLong("lastbook_at", System.currentTimeMillis()).apply()
     }
 
     override fun onPause() {

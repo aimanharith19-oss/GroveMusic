@@ -601,6 +601,15 @@ fun HomeScreen(
     var menu by remember { mutableStateOf(false) }
     BackHandler(menu) { menu = false }
     var streamOpen by remember { mutableStateOf(false) }
+    // the small player bar slides away while scrolling down and comes back when scrolling up
+    var barShown by remember { mutableStateOf(true) }
+    LaunchedEffect(pager.currentPage) { barShown = true }
+    val barScroll = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+        override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+            if (available.y < -6f) barShown = false else if (available.y > 6f) barShown = true
+            return androidx.compose.ui.geometry.Offset.Zero
+        }
+    } }
     if (streamOpen) AlertDialog(onDismissRequest = { streamOpen = false }, containerColor = lerp(accent, Color.Black, 0.6f),
         title = { Text("open network stream", color = White, fontWeight = FontWeight.Light) },
         text = { StreamBox(accent) }, confirmButton = {
@@ -622,7 +631,7 @@ fun HomeScreen(
         { scope.launch { pager.animateScrollToPage(it, animationSpec = tween(450, easing = WpEase)) } }
         } }
         // the web tab handles its own swipes; leave it by tapping a header
-        HorizontalPager(pager, Modifier.weight(1f), beyondViewportPageCount = 1, userScrollEnabled = !deep) { p ->
+        HorizontalPager(pager, Modifier.weight(1f).nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep) { p ->
             when (pages[p]) {
                 "home" -> HubPage(vm, conn, accent, open)
                 "music" -> MusicPage(accent) { sec ->
@@ -666,7 +675,11 @@ fun HomeScreen(
             }
         }
         if (!deep) {
-            if (conn.current.value != null) MiniPlayer(conn, accent, onMore = { menu = !menu }, onSearch = { open(Screen.Search) }) { open(Screen.Playing) }
+            val onHome = pages[pager.currentPage] == "home"
+            if (conn.current.value != null && !onHome) AnimatedVisibility(barShown,
+                enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(220)) + fadeOut(tween(180))) {
+                MiniPlayer(conn, accent, onMore = { menu = !menu }, onSearch = { open(Screen.Search) }) { open(Screen.Playing) }
+            }
             else AppBar(accent, onSearch = { open(Screen.Search) }) { menu = !menu }
         }
     }
@@ -695,24 +708,102 @@ fun HomeScreen(
     }
 }
 
-/** "continue reading": last chapter of each book; tap to jump straight back into the reader */
+/** "continue reading": the comics and books you read last, newest first; tap to jump straight back in */
 @Composable
 fun ContinueReading(accent: Color, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
-    var list by remember { mutableStateOf<List<BookRead>>(emptyList()) }
-    LaunchedEffect(Unit) { list = withContext(Dispatchers.IO) { Books.recent(ctx) } }
+    var list by remember { mutableStateOf<List<Reading.Item>>(emptyList()) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    // refresh every time GroveMedia comes back (e.g. after closing the reader)
+    DisposableEffect(owner) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev -> if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) list = Reading.recent(ctx) }
+        owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+    }
     if (list.isEmpty()) return
     Column(modifier) {
         SectionLabel("continue reading", accent)
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             itemsIndexed(list) { _, b ->
-                Column(Modifier.width(100.dp).tilt(onLongClick = { Peek.comic(ctx, b) }) { Books.openReader(ctx, b) }) {
+                Column(Modifier.width(100.dp).tilt { b.open(ctx) }) {
                     Box(Modifier.width(100.dp).height(150.dp).background(lerp(accent, Color.Black, 0.4f))) {
                         Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = White.copy(alpha = 0.5f), modifier = Modifier.align(Alignment.Center))
                         if (b.cover != null) AsyncImage(b.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     }
                     Text(b.title, color = White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                    Text(b.chapter, color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(b.sub, color = Dim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+}
+
+/** Windows Phone "now playing" tiles at the top of home: the song playing, the video you're watching, what you're reading. */
+@Composable
+fun NowTiles(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val dark = lerp(accent, Color.Black, 0.45f)
+    var reading by remember { mutableStateOf<Reading.Item?>(null) }
+    var watching by remember { mutableStateOf<Resume?>(null) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val videos = vm.videos.value
+    DisposableEffect(owner, videos) {
+        val load = { reading = Reading.recent(ctx, 1).firstOrNull(); watching = resumeList(ctx, videos).firstOrNull() }
+        load()
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, ev -> if (ev == androidx.lifecycle.Lifecycle.Event.ON_RESUME) load() }
+        owner.lifecycle.addObserver(obs); onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    val md = conn.current.value?.mediaMetadata
+    val held = VideoMini.held.value
+    if (md == null && held == null && watching == null && reading == null) return
+    Column(Modifier.padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // big tile: the song playing
+        if (md != null) {
+            val prog = remember { mutableFloatStateOf(0f) }
+            LaunchedEffect(Unit) { while (true) { val d = conn.duration(); prog.floatValue = if (d > 0) conn.position().toFloat() / d else 0f; delay(500) } }
+            Box(Modifier.fillMaxWidth().height(150.dp).background(dark).tilt { open(Screen.Playing) }) {
+                Row(Modifier.fillMaxSize()) {
+                    Art(md.artworkUri, accent, Modifier.size(150.dp))
+                    Column(Modifier.weight(1f).fillMaxHeight().padding(12.dp)) {
+                        Text(if (conn.isPlaying.value) "now playing" else "paused", color = White.copy(alpha = 0.7f), fontSize = 12.sp)
+                        Text(md.title?.toString().orEmpty().lowercase(), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light,
+                            maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 24.sp)
+                        Text(md.artist?.toString().orEmpty().uppercase(), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.weight(1f))
+                        Row {
+                            AppBarButton(Icons.Rounded.SkipPrevious) { conn.prev() }
+                            AppBarButton(if (conn.isPlaying.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow) { conn.playPause() }
+                            AppBarButton(Icons.Rounded.SkipNext) { conn.next() }
+                        }
+                    }
+                }
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(prog.floatValue).height(3.dp).background(accent))
+            }
+        }
+        // two half tiles: watching · reading
+        if (held != null || watching != null || reading != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(Modifier.weight(1f).height(130.dp).background(dark).tilt {
+                if (held != null) expand(ctx, held) else watching?.let { w -> VideoActivity.open(ctx, w.v, w.v.parsed.title.ifBlank { w.v.name }) }
+            }) {
+                val w = watching
+                if (held == null && w != null) VideoThumb(w.v, Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                    Text(if (held != null) "now watching" else "continue watching", color = White.copy(alpha = 0.75f), fontSize = 11.sp)
+                    Text(held?.title ?: w?.label ?: "nothing yet", color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (held == null && w != null) Text(w.sub, color = White.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
+                }
+                if (held == null && w == null) Icon(Icons.Rounded.Movie, null, tint = White.copy(alpha = 0.4f), modifier = Modifier.align(Alignment.Center))
+            }
+            Box(Modifier.weight(1f).height(130.dp).background(lerp(accent, Color.Black, 0.25f)).tilt { reading?.open?.invoke(ctx) }) {
+                val r = reading
+                if (r?.cover != null) AsyncImage(r.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+                else Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = White.copy(alpha = 0.4f), modifier = Modifier.align(Alignment.Center))
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.75f)))))
+                Column(Modifier.align(Alignment.BottomStart).padding(8.dp)) {
+                    Text("now reading", color = White.copy(alpha = 0.75f), fontSize = 11.sp)
+                    Text(r?.title ?: "nothing yet", color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (r != null) Text(r.sub, color = White.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -812,9 +903,6 @@ fun ComicsPage(accent: Color) {
     LaunchedEffect(sub) { while (true) { updates = withContext(Dispatchers.IO) { Books.newChapters(ctx) }; kotlinx.coroutines.delay(20_000) } }
     val deep = BookBridge.deep.values.any { it }
     Column(Modifier.fillMaxSize()) {
-        AnimatedVisibility(!deep && sub == "library") {
-            ContinueReading(accent, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 6.dp))
-        }
         key(sub) { BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth()) }
         AnimatedVisibility(!deep) {
             SubPivot(listOf("library", if (updates > 0) "updates · $updates" else "updates", "history", "browse", "more").map { it }, if (sub == "updates" && updates > 0) "updates · $updates" else sub, accent) { sub = it.substringBefore(" ·") }
@@ -866,7 +954,6 @@ fun BooksPage(accent: Color) {
                 }
             }
         }
-        item { ContinueReading(accent, Modifier.padding(top = 14.dp)) }
         item { BackupBox(accent, Modifier.padding(top = 14.dp)) }
     }
 }
@@ -1705,6 +1792,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
     var askRediscover by remember { mutableStateOf(Prefs(ctx).rediscoverSkip != dayNo()) }
 
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        item { NowTiles(vm, conn, accent, open) }
         item { HomePicks(vm, conn, accent, open) }
         item {
             SectionLabel("speed dial", accent)

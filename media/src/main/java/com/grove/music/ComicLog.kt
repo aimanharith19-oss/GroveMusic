@@ -23,6 +23,7 @@ object ComicLog {
             putStringSet("chs:$id", chs)
             putLong("last:$id", System.currentTimeMillis())
             if (chapter != null) putString("chname:$id", chapter)
+            if (chapterId != null && chapterId > 0) putLong("lastch:$id", chapterId)
             if (ms > 0) {
                 val m = ms.coerceAtMost(7_200_000L) // one sitting counts at most 2 h (screen left on)
                 putLong("time:$id", p.getLong("time:$id", 0) + m)
@@ -34,7 +35,7 @@ object ComicLog {
 
 /** Comic reading time per period, most read comics. */
 class ComicTime(ctx: Context) {
-    data class Item(val id: Long, val title: String, val cover: String?, val ms: Long, val chapters: Int, val last: Long, val chapter: String?)
+    data class Item(val id: Long, val title: String, val cover: String?, val ms: Long, val chapters: Int, val last: Long, val chapter: String?, val chapterId: Long = 0)
     private val p = ctx.getSharedPreferences("grove_comics", Context.MODE_PRIVATE).all
     private val days = p.filterKeys { it.startsWith("day:") }.mapNotNull { (k, v) -> runCatching { java.time.LocalDate.parse(k.drop(4)) to (v as Number).toLong() }.getOrNull() }
     private val now = java.time.LocalDate.now()
@@ -44,7 +45,7 @@ class ComicTime(ctx: Context) {
     val items = p.keys.filter { it.startsWith("title:") }.mapNotNull { k ->
         val id = k.drop(6).toLongOrNull() ?: return@mapNotNull null
         Item(id, p[k] as? String ?: "", p["cover:$id"] as? String, (p["time:$id"] as? Number)?.toLong() ?: 0,
-            (p["chs:$id"] as? Set<*>)?.size ?: 0, (p["last:$id"] as? Number)?.toLong() ?: 0, p["chname:$id"] as? String)
+            (p["chs:$id"] as? Set<*>)?.size ?: 0, (p["last:$id"] as? Number)?.toLong() ?: 0, p["chname:$id"] as? String, (p["lastch:$id"] as? Number)?.toLong() ?: 0)
     }
     val total = items.sumOf { it.ms }
     val chapters = items.sumOf { it.chapters }
@@ -53,4 +54,31 @@ class ComicTime(ctx: Context) {
     val top = items.sortedWith(compareByDescending<Item> { it.ms }.thenByDescending { it.chapters }).take(10)
     /** last 14 days, oldest first */
     val daily = (13 downTo 0).map { now.minusDays(it.toLong()).let { d -> d to (days.firstOrNull { it.first == d }?.second ?: 0L) } }
+}
+
+
+/** What's being read right now: the last comic chapter or book opened (for home's "now reading" and continue reading). */
+object Reading {
+    data class Item(val title: String, val sub: String, val cover: Any?, val at: Long, val open: (Context) -> Unit)
+
+    fun recent(ctx: Context, n: Int = 15): List<Item> {
+        val out = ComicTime(ctx).items.filter { it.last > 0 }.map { c ->
+            Item(c.title, c.chapter ?: "${c.chapters} chapters", c.cover, c.last) { x ->
+                if (c.chapterId > 0) Books.openReader(x, BookRead(c.id, c.title, null, c.chapterId, c.chapter ?: "", c.last, 0)) else Books.openBook(x, c.id)
+            }
+        }.toMutableList()
+        val b = ctx.getSharedPreferences("grove_offline", Context.MODE_PRIVATE)
+        val uri = b.getString("lastbook", null)
+        if (uri != null) {
+            val pages = b.getInt("pages:$uri", 0); val page = b.getInt("page:$uri", 0)
+            out += Item(b.getString("lastbook_title", null)?.ifBlank { null } ?: android.net.Uri.decode(uri).substringAfterLast('/').substringBeforeLast('.'),
+                if (pages > 0) "book · ${((page + 1) * 100 / pages).coerceIn(0, 100)}% read" else "book", null, b.getLong("lastbook_at", 0)) { x ->
+                runCatching {
+                    x.startActivity(android.content.Intent().setClassName(x.packageName, "eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity")
+                        .setData(android.net.Uri.parse(uri)).putExtra("title", b.getString("lastbook_title", "")).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                }
+            }
+        }
+        return out.sortedByDescending { it.at }.take(n)
+    }
 }

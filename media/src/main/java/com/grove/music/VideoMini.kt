@@ -172,7 +172,7 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
     }
 }
 
-private fun expand(ctx: Context, h: VideoMini.Held) {
+internal fun expand(ctx: Context, h: VideoMini.Held) {
     ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("fromMini", true).putExtra("id", h.videoId)
         .putExtra("title", h.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
