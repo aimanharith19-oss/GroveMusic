@@ -236,7 +236,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
     var addTarget by remember { mutableStateOf<List<Long>?>(null) }
     vm.playRadio = { list ->
         val playingThis = conn.current.value?.mediaId == list.firstOrNull()?.id?.toString()
-        if (playingThis) conn.startRadio(list) else conn.playSongs(list, 0)
+        if (playingThis) conn.startRadio(list) else conn.playSongs(list, 0, radio = true)
         stack = stack + Screen.Playing
     }
     vm.editTags = { id -> forward = true; stack = stack + Screen.EditTags(id) }
@@ -655,8 +655,13 @@ fun HomeScreen(
         } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         // the web tab handles its own swipes; leave it by tapping a header
+        val vc = androidx.compose.ui.platform.LocalViewConfiguration.current
+        val stiff = remember(vc) { object : androidx.compose.ui.platform.ViewConfiguration by vc { override val touchSlop: Float get() = vc.touchSlop * 3.5f } }
+        // a tab only changes after a clear sideways swipe: up/down scrolling that drifts a little no longer flips to another tab
+        CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides stiff) {
         HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = if (deep) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) { barH.toDp() }).nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep, key = { pages[it] },
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapAnimationSpec = tween(320, easing = WpEase))) { p ->
+            CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides vc) {
             when (pages[p]) {
                 "home" -> HubPage(vm, conn, accent, open)
                 "music" -> MusicPage(accent) { sec ->
@@ -690,6 +695,8 @@ fun HomeScreen(
                 "book" -> key(BookBridge.tick.intValue) { BookBridge.embed?.invoke("book", Modifier.fillMaxSize()) }
                 "stats" -> StatsPage(vm, accent)
             }
+            }
+        }
         }
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
         val undo = vm.lastHidden.value
@@ -700,6 +707,7 @@ fun HomeScreen(
                 Text("undo", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.tilt { vm.hideVideo(undo, false); vm.lastHidden.value = null })
             }
         }
+        if (!deep && VideoNow.audio.value) VideoAudioBar(accent)
         if (!deep) {
             // the bar floats over the pages (its space is kept), so changing tab or scrolling never resizes the pages
             val onHome by remember { derivedStateOf { pages[pager.currentPage] == "home" } }
@@ -1846,7 +1854,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                                 when (type) {
                                     "song" -> byId[v.toLongOrNull()]?.let { s ->
                                         val photo = remember(s.artist, tick) { ArtistRepository.cached(ctx, ArtistRepository.primary(s.artist))?.image }
-                                        FlipTile(m, if (pinned) accent else dark, { play(listOf(s) + Radio.build(s, songs).drop(1), 0) }, { pinAsk = key },
+                                        FlipTile(m, if (pinned) accent else dark, { conn.playSongs(listOf(s) + Radio.build(s, songs).drop(1), 0, radio = true); open(Screen.Playing) }, { pinAsk = key },
                                             { Art(s.artUri, accent, Modifier.matchParentSize())
                                               if (pinned) Icon(Icons.Rounded.PushPin, null, tint = White, modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(14.dp)) },
                                             {   // back: the singer's photo with the song name
@@ -2488,12 +2496,12 @@ fun DetailScreen(d0: Screen.Detail, conn: PlayerConnection, accent: Color, open:
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("play all", color = accent, fontSize = 20.sp,
-                        modifier = Modifier.feather(0, intro).weight(1f).tilt { conn.playSongs(d.songs, 0); open(Screen.Playing) }.padding(vertical = 10.dp))
+                        modifier = Modifier.feather(0, intro).weight(1f).tilt { conn.playSongs(d.songs, 0, radio = d.sub.startsWith("radio mix")); open(Screen.Playing) }.padding(vertical = 10.dp))
                 }
             }
             itemsIndexed(d.songs, key = { _, s -> s.id }) { i, s ->
                 Box(Modifier.feather(i + 1, intro)) {
-                    SongRow(s.title, "${s.album} · ${s.format}", s.id) { conn.playSongs(d.songs, i); open(Screen.Playing) }
+                    SongRow(s.title, "${s.album} · ${s.format}", s.id) { conn.playSongs(d.songs, i, radio = d.sub.startsWith("radio mix")); open(Screen.Playing) }
                 }
             }
         }
@@ -3362,4 +3370,26 @@ fun writeRequest(ctx: Context, uris: List<android.net.Uri>): android.content.Int
     val ok = uris.filter { u -> runCatching { ctx.contentResolver.query(u, arrayOf(android.provider.MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } == true }.getOrDefault(false) }
     if (ok.isEmpty()) return null
     return runCatching { android.provider.MediaStore.createWriteRequest(ctx.contentResolver, ok).intentSender }.getOrNull()
+}
+
+
+/** a video playing as sound only: small bar like the music one — tap to see the video again */
+@Composable
+fun VideoAudioBar(accent: Color) {
+    val ctx = LocalContext.current
+    val id = VideoNow.id.longValue
+    val v = remember(id) { VideoQueue.all.firstOrNull { it.id == id } }
+    Row(Modifier.fillMaxWidth().background(lerp(accent, Color.Black, 0.55f)).tilt {
+        ctx.startActivity(android.content.Intent(ctx, VideoActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(72.dp).aspectRatio(16f / 9f).background(Color.Black)) { if (v != null) VideoThumb(v, Modifier.matchParentSize()) }
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(VideoNow.title.value, color = White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("video · playing as sound", color = Dim, fontSize = 11.sp, maxLines = 1)
+        }
+        Icon(if (VideoNow.playing.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "play / pause", tint = White,
+            modifier = Modifier.size(40.dp).tilt { VideoNow.send(ctx, VideoService.ACT_TOGGLE) }.padding(6.dp))
+        Icon(Icons.Rounded.SkipNext, "next", tint = White, modifier = Modifier.size(40.dp).tilt { VideoNow.send(ctx, VideoActivity.ACT_NEXT) }.padding(6.dp))
+        Icon(Icons.Rounded.Close, "stop", tint = White, modifier = Modifier.size(40.dp).tilt { VideoNow.send(ctx, VideoActivity.ACT_STOP) }.padding(6.dp))
+    }
 }

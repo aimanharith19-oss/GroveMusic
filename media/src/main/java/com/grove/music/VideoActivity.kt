@@ -197,6 +197,9 @@ class VideoActivity : ComponentActivity() {
             .putBitmap(android.media.MediaMetadata.METADATA_KEY_ART, thumb).build())
         VideoService.update(this)
         pipActions()
+        // what the app's own mini bar shows while the video plays as sound only
+        VideoNow.title.value = title.value; VideoNow.id.longValue = videoId
+        VideoNow.playing.value = playingNow(); VideoNow.audio.value = audioOnly.value
     }
 
     // picture-in-picture buttons: play/pause and "audio only"
@@ -205,6 +208,8 @@ class VideoActivity : ComponentActivity() {
             when (i.action) {
                 VideoService.ACT_TOGGLE -> toggle()
                 ACT_AUDIO -> goAudioOnly()
+                ACT_STOP -> { pStop(); finish() }
+                ACT_NEXT -> playNextEpisode()
             }
         }
     }
@@ -234,6 +239,8 @@ class VideoActivity : ComponentActivity() {
 
     companion object {
         const val ACT_AUDIO = "grove.video.AUDIO"
+        const val ACT_STOP = "grove.video.STOP"
+        const val ACT_NEXT = "grove.video.NEXT"
         var current: VideoActivity? = null
         /** play anything VLC can open from the internet: http(s) files, HLS (.m3u8), DASH, RTSP, RTMP, IPTV… */
         fun openUrl(ctx: Context, url: String) = ctx.startActivity(Intent(ctx, VideoActivity::class.java)
@@ -290,7 +297,7 @@ class VideoActivity : ComponentActivity() {
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
         }
-        val f = android.content.IntentFilter().apply { addAction(VideoService.ACT_TOGGLE); addAction(ACT_AUDIO) }
+        val f = android.content.IntentFilter().apply { addAction(VideoService.ACT_TOGGLE); addAction(ACT_AUDIO); addAction(ACT_STOP); addAction(ACT_NEXT) }
         registerReceiver(pipReceiver, f, RECEIVER_NOT_EXPORTED)
         if (mini != null) {
             videoId = mini.videoId; title.value = mini.title; vw = mini.w; vh = mini.h; hw.value = mini.exo != null
@@ -406,6 +413,10 @@ class VideoActivity : ComponentActivity() {
             if (isFinishing) return@post
             // this episode is finished: don't resume it from the end next time
             getSharedPreferences("video_pos", MODE_PRIVATE).edit().remove(videoId.toString()).apply()
+            if (audioOnly.value) { // listening only: carry on as sound, in the same player (no screen pops up)
+                load(Intent().putExtra("id", next.id).putExtra("title", VideoQueue.label(next)).putExtra("w", next.w).putExtra("h", next.h))
+                return@post
+            }
             android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
             open(this, next, VideoQueue.label(next))
         }
@@ -540,7 +551,8 @@ class VideoActivity : ComponentActivity() {
         super.onStop()
         savePos()
         if (!inPip.value && !audioOnly.value && !isFinishing) {
-            if (keep.value && pPlaying) { audioOnly.value = true; refresh() } else pPause()
+            // switching to another app: the video keeps going as sound (bar in GroveMedia + notification)
+            if (pPlaying) { audioOnly.value = true; refresh() } else pPause()
         }
     }
 
@@ -549,6 +561,7 @@ class VideoActivity : ComponentActivity() {
         dead = true
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(pipReceiver) }
+        if (current === this || current == null) { VideoNow.audio.value = false; VideoNow.id.longValue = 0 }
         VideoService.stop(this); session?.release(); if (current === this) current = null
         preview?.close()
         if (!handedOff) { // (when handed off, the mini window owns the player now)
@@ -868,4 +881,14 @@ class VideoActivity : ComponentActivity() {
             Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.6f).dp))
         }
     }
+}
+
+
+/** the video playing as sound only, for the mini bar in GroveMedia */
+object VideoNow {
+    val id = androidx.compose.runtime.mutableLongStateOf(0L)
+    val title = androidx.compose.runtime.mutableStateOf("")
+    val playing = androidx.compose.runtime.mutableStateOf(false)
+    val audio = androidx.compose.runtime.mutableStateOf(false)
+    fun send(ctx: Context, action: String) = ctx.sendBroadcast(Intent(action).setPackage(ctx.packageName))
 }

@@ -397,6 +397,7 @@ class PlaybackService : MediaLibraryService() {
     }
 
     override fun onCreate() {
+        RadioMode.init(this)
         super.onCreate()
         val prefs0 = Prefs(this)
         val player = ExoPlayer.Builder(this, renderers(prefs0))
@@ -440,6 +441,13 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 session?.setCustomLayout(buttons(player))
+                // radio / radio mix nearly finished: pick any song at random and carry on with a radio from it (never ends)
+                if (RadioMode.on && player.mediaItemCount > 0 && player.currentMediaItemIndex >= player.mediaItemCount - 2) {
+                    val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId.substringAfterLast("::") }
+                    val all = songs()
+                    val seed = all.filterNot { it.id.toString() in queued }.randomOrNull() ?: all.randomOrNull()
+                    if (seed != null) player.addMediaItems(Radio.build(seed, all).filterNot { it.id.toString() in queued }.map { it.toMediaItem() })
+                }
                 val ids = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
                 prefs.saveQueue(ids, player.currentMediaItemIndex, 0)
             }
@@ -478,6 +486,7 @@ class PlaybackService : MediaLibraryService() {
                 when (cmd.customAction) {
                     CMD_LIKE.customAction -> PlaylistStore.get(this@PlaybackService).toggleLike(song.id)
                     CMD_RADIO.customAction -> {
+                        RadioMode.set(true)
                         // keep the current song playing; the radio follows it
                         val rest = Radio.build(song, songs()).drop(1).map { it.toMediaItem() }
                         p.shuffleModeEnabled = false
@@ -547,6 +556,7 @@ class PlaybackService : MediaLibraryService() {
                 val one = mediaItems.singleOrNull()
                 if (one != null && one.mediaId.contains("::")) {
                     val parent = one.mediaId.substringBeforeLast("::")
+                    RadioMode.set(parent.startsWith("mix:"))
                     val id = one.mediaId.substringAfterLast("::")
                     val list = songsOf(parent)
                     val idx = list.indexOfFirst { it.id.toString() == id }
@@ -633,6 +643,7 @@ class PlaybackService : MediaLibraryService() {
 
 /** UI-side handle to the playback service, exposing Compose state. */
 class PlayerConnection(private val ctx: Context) {
+    init { RadioMode.init(ctx) }
     val current = mutableStateOf<MediaItem?>(null)
     val isPlaying = mutableStateOf(false)
     val shuffle = mutableStateOf(false)
@@ -693,8 +704,9 @@ class PlayerConnection(private val ctx: Context) {
         upNext.value = next.take(5).map { it.second }
     }
 
-    fun playSongs(songs: List<Song>, start: Int, shuffled: Boolean = false) = run {
+    fun playSongs(songs: List<Song>, start: Int, shuffled: Boolean = false, radio: Boolean = false) = run {
         if (songs.isEmpty()) return@run
+        RadioMode.set(radio)
         it.shuffleModeEnabled = shuffled
         it.setMediaItems(songs.map { s -> s.toMediaItem() }, if (shuffled) songs.indices.random() else start, 0)
         it.prepare(); it.play()
@@ -702,6 +714,7 @@ class PlayerConnection(private val ctx: Context) {
 
     /** Radio without interrupting: keep the current song playing, replace everything after it with the radio list. */
     fun startRadio(list: List<Song>) = run { p ->
+        RadioMode.set(true)
         val cur = p.currentMediaItem
         if (cur == null || p.mediaItemCount == 0) { playSongs(list, 0); return@run }
         val rest = list.filter { it.id.toString() != cur.mediaId }.map { it.toMediaItem() }
@@ -754,4 +767,13 @@ class PlayerConnection(private val ctx: Context) {
         controller?.removeListener(listener)
         MediaController.releaseFuture(future)
     }
+}
+
+
+/** on while a radio or a radio mix plays: when it runs out, a new radio from a random song follows (remembered across restarts) */
+object RadioMode {
+    @Volatile var on = false
+    private var ctx: android.content.Context? = null
+    fun init(c: android.content.Context) { ctx = c.applicationContext; on = c.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getBoolean("radio_mode", false) }
+    fun set(v: Boolean) { on = v; ctx?.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE)?.edit()?.putBoolean("radio_mode", v)?.apply() }
 }

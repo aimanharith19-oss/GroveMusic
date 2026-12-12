@@ -77,11 +77,14 @@ fun forYouMix(ctx: Context, all: List<Video>, seed: Long): List<Video> {
     val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE)
     val watched = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).getStringSet("watched_eps", emptySet()) ?: emptySet()
     val (eps, rest) = all.partition { it.parsed.isEpisode }
-    val shows = eps.groupBy { it.parsed.title.lowercase() }.values.mapNotNull { l ->
-        val sorted = l.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode }))
-        sorted.firstOrNull { it.id.toString() !in watched } ?: sorted.firstOrNull()
-    }
     val rnd = java.util.Random(seed)
+    // TV shows: the next unwatched episode plus a few random ones from anywhere in the show (new picks each shuffle)
+    val shows = eps.groupBy { it.parsed.title.lowercase() }.values.flatMap { l ->
+        val sorted = l.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode }))
+        val next = sorted.firstOrNull { it.id.toString() !in watched } ?: sorted.first()
+        val n = (l.size * 0.25).toInt().coerceIn(2, 6)
+        (listOf(next) + l.shuffled(rnd).take(n)).distinctBy { it.id }
+    }
     // random score; started-but-not-finished videos get a head start
     return (rest + shows).map { v -> v to rnd.nextDouble() + if (pos.getLong(v.id.toString(), 0) > 5000) 0.6 else 0.0 }
         .sortedByDescending { it.second }.map { it.first }
@@ -114,14 +117,14 @@ private fun Avatar(kind: String, text: String, size: Int = 34) {
 @Composable
 fun YtCard(v: Video, kind: String, onLong: () -> Unit, onClick: () -> Unit) {
     val (t, ch) = videoLines(v, kind)
-    Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 18.dp)) {
+    Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 10.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
             VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
             Text(fmtTime(v.duration), color = W, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
                 .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
             WatchBar(v, Modifier.align(Alignment.BottomStart))
         }
-        Row(Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp)) {
+        Row(Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp)) {
             Avatar(kind, ch)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(t, color = W, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -152,7 +155,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
     LaunchedEffect(seed, chip) { list.scrollToItem(0) }
     LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
         item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 item {
                     Box(Modifier.clip(RoundedCornerShape(8.dp)).background(W.copy(alpha = 0.12f)).tilt { seed = System.nanoTime() }
                         .padding(horizontal = 10.dp, vertical = 6.dp)) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }

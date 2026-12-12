@@ -358,9 +358,9 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
                 }
             }
         }
-        if (movies.isNotEmpty()) item { SectionLabel("movies", accent, Modifier.padding(top = 14.dp)) }
+        if (movies.isNotEmpty()) item { SectionLabel("movies", accent, Modifier.padding(top = 8.dp)) }
         items(movies.chunked(3).size) { r ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 movies.chunked(3)[r].forEach { v ->
                     val t = found[v.id]
                     Column(Modifier.weight(1f).tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, v.parsed.title) } }) { open(Screen.VideoInfo(v.id)) }) {
@@ -376,7 +376,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
             }
         }
         if (mtv.isNotEmpty()) item {
-            Row(Modifier.fillMaxWidth().padding(top = 14.dp).tilt { open(Screen.Mtv) }, verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).tilt { open(Screen.Mtv) }, verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("mtv · ${mtv.size} music videos", accent, Modifier.weight(1f))
                 Text("see all ›", color = W, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
@@ -399,10 +399,10 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
             }
         }
         if (others.isNotEmpty()) item {
-            SectionLabel(if (checked) "other videos" else "other videos · checking…", accent, Modifier.padding(top = 14.dp))
+            SectionLabel(if (checked) "other videos" else "other videos · checking…", accent, Modifier.padding(top = 8.dp))
         }
         items(others.chunked(2).size) { r ->
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 others.chunked(2)[r].forEach { v ->
                     Column(Modifier.weight(1f).tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, v.parsed.title) } }) { open(Screen.VideoInfo(v.id)) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
