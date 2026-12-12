@@ -107,6 +107,8 @@ android {
             // smaller APK: native libraries stored compressed, debug symbols stripped
             useLegacyPackaging = true
         }
+        // code compressed too (smaller download; Android unpacks it once at install)
+        dex { useLegacyPackaging = true }
         resources {
             excludes += setOf(
                 "kotlin-tooling-metadata.json",
