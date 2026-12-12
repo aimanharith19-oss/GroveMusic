@@ -293,7 +293,10 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     var checked by remember { mutableStateOf(false) }
     LaunchedEffect(all) {
         // first: videos that are really TV shows (searched online), so they never land in movies
-        runCatching { TvAuto.run(ctx, all.filter { !isMusicVideo(ctx, it, MvPick.artists(vm.songs.value)) }) }
+        withContext(Dispatchers.IO) {
+            val artists = MvPick.artists(vm.songs.value) // once, not once per video (that froze the app)
+            runCatching { TvAuto.run(ctx, (all + vm.videos.value.filter { it.parsed.isEpisode }).distinctBy { it.id }.filter { !isMusicVideo(ctx, it, artists) }) }
+        }
         val m = HashMap<Long, Title>()
         all.filter { !it.parsed.isEpisode }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
         found = m.toMap(); checked = true
@@ -408,6 +411,10 @@ object MvPick {
         val no = (p(ctx).getStringSet("mv_no", emptySet()) ?: emptySet()).toMutableSet()
         if (mv) { yes += "$id"; no -= "$id" } else { no += "$id"; yes -= "$id" }
         p(ctx).edit().putStringSet("mv_yes", yes).putStringSet("mv_no", no).apply()
+        // a music video is never a TV episode: take it out of TV shows (and let the name decide again when un-marked)
+        VideoQueue.all.firstOrNull { it.id == id }?.let { v ->
+            if (mv) TvPick.setNot(ctx, listOf(v)) else if (TvPick.choice(id) == "no") TvPick.clear(ctx, listOf(v))
+        }
         version.intValue++
     }
     fun artists(songs: List<Song>) = songs.flatMap { ArtistRepository.split(it.artist) }.map { it.lowercase().trim() }.filter { it.length > 1 }.toHashSet()
@@ -653,9 +660,9 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     var onlyMine by remember { mutableStateOf(true) }
     val (_, rename) = rememberRenamer { n -> android.widget.Toast.makeText(ctx, "renamed $n files", android.widget.Toast.LENGTH_SHORT).show(); vm.loadVideos() }
     val deep = lerp(accent, Color.Black, 0.78f)
-    val have = mine.associateBy { it.parsed.season!! * 1000 + it.parsed.episode!! }
+    val have = mine.associateBy { it.(parsed.season ?: 1) * 1000 + it.(parsed.episode ?: 0) }
     val list: List<Pair<Episode, Video?>> = if (eps.isEmpty())
-        mine.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode })).map { Episode(it.parsed.season!!, it.parsed.episode!!, "", "", null, "") to it }
+        mine.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode })).map { Episode(it.(parsed.season ?: 1), it.(parsed.episode ?: 0), "", "", null, "") to it }
     else eps.map { it to have[it.season * 1000 + it.number] }.filter { !onlyMine || it.second != null }
     Box(Modifier.fillMaxSize()) {
     TintPhoto(t?.poster ?: t?.backdrop, accent)
