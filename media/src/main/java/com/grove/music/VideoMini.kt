@@ -172,6 +172,15 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
     }
 }
 
+/** leaving GroveMedia (home, recents, back, another app) while the mini window plays: hand it to picture-in-picture */
+fun miniToPip(ctx: Context): Boolean {
+    val h = VideoMini.held.value ?: return false
+    if (!VideoMini.playing(h)) return false
+    ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("fromMini", true).putExtra("pip", true).putExtra("id", h.videoId)
+        .putExtra("title", h.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    return true
+}
+
 internal fun expand(ctx: Context, h: VideoMini.Held) {
     ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("fromMini", true).putExtra("id", h.videoId)
         .putExtra("title", h.title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -176,9 +176,9 @@ class VideoActivity : ComponentActivity() {
     /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
     private fun leave() {
         if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) { exitFull(); return }
-        if (!keep.value || !pPlaying) { finish(); return }
-        // float the video in a small window that stays on top of comics, books and other apps
-        if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null) enterPip()
+        if (!pPlaying) { finish(); return }
+        // leaving while it plays: always keep watching in picture-in-picture (on top of GroveMedia and other apps)
+        if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null && !audioOnly.value) enterPip()
         else { soundOnly(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
     }
 
@@ -271,6 +271,8 @@ class VideoActivity : ComponentActivity() {
         current = this
         // let VLC drop late frames: forcing every frame made 4K 60fps fall behind and show a black picture
         val mini = if (intent.getBooleanExtra("fromMini", false)) VideoMini.take() else null
+        // GroveMedia was left while the mini window played: go straight into picture-in-picture
+        if (intent.getBooleanExtra("pip", false)) handler.postDelayed({ if (!isFinishing && !inPip.value) pipParams(true)?.let { runCatching { enterPictureInPictureMode(it) } } }, 200)
         if (mini != null) {
             adopted = true
             lib = mini.lib; player = mini.vlc; exo = mini.exo; pfd = mini.pfd

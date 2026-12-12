@@ -233,7 +233,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
     BackHandler(stack.size > 1) { forward = false; stack = stack.dropLast(1) }
     // back on the home pivot just puts GroveMedia in the background, so it reopens where you left it
     val actx = LocalContext.current
-    BackHandler(stack.size <= 1) { (actx as? android.app.Activity)?.moveTaskToBack(true) }
+    BackHandler(stack.size <= 1) { (actx as? android.app.Activity)?.let { miniToPip(it); it.moveTaskToBack(true) } }
 
     var addTarget by remember { mutableStateOf<List<Long>?>(null) }
     vm.playRadio = { list ->
