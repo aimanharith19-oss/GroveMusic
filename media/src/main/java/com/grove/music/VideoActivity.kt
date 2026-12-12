@@ -437,9 +437,14 @@ class VideoActivity : ComponentActivity() {
             if (isFinishing) return@post
             // this episode is finished: don't resume it from the end next time
             getSharedPreferences("video_pos", MODE_PRIVATE).edit().remove(videoId.toString()).apply()
-            if (audioOnly.value) { // listening only: carry on as sound, in the same player (no screen pops up)
-                load(Intent().putExtra("id", next.id).putExtra("title", VideoQueue.label(next)).putExtra("w", next.w).putExtra("h", next.h))
-                handler.postDelayed({ if (audioOnly.value) vlc(Unit) { player.setVideoTrackEnabled(false) } }, 600)
+            if (audioOnly.value || inPip.value) {
+                // listening only, or watching in picture-in-picture: carry on in the same player and window (no screen pops up)
+                val eng = Prefs(this).videoEngine
+                val hwNext = eng == "exo" || (eng == "auto" && maxOf(next.w, next.h) >= 3000)
+                load(if (next.id < 0) Intent(Intent.ACTION_VIEW, Uri.fromFile(java.io.File(next.path ?: ""))).putExtra("title", VideoQueue.label(next))
+                     else Intent().putExtra("id", next.id).putExtra("title", VideoQueue.label(next)).putExtra("w", next.w).putExtra("h", next.h).putExtra("hw", hwNext && !audioOnly.value))
+                if (audioOnly.value) handler.postDelayed({ if (audioOnly.value) vlc(Unit) { player.setVideoTrackEnabled(false) } }, 600)
+                pipKey = ""; handler.postDelayed({ pipActions() }, 800) // the window takes the new video's shape
                 return@post
             }
             android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
