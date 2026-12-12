@@ -258,8 +258,10 @@ class PlaybackService : MediaLibraryService() {
                     if (!player.playWhenReady) { f.pause(); while (!player.playWhenReady) kotlinx.coroutines.delay(100); f.play() }
                     val x = i.toFloat() / steps
                     // equal-power curve keeps the loudness steady through the blend
-                    f.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
-                    player.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
+                    // the two volumes always add up to 100%, so loud songs never clip while both play
+                    val e = x * x * (3 - 2 * x)
+                    f.volume = 1f - e
+                    player.volume = e
                 }
             } finally { f.stop(); f.clearMediaItems(); player.volume = 1f; warm(player) }
         }
@@ -307,8 +309,10 @@ class PlaybackService : MediaLibraryService() {
                 for (i in 1..steps) {
                     kotlinx.coroutines.delay(40)
                     val x = i.toFloat() / steps
-                    f.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
-                    player.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
+                    // the two volumes always add up to 100%, so loud songs never clip while both play
+                    val e = x * x * (3 - 2 * x)
+                    f.volume = 1f - e
+                    player.volume = e
                 }
             } finally { f.pause(); f.volume = 1f; player.volume = 1f; warm(player) }
         }
