@@ -328,6 +328,20 @@ class VideoActivity : ComponentActivity() {
         @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
     }
 
+    private var stallTried = 0L
+    private fun stallCheck(id: Long, path: String?) {
+        if (dead || id != videoId || exo != null || stallTried == id) return
+        if (vlc(true) { player.isPlaying || player.length > 0 || player.time > 0 }) return
+        stallTried = id
+        val m = path?.let { Media(lib, Uri.fromFile(java.io.File(it))) } ?: mk?.invoke() ?: return
+        m.setHWDecoderEnabled(false, false); m.addOption(":no-mediacodec-dr")
+        vlc(Unit) { player.media = m; player.setVideoTrackEnabled(true) }; m.release(); pPlay()
+        handler.postDelayed({
+            if (!dead && id == videoId && vlc(false) { !player.isPlaying && player.length <= 0 })
+                android.widget.Toast.makeText(this, "this video can't be played (file damaged or not supported)", android.widget.Toast.LENGTH_LONG).show()
+        }, 4500)
+    }
+
     private fun load(i: Intent) {
         savePos()
         videoId = i.getLongExtra("id", 0)
@@ -382,11 +396,18 @@ class VideoActivity : ComponentActivity() {
         // opening the file asks Android's media storage, which can be slow: never on the main thread (it froze the app)
         openJob?.cancel()
         openJob = lifecycleScope.launch {
-            val fd = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.openFileDescriptor(uri, "r") }.getOrNull() } ?: return@launch
-            if (dead || id != videoId) { fd.close(); return@launch }
+            val fd = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.openFileDescriptor(uri, "r") }.getOrNull() }
+            // Android wouldn't hand the file over: open it by its path instead (before, nothing played: 0:00, no sound, no picture)
+            val path = VideoQueue.all.firstOrNull { it.id == id }?.path ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull() }
+            if (fd == null && path == null) { android.widget.Toast.makeText(this@VideoActivity, "can't open this video", android.widget.Toast.LENGTH_LONG).show(); return@launch }
+            if (dead || id != videoId) { fd?.close(); return@launch }
             pfd?.close(); pfd = fd
             retried = false; vouts = 0
-            mk = { Media(lib, pfd!!.fileDescriptor).apply { setHWDecoderEnabled(true, false) } }
+            mk = { (pfd?.let { Media(lib, it.fileDescriptor) } ?: Media(lib, Uri.fromFile(java.io.File(path!!)))).apply { setHWDecoderEnabled(true, false) } }
+            vlc(Unit) { player.setVideoTrackEnabled(true) }
+            // still stuck at 0:00 after a few seconds: try again by its path with software decoding
+            handler.postDelayed({ stallCheck(id, path) }, 4500)
             val m = mk!!()
             vlc(Unit) { player.media = m }; m.release()
             // pause the music player
