@@ -196,6 +196,7 @@ fun rememberRenamer(onDone: (Int) -> Unit): Pair<Renamer, (List<Pair<Video, Stri
 @Composable
 fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     var sub by rememberTab("videos", "all")
+    LaunchedEffect(HomeNav.videoSub.value) { HomeNav.videoSub.value?.let { sub = it; HomeNav.videoSub.value = null } }
     Column(Modifier.fillMaxSize()) {
         androidx.compose.animation.Crossfade(sub, Modifier.weight(1f), animationSpec = androidx.compose.animation.core.tween(180), label = "videos") { sub -> Box(Modifier.fillMaxSize()) {
             when (sub) {

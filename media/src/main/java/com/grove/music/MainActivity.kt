@@ -21,6 +21,25 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(this)
         setContent { GroveApp(vm, conn, prefs) }
         if (savedInstanceState == null) handle(intent)
+        Thread { runCatching { addShortcuts() } }.start()
+    }
+
+    /** long-press the app icon: for you, shuffle music, continue watching, comics, search */
+    private fun addShortcuts() {
+        val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+        fun sc(id: String, label: String, icon: Int, extra: String) = android.content.pm.ShortcutInfo.Builder(this, id)
+            .setShortLabel(label).setLongLabel(label)
+            .setIcon(android.graphics.drawable.Icon.createWithResource(this, icon))
+            .setIntent(Intent(this, MainActivity::class.java).setAction("grove.SHORTCUT").putExtra("shortcut", extra)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)).build()
+        val list = listOf(
+            sc("foryou", "For you", R.drawable.sc_foryou, "foryou"),
+            sc("shuffle", "Shuffle music", R.drawable.sc_shuffle, "shuffle"),
+            sc("continue", "Continue watching", R.drawable.sc_continue, "continue"),
+            sc("comics", "Comics", R.drawable.sc_comics, "comics"),
+            sc("search", "Search", R.drawable.sc_search, "search"),
+        ).take(sm.maxShortcutCountPerActivity.coerceAtLeast(4))
+        sm.dynamicShortcuts = list
     }
 
     /** Ask the display for its fastest mode (90/120/144 Hz) at the current resolution. */
@@ -51,6 +70,14 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         // from the comic widget / comic notification: go to the comics tab
         i?.getStringExtra("tab")?.let { HomeNav.goto.value = it }
+        // app shortcuts (long-press the icon)
+        when (i?.getStringExtra("shortcut")) {
+            "foryou" -> { UiMemory.tabs["videos"] = "for you"; HomeNav.videoSub.value = "for you"; HomeNav.goto.value = "videos" }
+            "shuffle" -> HomeNav.action.value = "shuffle"
+            "continue" -> HomeNav.action.value = "continue"
+            "comics" -> HomeNav.goto.value = "comics"
+            "search" -> HomeNav.action.value = "search"
+        }
         if (i?.action == Intent.ACTION_VIEW) i.data?.let { conn.playUri(it) }
         // "Play <song/artist> on Grove Music" from Google Assistant / system search
         if (i?.action == android.provider.MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH) {

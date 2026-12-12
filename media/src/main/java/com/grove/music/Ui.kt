@@ -600,6 +600,24 @@ fun HomeScreen(
     }
     val deep = BookBridge.deep.values.any { it }
     val cctx = LocalContext.current
+    val act = HomeNav.action.value
+    LaunchedEffect(act, vm.songs.value.isNotEmpty(), vm.videos.value.isNotEmpty()) {
+        when (act) {
+            "shuffle" -> if (vm.songs.value.isNotEmpty()) { conn.playSongs(vm.songs.value, 0, shuffled = true); HomeNav.action.value = null; open(Screen.Playing) }
+            "search" -> { HomeNav.action.value = null; open(Screen.Search) }
+            "continue" -> {
+                if (vm.videos.value.isEmpty()) vm.loadVideos()
+                else {
+                    HomeNav.action.value = null
+                    val last = cctx.getSharedPreferences("video_last", android.content.Context.MODE_PRIVATE).all
+                        .mapNotNull { (k, v) -> (v as? Long)?.let { k.toLongOrNull()?.to(it) } }.sortedByDescending { it.second }
+                    val v = last.firstNotNullOfOrNull { (id, _) -> vm.videos.value.firstOrNull { it.id == id } }
+                    if (v != null) VideoActivity.open(cctx, v, VideoQueue.label(v))
+                    else android.widget.Toast.makeText(cctx, "nothing to continue yet", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     var crash by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(Unit) { crash = withContext(Dispatchers.IO) { CrashReport.pending(cctx) } }
     crash?.let { c ->
@@ -656,11 +674,11 @@ fun HomeScreen(
         Box(Modifier.weight(1f).fillMaxWidth()) {
         // the web tab handles its own swipes; leave it by tapping a header
         val vc = androidx.compose.ui.platform.LocalViewConfiguration.current
-        val stiff = remember(vc) { object : androidx.compose.ui.platform.ViewConfiguration by vc { override val touchSlop: Float get() = vc.touchSlop * 3.5f } }
+        val stiff = remember(vc) { object : androidx.compose.ui.platform.ViewConfiguration by vc { override val touchSlop: Float get() = vc.touchSlop * 2f } }
         // a tab only changes after a clear sideways swipe: up/down scrolling that drifts a little no longer flips to another tab
         CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides stiff) {
         HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = if (deep) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) { barH.toDp() }).nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep, key = { pages[it] },
-            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapAnimationSpec = tween(320, easing = WpEase))) { p ->
+            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.3f, snapAnimationSpec = tween(320, easing = WpEase))) { p ->
             CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides vc) {
             when (pages[p]) {
                 "home" -> HubPage(vm, conn, accent, open)
@@ -892,6 +910,9 @@ object UiMemory {
 /** lets the home page jump to another top tab (and open a comic there) */
 object HomeNav {
     val goto = mutableStateOf<String?>(null)
+    /** from an app shortcut: "shuffle", "continue", "search", "foryou" */
+    val action = mutableStateOf<String?>(null)
+    val videoSub = mutableStateOf<String?>(null)
     val comic = mutableStateOf<OManga?>(null)
 }
 
