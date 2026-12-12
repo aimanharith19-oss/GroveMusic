@@ -180,19 +180,13 @@ fun TintPhoto(img: Any?, accent: Color) {
     val deep = lerp(accent, Color.Black, 0.74f)
     Box(Modifier.fillMaxSize().background(deep)) {
         androidx.compose.animation.Crossfade(img, label = "tintphoto") { m ->
-            // blurred and dimmed so text on top stays easy to read
-            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = 0.55f,
-                modifier = Modifier.fillMaxSize().blur(18.dp))
+            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
         }
-        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.22f)).background(Color.Black.copy(alpha = 0.45f)))
+        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.32f)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent, 0.55f to deep.copy(alpha = 0.85f), 1f to deep)))
+            0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent, 0.62f to deep.copy(alpha = 0.88f), 1f to deep)))
     }
 }
-
-/** dark strip behind the status bar, drawn over a page so scrolled text never sits under the clock */
-@Composable
-fun StatusScrim() = Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black.copy(alpha = 0.7f)))
 
 sealed interface Screen {
     data object Home : Screen
@@ -205,7 +199,6 @@ sealed interface Screen {
     data object Search : Screen
     data class VideoInfo(val id: Long) : Screen
     data class Show(val name: String) : Screen
-    data object Mtv : Screen
     data class PersonView(val id: String) : Screen
     data class EditTags(val songId: Long) : Screen
     data class Detail(val title: String, val sub: String, val songs: List<Song>) : Screen
@@ -275,7 +268,6 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                     Screen.Search -> SearchScreen(vm, conn, accent, open)
                     is Screen.VideoInfo -> VideoInfoScreen(s.id, vm, accent, open) { forward = false; stack = stack.dropLast(1) }
                     is Screen.Show -> ShowScreen(s.name, vm, accent, open)
-                    Screen.Mtv -> MtvScreen(vm, accent, open)
                     is Screen.PersonView -> PersonScreen(s.id, vm, accent, open)
                     is Screen.EditTags -> EditTagsScreen(s.songId, vm, accent) { forward = false; stack = stack.dropLast(1) }
                     Screen.Duplicates -> DuplicatesScreen(vm, accent)
@@ -2226,8 +2218,15 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
                 Text("remove", color = accent, fontSize = 14.sp, modifier = Modifier.tilt { Dsd.removeFolder(ctx, u); dsdDirs = Dsd.folders(ctx); vm.load() }.padding(6.dp))
             }
         }
-        // ── video: VLC only
-        SectionLabel("video player · VLC", accent, Modifier.padding(top = 18.dp))
+        // ── video engine
+        SectionLabel("video player", accent, Modifier.padding(top = 18.dp))
+        var eng by remember { mutableStateOf(prefs.videoEngine) }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
+            listOf("auto" to "auto", "vlc" to "VLC", "exo" to "hardware").forEach { (k, l) ->
+                Text(l, color = White, fontSize = 15.sp, modifier = Modifier.background(if (eng == k) accent else Color.White.copy(alpha = 0.08f))
+                    .tilt { eng = k; prefs.videoEngine = k }.padding(horizontal = 12.dp, vertical = 8.dp))
+            }
+        }
         val allFiles = remember { mutableStateOf(android.os.Environment.isExternalStorageManager()) }
         SettingItem("find every video (like VLC)", if (allFiles.value) "on — videos Android doesn't list (rmvb, vob, iso, mxf…) are found too · rescan to refresh"
             else "allow all-files access so GroveMedia can find every format VLC plays, not only the ones Android lists") {

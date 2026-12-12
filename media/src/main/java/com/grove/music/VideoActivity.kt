@@ -34,7 +34,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -72,10 +71,6 @@ class VideoActivity : ComponentActivity() {
     private var preview: FramePreview? = null
     private val exoListener = object : androidx.media3.common.Player.Listener {
                             override fun onIsPlayingChanged(isPlaying: Boolean) { refresh() }
-                            // the real picture size (Android's file info is often missing or 16:9): picture-in-picture follows it
-                            override fun onVideoSizeChanged(vs: androidx.media3.common.VideoSize) {
-                                if (vs.width > 0 && vs.height > 0) setVideoSize((vs.width * vs.pixelWidthHeightRatio).toInt(), vs.height)
-                            }
                             override fun onPlaybackStateChanged(state: Int) {
                                 if (state == androidx.media3.common.Player.STATE_ENDED) playNextEpisode()
                             }
@@ -233,8 +228,8 @@ class VideoActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         /** 4K and bigger go to the hardware ExoPlayer engine (setting: auto / VLC / ExoPlayer) */
         fun open(ctx: Context, v: Video, title: String) {
-            // every video plays in VLC (with the phone's hardware decoder inside VLC); the separate ExoPlayer engine is gone
-            val hw = false
+            val eng = Prefs(ctx).videoEngine
+            val hw = eng == "exo" || (eng == "auto" && maxOf(v.w, v.h) >= 3000)
             if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
                 .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("id", v.id).putExtra("title", title)
@@ -262,8 +257,7 @@ class VideoActivity : ComponentActivity() {
             exo?.addListener(exoListener)
         } else {
             VideoMini.release(this) // a new video replaces whatever was in the mini window
-            lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all",
-                "--avcodec-threads=0", "--drop-late-frames", "--skip-frames", "--file-caching=1500", "--avcodec-hurry-up", "--android-display-chroma=RV32"))
+            lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all"))
             player = MediaPlayer(lib)
         }
         session = android.media.session.MediaSession(this, "GroveVideo").apply {
@@ -278,7 +272,7 @@ class VideoActivity : ComponentActivity() {
             isActive = true
         }
         player.setEventListener { e ->
-            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) vlcSize() }
+            if (e.type == MediaPlayer.Event.Vout) vouts = e.voutCount
             if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 2500)
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
@@ -318,7 +312,7 @@ class VideoActivity : ComponentActivity() {
         videoId = i.getLongExtra("id", 0)
         vw = i.getIntExtra("w", 16).coerceAtLeast(1); vh = i.getIntExtra("h", 9).coerceAtLeast(1)
         title.value = i.getStringExtra("title").orEmpty()
-        if (false && i.getBooleanExtra("hw", false) && videoId != 0L) {
+        if (i.getBooleanExtra("hw", false) && videoId != 0L) {
             if (exo == null) {
                 player.stop()
                 exo = androidx.media3.exoplayer.ExoPlayer.Builder(this, androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true))
@@ -399,7 +393,7 @@ class VideoActivity : ComponentActivity() {
             if (isFinishing) return@post
             // this episode is finished: don't resume it from the end next time
             getSharedPreferences("video_pos", MODE_PRIVATE).edit().remove(videoId.toString()).apply()
-            android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0), android.widget.Toast.LENGTH_SHORT).show()
             open(this, next, VideoQueue.label(next))
         }
     }
@@ -448,19 +442,6 @@ class VideoActivity : ComponentActivity() {
             p.edit().putStringSet("watched_eps", (p.getStringSet("watched_eps", emptySet()) ?: emptySet()) + videoId.toString()).apply()
         }
         WatchVersion.intValue++
-    }
-
-    private fun setVideoSize(w: Int, h: Int) {
-        if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
-        vw = w; vh = h
-        if (Build.VERSION.SDK_INT >= 26) runCatching { pipParams(true)?.let { setPictureInPictureParams(it) } }
-    }
-    private fun vlcSize() = vlc(Unit) {
-        val t = player.currentVideoTrack ?: return@vlc
-        var w = t.width; val h = t.height
-        if (t.sarNum > 0 && t.sarDen > 0) w = w * t.sarNum / t.sarDen
-        if (t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.LeftTop ||
-            t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.RightBottom) setVideoSize(h, w) else setVideoSize(w, h)
     }
 
     private fun pipParams(auto: Boolean): PictureInPictureParams? {
@@ -583,7 +564,6 @@ class VideoActivity : ComponentActivity() {
         val eps = remember(title.value) {
             when {
                 cur == null -> emptyList()
-                cur.id in VideoQueue.playlist -> VideoQueue.playlist.mapNotNull { id -> VideoQueue.all.firstOrNull { it.id == id } }
                 cur.parsed.isEpisode -> VideoQueue.episodes(cur)
                 else -> VideoQueue.all.filter { !it.parsed.isEpisode && !isMusicVideo(this@VideoActivity, it, emptySet()) }
                     .sortedBy { it.parsed.title.lowercase() }
@@ -640,15 +620,7 @@ class VideoActivity : ComponentActivity() {
                     player.attachViews(l, null, true, false)
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.fillMaxSize().onSizeChanged {
-                    // the box changed size (portrait list ⇄ full screen): make VLC fill the new box, not keep the old picture size
-                    handler.postDelayed({ vlc(Unit) {
-                        val sc = player.videoScale
-                        player.videoScale = MediaPlayer.ScaleType.SURFACE_ORIGINAL
-                        player.videoScale = if (sc == MediaPlayer.ScaleType.SURFACE_ORIGINAL) MediaPlayer.ScaleType.SURFACE_BEST_FIT else sc
-                        runCatching { player.updateVideoSurfaces() }
-                    } }, 60)
-                })
+                } }, Modifier.fillMaxSize())
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
             Box(Modifier.fillMaxSize().pointerInput(Unit) {

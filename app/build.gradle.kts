@@ -104,11 +104,16 @@ android {
 
     packaging {
         jniLibs {
-            // smaller APK: native libraries stored compressed, debug symbols stripped
-            useLegacyPackaging = true
+            keepDebugSymbols += listOf(
+                "libandroidx.graphics.path",
+                "libarchive-jni",
+                "libconscrypt_jni",
+                "libimagedecoder",
+                "libquickjs",
+                "libsqlite3x",
+            )
+                .map { "**/$it.so" }
         }
-        // code compressed too (smaller download; Android unpacks it once at install)
-        dex { useLegacyPackaging = true }
         resources {
             excludes += setOf(
                 "kotlin-tooling-metadata.json",
@@ -238,7 +243,6 @@ dependencies {
     // Networking
     implementation(libs.bundles.okhttp)
     implementation(libs.okio)
-    implementation(libs.webgpuviewer)
     implementation(libs.conscrypt) // TLS 1.3 support for Android < 10
 
     // Data serialization (JSON, protobuf, xml)
@@ -267,6 +271,7 @@ dependencies {
     }
     implementation(libs.image.decoder)
 
+    implementation(libs.webgpuviewer)
 
     // UI libraries
     implementation(libs.material)

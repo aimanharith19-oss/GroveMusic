@@ -12,7 +12,7 @@ android {
 }
 
 dependencies {
-    implementation("org.videolan.android:libvlc-all:3.7.6")
+    implementation("org.videolan.android:libvlc-all:3.6.0")
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)
