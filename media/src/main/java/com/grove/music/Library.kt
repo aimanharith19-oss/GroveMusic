@@ -463,6 +463,9 @@ class Prefs(ctx: Context) {
     var ytTab: Boolean
         get() = sp.getBoolean("yt_tab", true)
         set(v) = sp.edit().putBoolean("yt_tab", v).apply()
+    var lyricsEverywhere: Boolean
+        get() = sp.getBoolean("lyrics_everywhere", false)
+        set(v) = sp.edit().putBoolean("lyrics_everywhere", v).apply()
     var carLyrics: Boolean
         get() = sp.getBoolean("car_lyrics", true)
         set(v) = sp.edit().putBoolean("car_lyrics", v).apply()

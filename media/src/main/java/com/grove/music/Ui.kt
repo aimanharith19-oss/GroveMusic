@@ -2226,9 +2226,18 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
         Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("lyrics in Android Auto", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
-                Text("in the car, the line being sung shows big as the title with the next line under it", color = Dim, fontSize = 14.sp)
+                Text("in the car, the line being sung shows as the title; the song's name moves to the artist line", color = Dim, fontSize = 14.sp)
             }
             Switch(carLyrics, { carLyrics = it; prefs.carLyrics = it },
+                colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = White))
+        }
+        var lyricsAll by remember { mutableStateOf(prefs.lyricsEverywhere) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("lyrics as the title everywhere", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                Text("Bluetooth car stereos, lock screen and notification show the line being sung as the title, the song's name as the artist", color = Dim, fontSize = 14.sp)
+            }
+            Switch(lyricsAll, { lyricsAll = it; prefs.lyricsEverywhere = it; if (it) { prefs.carLyrics = true; carLyrics = true } },
                 colors = SwitchDefaults.colors(checkedTrackColor = accent, checkedThumbColor = White))
         }
         // ── fix songs with missing info

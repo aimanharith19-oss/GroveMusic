@@ -135,7 +135,8 @@ class PlaybackService : MediaLibraryService() {
         carWatch?.cancel()
         carWatch = scope.launch {
             while (true) {
-                if (cars > 0 || inCarMode()) startCarLyrics(player) else if (lyricJob != null) stopCarLyrics(player)
+                // Android Auto, or (setting) everywhere: Bluetooth car stereos, lock screen, notification
+                if (cars > 0 || inCarMode() || Prefs(this@PlaybackService).lyricsEverywhere) startCarLyrics(player) else if (lyricJob != null) stopCarLyrics(player)
                 kotlinx.coroutines.delay(2000)
             }
         }
@@ -168,7 +169,8 @@ class PlaybackService : MediaLibraryService() {
                         val i = l.lines.indexOfLast { it.time <= player.currentPosition + 200 }
                         val cur = l.lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: if (i < 0) name else "♪"
                         val next = l.lines.drop(i + 1).firstOrNull { it.text.isNotBlank() }?.text
-                        Triple(cur, next?.let { "↓ $it" } ?: artist, "$name · $artist")
+                        // title = the line being sung, artist line = the song's name (and singer)
+                        Triple(cur, "$name · $artist", next?.let { "↓ $it" } ?: song?.album.orEmpty())
                     } else Triple(name, artist, song?.album ?: item.mediaMetadata.albumTitle?.toString().orEmpty())
                     val key = want.toString()
                     if (key != shown) { shown = key; setCarLines(player, want.first, want.second, want.third) }
