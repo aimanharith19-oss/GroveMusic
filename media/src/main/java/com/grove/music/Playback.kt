@@ -287,12 +287,22 @@ class PlaybackService : MediaLibraryService() {
                 var waited = 0
                 while (f.playbackState != Player.STATE_READY && waited < 1500) { kotlinx.coroutines.delay(10); waited += 10 }
                 if (f.playbackState != Player.STATE_READY) { skip(); return@launch }
-                f.seekTo(player.currentPosition); f.play()
+                // start the side player silently and wait until its sound is really coming out
+                // (Android takes a moment to start a second audio stream — handing over before that left a gap)
+                f.volume = 0f
+                val start = player.currentPosition + 250
+                f.seekTo(start); f.play()
                 waited = 0
-                while (!f.isPlaying && waited < 700) { kotlinx.coroutines.delay(5); waited += 5 }
-                // 2. hand over: the side player carries the old song, the main player moves on and fades in
-                player.volume = 0f
+                while (f.currentPosition < start + 120 && waited < 1500) { kotlinx.coroutines.delay(10); waited += 10 }
+                // 2. hand over in one step: the side player now carries the old song at full volume
+                f.volume = 1f; player.volume = 0f
                 skip()
+                // 3. wait until the new song is really playing before fading it in (it may still be loading)
+                waited = 0
+                val t = player.currentPosition
+                while ((player.playbackState != Player.STATE_READY || player.currentPosition <= t + 80 && player.currentPosition < 150) && waited < 2500) {
+                    kotlinx.coroutines.delay(10); waited += 10
+                }
                 val steps = (ms / 40).coerceAtLeast(1)
                 for (i in 1..steps) {
                     kotlinx.coroutines.delay(40)
