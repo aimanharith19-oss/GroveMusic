@@ -2226,15 +2226,8 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
                 Text("remove", color = accent, fontSize = 14.sp, modifier = Modifier.tilt { Dsd.removeFolder(ctx, u); dsdDirs = Dsd.folders(ctx); vm.load() }.padding(6.dp))
             }
         }
-        // ── video engine
-        SectionLabel("video player", accent, Modifier.padding(top = 18.dp))
-        var eng by remember { mutableStateOf(prefs.videoEngine) }
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(vertical = 6.dp)) {
-            listOf("auto" to "auto", "vlc" to "VLC", "exo" to "hardware").forEach { (k, l) ->
-                Text(l, color = White, fontSize = 15.sp, modifier = Modifier.background(if (eng == k) accent else Color.White.copy(alpha = 0.08f))
-                    .tilt { eng = k; prefs.videoEngine = k }.padding(horizontal = 12.dp, vertical = 8.dp))
-            }
-        }
+        // ── video: VLC only
+        SectionLabel("video player · VLC", accent, Modifier.padding(top = 18.dp))
         val allFiles = remember { mutableStateOf(android.os.Environment.isExternalStorageManager()) }
         SettingItem("find every video (like VLC)", if (allFiles.value) "on — videos Android doesn't list (rmvb, vob, iso, mxf…) are found too · rescan to refresh"
             else "allow all-files access so GroveMedia can find every format VLC plays, not only the ones Android lists") {
