@@ -70,6 +70,8 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         // from the comic widget / comic notification: go to the comics tab
         i?.getStringExtra("tab")?.let { HomeNav.goto.value = it }
+        i?.getStringExtra("comicsSub")?.let { UiMemory.tabs["comics"] = it; BookBridge.comicsSub.value = it }
+        i?.getLongExtra("mangaId", -1L)?.takeIf { it > 0 }?.let { BookBridge.openManga.value = it }
         // app shortcuts (long-press the icon)
         when (i?.getStringExtra("shortcut")) {
             "foryou" -> { UiMemory.tabs["videos"] = "for you"; HomeNav.videoSub.value = "for you"; HomeNav.goto.value = "videos" }

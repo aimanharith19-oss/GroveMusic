@@ -195,12 +195,11 @@ class MainActivity : BaseActivity() {
         super.onCreate(savedInstanceState)
         // GroveMedia is the app: never show the old comic app's first-run setup
         if (!preferences.shownOnboardingFlow.get()) preferences.shownOnboardingFlow.set(true)
-        // opened on its own (e.g. Android restarting the app after a crash): go to GroveMedia instead
-        if (isTaskRoot && isLaunch && intent.action.let { it == null || it == Intent.ACTION_MAIN }) {
-            startActivity(Intent(this, com.grove.music.MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            finish()
-            return
-        }
+        // GroveMedia is the only app: the old comic screens never open on their own. Library, updates, history,
+        // browse / extensions (e.g. after updating an extension), downloads and comic notifications all go to
+        // GroveMedia's comics tab instead (opening the comic there when one is named).
+        if (forwardToGroveMedia(intent)) { finish(); return }
+        addOnNewIntentListener { i -> if (forwardToGroveMedia(i)) finish() }
 
         if (isLaunch) {
             addAnalytics()
@@ -536,6 +535,24 @@ class MainActivity : BaseActivity() {
                 splashAnim.start()
             }
         }
+    }
+
+    private fun forwardToGroveMedia(i: Intent?): Boolean {
+        val sub = when (i?.action) {
+            null, Intent.ACTION_MAIN, Constants.SHORTCUT_LIBRARY, Constants.SHORTCUT_MANGA -> "library"
+            Constants.SHORTCUT_UPDATES -> "updates"
+            Constants.SHORTCUT_HISTORY -> "history"
+            Constants.SHORTCUT_SOURCES, Constants.SHORTCUT_EXTENSIONS -> "browse"
+            Constants.SHORTCUT_DOWNLOADS -> "more"
+            else -> return false // backups, search, shared links: the comic screens handle those
+        }
+        val notificationId = i?.getIntExtra("notificationId", -1) ?: -1
+        if (notificationId > -1) NotificationReceiver.dismissNotification(applicationContext, notificationId, i!!.getIntExtra("groupId", 0))
+        val manga = if (i?.action == Constants.SHORTCUT_MANGA) i.extras?.getLong(Constants.MANGA_EXTRA) else null
+        startActivity(Intent(this, com.grove.music.MainActivity::class.java)
+            .putExtra("tab", "comics").putExtra("comicsSub", sub).apply { if (manga != null) putExtra("mangaId", manga) }
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+        return true
     }
 
     private fun handleIntentAction(intent: Intent, navigator: Navigator): Boolean {

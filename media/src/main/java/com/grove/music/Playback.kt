@@ -265,8 +265,40 @@ class PlaybackService : MediaLibraryService() {
         }
     }
 
-    /** manual skip: quick fade out, change song, fade in — no hand-off between players, so no jump */
+    /**
+     * manual change (next / previous / tapping a song): the same crossfade as between songs.
+     * The new song starts at once (title and cover follow straight away) and fades in, while the old one
+     * carries on from where it was on the side player and fades out.
+     */
     private fun dip(player: ExoPlayer, skip: () -> Unit) {
+        val f = fader
+        val ms = xPrefs.crossfade * 1000L
+        val item = player.currentMediaItem
+        if (f == null || ms <= 0 || perfectNow || !player.isPlaying || item == null) { blendJob?.cancel(); player.volume = 1f; skip(); return }
+        blendJob?.cancel(); f.stop()
+        val from = player.currentPosition
+        val t0 = android.os.SystemClock.elapsedRealtime()
+        player.volume = 0f
+        skip()
+        blendJob = scope.launch {
+            try {
+                f.setMediaItem(item, from); f.volume = 1f; f.playWhenReady = true; f.prepare()
+                var waited = 0
+                while (f.playbackState != Player.STATE_READY && waited < 800) { kotlinx.coroutines.delay(20); waited += 20 }
+                if (f.playbackState == Player.STATE_READY) f.seekTo(from + (android.os.SystemClock.elapsedRealtime() - t0))
+                val steps = (ms / 50).coerceAtLeast(1)
+                for (i in 1..steps) {
+                    kotlinx.coroutines.delay(50)
+                    val x = i.toFloat() / steps
+                    f.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
+                    player.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
+                }
+            } finally { f.stop(); f.clearMediaItems(); player.volume = 1f }
+        }
+    }
+
+    /** old quick dip (kept for reference, unused) */
+    @Suppress("unused") private fun quickDip(player: ExoPlayer, skip: () -> Unit) {
         val ms = xPrefs.crossfade * 1000L
         if (ms <= 0 || perfectNow || !player.isPlaying) { blendJob?.cancel(); player.volume = 1f; skip(); return }
         blendJob?.cancel(); fader?.stop()
@@ -336,6 +368,11 @@ class PlaybackService : MediaLibraryService() {
         override fun seekTo(mediaItemIndex: Int, positionMs: Long) {
             if (mediaItemIndex != p.currentMediaItemIndex) dip(p) { p.seekTo(mediaItemIndex, positionMs) } else p.seekTo(mediaItemIndex, positionMs)
         }
+        // tapping a song in a list replaces the queue: crossfade into it as well
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, startIndex: Int, startPositionMs: Long) =
+            dip(p) { p.setMediaItems(mediaItems, startIndex, startPositionMs) }
+        override fun setMediaItems(mediaItems: MutableList<MediaItem>, resetPosition: Boolean) =
+            dip(p) { p.setMediaItems(mediaItems, resetPosition) }
     }
 
     private var lastSearch: List<Song> = emptyList()

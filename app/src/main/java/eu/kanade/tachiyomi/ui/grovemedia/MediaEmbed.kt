@@ -68,6 +68,9 @@ object MediaEmbed {
                 }
                 Navigator(EmbedRoot(tab), key = "gm_nav_$key") { nav ->
                     LaunchedEffect(nav.size) { BookBridge.deep[key] = nav.size > 1 }
+                    // a comic named by a notification: open it on top of the library
+                    val want = BookBridge.openManga.value
+                    LaunchedEffect(want) { if (want != null && key == "library") { BookBridge.openManga.value = null; nav.push(eu.kanade.tachiyomi.ui.manga.MangaScreen(want)) } }
                     DisposableEffect(Unit) { onDispose { BookBridge.deep.remove(key) } }
                     Box(modifier.consumeWindowInsets(WindowInsets.statusBars).consumeWindowInsets(WindowInsets.navigationBars)) {
                         DefaultNavigatorScreenTransition(nav)

@@ -989,6 +989,8 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
 fun ComicsPage(accent: Color) {
     val ctx = LocalContext.current
     var sub by rememberTab("comics", "library")
+    LaunchedEffect(BookBridge.comicsSub.value) { BookBridge.comicsSub.value?.let { sub = it; BookBridge.comicsSub.value = null } }
+    LaunchedEffect(BookBridge.openManga.value) { if (BookBridge.openManga.value != null) sub = "library" }
     var updates by remember { mutableStateOf(0) }
     // how many new chapters are waiting (refreshed while the comics tab is open, e.g. after an update check)
     LaunchedEffect(sub) { while (true) { updates = withContext(Dispatchers.IO) { Books.newChapters(ctx) }; kotlinx.coroutines.delay(20_000) } }

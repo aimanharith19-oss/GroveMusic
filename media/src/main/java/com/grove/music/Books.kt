@@ -20,6 +20,10 @@ object BookBridge {
     var embed: (@androidx.compose.runtime.Composable (String, androidx.compose.ui.Modifier) -> Unit)? = null
     /** true while a Grove Book screen has opened something on top (a book, settings…) — GroveMedia then hides its headers */
     val deep = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    /** a comic to open in the comics tab (from a notification) */
+    val openManga = androidx.compose.runtime.mutableStateOf<Long?>(null)
+    /** which comics sub-tab to show (library, updates, history, browse, more) */
+    val comicsSub = androidx.compose.runtime.mutableStateOf<String?>(null)
     /** runs a read-only query on Grove Book's own database connection; rows of strings */
     var sql: (suspend (String, Int) -> List<Array<String?>>)? = null
     /** typed queries on Grove Book's database: "read", "library", "new:<since ms>", "legacy" — rows of strings */
