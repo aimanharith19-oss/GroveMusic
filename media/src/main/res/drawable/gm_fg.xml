@@ -1,12 +1,16 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <!-- GroveMedia: a G holding a book (comics & books), a note (music) and play (video) -->
-    <group android:translateX="12.75" android:translateY="12.75" android:scaleX="0.75" android:scaleY="0.75">
-        <path android:pathData="M87,35 A36,36 0 1,0 87,75" android:strokeColor="#FFFFFFFF" android:strokeWidth="12" android:strokeLineCap="round" />
-        <path android:fillColor="#FFF0A30A" android:pathData="M63,61 Q75,56 75,61 Q75,56 87,61 V77 Q75,72 75,77 Q75,72 63,77 Z" />
-        <path android:fillColor="#FF17D47F" android:pathData="M41,45 L57,55 L41,65 Z" />
-        <path android:pathData="M65,51 V37 L75,34 V46" android:strokeColor="#FF1BA1E2" android:strokeWidth="3" android:strokeLineCap="round" android:strokeLineJoin="round" />
-        <path android:fillColor="#FF1BA1E2" android:pathData="M58.5,52 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0z" />
-        <path android:fillColor="#FF1BA1E2" android:pathData="M68.5,47 a3.5,3.5 0 1,0 7,0 a3.5,3.5 0 1,0 -7,0z" />
+    <!-- GroveMedia 3D icon: stacked tiles — book (bottom), music (middle), play (top) -->
+    <group android:translateX="-181.5" android:translateY="-8.25" android:scaleX="0.75" android:scaleY="0.75">
+        <path android:fillColor="#FFB97B06" android:pathData="M282,98 L314,116 L346,98 L314,80 Z" />
+        <path android:fillColor="#FF7A5104" android:pathData="M282,98 L282,104 L314,122 L314,116 Z" />
+        <path android:fillColor="#FF94630A" android:pathData="M346,98 L346,104 L314,122 L314,116 Z" />
+        <path android:fillColor="#FF2F7BDF" android:pathData="M282,80 L314,98 L346,80 L314,62 Z" />
+        <path android:fillColor="#FF164C94" android:pathData="M282,80 L282,86 L314,104 L314,98 Z" />
+        <path android:fillColor="#FF1F5FB3" android:pathData="M346,80 L346,86 L314,104 L314,98 Z" />
+        <path android:fillColor="#FF22B46E" android:pathData="M282,62 L314,80 L346,62 L314,44 Z" />
+        <path android:fillColor="#FF0D6B3F" android:pathData="M282,62 L282,68 L314,86 L314,80 Z" />
+        <path android:fillColor="#FF148A52" android:pathData="M346,62 L346,68 L314,86 L314,80 Z" />
+        <path android:fillColor="#FFFFFFFF" android:pathData="M306,56 L306,68 L322,62 Z" />
     </group>
 </vector>
