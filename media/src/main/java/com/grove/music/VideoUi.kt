@@ -206,7 +206,7 @@ fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
                 else -> AllVideos(vm, accent, open)
             }
         } }
-        SubPivot(listOf("all", "for you", "favourites", "hidden"), sub, accent, { if (it == "hidden") vm.hiddenItems.value.size else 0 }) { sub = it }
+        SubPivot(listOf("all", "for you", "favourites", "hidden"), sub, accent, { if (it == "hidden") vm.hiddenItems.value.size else 0 }, compact = true) { sub = it }
     }
 }
 

@@ -929,7 +929,7 @@ fun rememberTab(key: String, default: String): MutableState<String> {
  * where your thumb is: every tab is a big, equal-width target. Swipe sideways on the bar to step tabs.
  */
 @Composable
-fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) -> Int = { 0 }, onSel: (String) -> Unit) {
+fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) -> Int = { 0 }, compact: Boolean = false, onSel: (String) -> Unit) {
     val idx = items.indexOf(sel).coerceAtLeast(0)
     var dragged by remember { mutableFloatStateOf(0f) }
     Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f))
@@ -940,11 +940,11 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
                 items.getOrNull(idx + step)?.takeIf { step != 0 }?.let(onSel)
             }) { ch, d -> ch.consume(); dragged += d }
         }) {
-        // tabs sit close together in the middle (not spread across the whole width)
-        Spacer(Modifier.weight(1f))
+        // videos: tabs close together in the middle; music / comics: spread across the width as before
+        if (compact) Spacer(Modifier.weight(1f))
         items.forEach { it ->
             val on = it == sel
-            Box(Modifier.height(56.dp).tilt { onSel(it) }.padding(horizontal = if (items.size > 4) 9.dp else 14.dp), contentAlignment = Alignment.Center) {
+            Box((if (compact) Modifier.padding(horizontal = 14.dp) else Modifier.weight(1f)).height(56.dp).tilt { onSel(it) }, contentAlignment = Alignment.Center) {
                 Box(Modifier.align(Alignment.TopCenter).height(3.dp).fillMaxWidth(if (on) 0.6f else 0f).background(accent))
                 // label stays centred; the count sits just above its right edge
                 Box {
@@ -956,7 +956,7 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        if (compact) Spacer(Modifier.weight(1f))
     }
 }
 
