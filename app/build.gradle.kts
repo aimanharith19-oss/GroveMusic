@@ -104,15 +104,8 @@ android {
 
     packaging {
         jniLibs {
-            keepDebugSymbols += listOf(
-                "libandroidx.graphics.path",
-                "libarchive-jni",
-                "libconscrypt_jni",
-                "libimagedecoder",
-                "libquickjs",
-                "libsqlite3x",
-            )
-                .map { "**/$it.so" }
+            // smaller APK: native libraries stored compressed, debug symbols stripped
+            useLegacyPackaging = true
         }
         resources {
             excludes += setOf(
@@ -271,7 +264,6 @@ dependencies {
     }
     implementation(libs.image.decoder)
 
-    implementation(libs.webgpuviewer)
 
     // UI libraries
     implementation(libs.material)
