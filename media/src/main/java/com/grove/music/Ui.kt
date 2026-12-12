@@ -1519,9 +1519,13 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
                 }
             }
             SectionLabel("top", accent, Modifier.padding(top = 14.dp))
-            @Composable fun TopRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String) {
+            @Composable fun TopRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, pic: @Composable (Modifier) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
+                    // its picture: album cover, the video's poster / singer, the comic's cover
+                    Box(Modifier.size(56.dp).background(lerp(accent, Color.Black, 0.5f)), contentAlignment = Alignment.Center) {
+                        Icon(icon, null, tint = White, modifier = Modifier.size(24.dp))
+                        pic(Modifier.matchParentSize())
+                    }
                     Column(Modifier.padding(start = 12.dp)) {
                         Text(title, color = White, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(sub, color = Dim, fontSize = 11.sp)
@@ -1529,11 +1533,12 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
                 }
             }
             val songs = vm.songs.value.associateBy { it.id }
-            x.music.top(period, 1).firstOrNull()?.let { (id, n, _) -> TopRow(Icons.Rounded.MusicNote, songs[id]?.title ?: "song", "song · $n plays") }
-            x.watch.top(period, 1).firstOrNull()?.let { (id, _, m) ->
-                TopRow(Icons.Rounded.Movie, vm.videos.value.firstOrNull { it.id == id }?.parsed?.title ?: "video", "video · ${hrs(m)}") }
-            x.comics.top.firstOrNull()?.let { c -> TopRow(Icons.AutoMirrored.Rounded.MenuBook, c.title, "comic · ${c.chapters} chapters · ${hrs(c.ms)}") }
-            x.book.top.firstOrNull()?.let { (t, m, _) -> TopRow(Icons.Rounded.Book, t, "book · ${hrs(m)}") }
+            x.music.top(period, 1).firstOrNull()?.let { (id, n, _) -> val so = songs[id]
+                TopRow(Icons.Rounded.MusicNote, so?.title ?: "song", "song · $n plays") { m -> if (so != null) Art(so.artUri, accent, m) } }
+            x.watch.top(period, 1).firstOrNull()?.let { (id, _, m) -> val v = vm.videos.value.firstOrNull { it.id == id }
+                TopRow(Icons.Rounded.Movie, v?.parsed?.title ?: "video", "video · ${hrs(m)}") { mm -> if (v != null) VideoPoster(v, mm) } }
+            x.comics.top.firstOrNull()?.let { c -> TopRow(Icons.AutoMirrored.Rounded.MenuBook, c.title, "comic · ${c.chapters} chapters · ${hrs(c.ms)}") { m -> if (c.cover != null) AsyncImage(c.cover, null, contentScale = ContentScale.Crop, modifier = m) } }
+            x.book.top.firstOrNull()?.let { (t, m, _) -> TopRow(Icons.Rounded.Book, t, "book · ${hrs(m)}") { } }
             if (total == 0L) Text("nothing yet in this period", color = Dim, fontSize = 14.sp)
         }
     }
@@ -1564,7 +1569,7 @@ private fun VideoStats(vm: MusicViewModel, accent: Color) {
                     val v = vids[id]
                     Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("${i + 1}", color = if (i < 3) accent else Dim, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.width(30.dp))
-                        if (v != null) VideoThumb(v, Modifier.width(80.dp).height(45.dp))
+                        if (v != null) VideoPoster(v, Modifier.width(48.dp).height(66.dp))
                         Text(v?.let { it.parsed.title + if (it.parsed.isEpisode) " · S${it.parsed.season}E${it.parsed.episode}" else "" } ?: "removed video",
                             color = White, fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f))
                         Text(hrs(ms), color = Dim, fontSize = 12.sp)

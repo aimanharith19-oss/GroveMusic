@@ -112,6 +112,17 @@ fun upNextFor(ctx: Context, cur: Video): List<Video> {
 @Composable
 fun VideoAvatar(v: Video, kind: String, text: String, size: Int = 34) {
     val ctx = LocalContext.current
+    val pic = rememberVideoPic(v, kind)
+    Box(Modifier.size(size.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
+        Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = W, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
+        if (pic != null) coil.compose.AsyncImage(pic, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+    }
+}
+
+/** the video's own picture from its info: singer's photo (MTV), poster (movie / TV show); null when there is none */
+@Composable
+fun rememberVideoPic(v: Video, kind: String): String? {
+    val ctx = LocalContext.current
     val pic by produceState<String?>(avatarCache[v.id], v.id, kind) {
         if (value != null) return@produceState
         value = withContext(Dispatchers.IO) {
@@ -125,8 +136,17 @@ fun VideoAvatar(v: Video, kind: String, text: String, size: Int = 34) {
             }.getOrNull()
         }?.also { avatarCache[v.id] = it }
     }
-    Box(Modifier.size(size.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
-        Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = W, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
+    return pic
+}
+
+/** square picture for lists (stats): the info picture when there is one, otherwise a frame from the video */
+@Composable
+fun VideoPoster(v: Video, modifier: Modifier) {
+    val ctx = LocalContext.current
+    val kind = remember(v.id) { VideoKinds.of(ctx, v, emptySet(), VideoKinds.movieIds(ctx)) }
+    val pic = rememberVideoPic(v, kind)
+    Box(modifier.background(Color.Black)) {
+        VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
         if (pic != null) coil.compose.AsyncImage(pic, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
 }
