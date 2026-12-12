@@ -632,7 +632,9 @@ class VideoActivity : ComponentActivity() {
         var pos by remember { mutableLongStateOf(0L) }
         var len by remember { mutableLongStateOf(0L) }
         var drag by remember { mutableStateOf<Float?>(null) }
-        var fill by remember { mutableStateOf(false) }
+        // zoom to fill is on by default; your last choice is remembered
+        var fill by remember { mutableStateOf(getSharedPreferences("grove", MODE_PRIVATE).getBoolean("video_fill", true)) }
+        LaunchedEffect(fill) { getSharedPreferences("grove", MODE_PRIVATE).edit().putBoolean("video_fill", fill).apply() }
         val pip by inPip
         LaunchedEffect(Unit) {
             while (true) {
