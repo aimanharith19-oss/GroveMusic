@@ -566,8 +566,10 @@ private fun CastRow(cast: List<CastMember>, accent: Color, open: (Screen) -> Uni
                     Text(c.name.take(1), color = W, fontSize = 28.sp, fontWeight = FontWeight.Light)
                     if (c.photo != null) AsyncImage(c.photo, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                 }
-                Text(c.name, color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                Text(c.role, color = D, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(c.name, color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp))
+                Text(c.role, color = D, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
             }
         }
     }
