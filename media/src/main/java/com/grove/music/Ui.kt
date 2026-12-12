@@ -940,9 +940,11 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
                 items.getOrNull(idx + step)?.takeIf { step != 0 }?.let(onSel)
             }) { ch, d -> ch.consume(); dragged += d }
         }) {
+        // tabs sit close together in the middle (not spread across the whole width)
+        Spacer(Modifier.weight(1f))
         items.forEach { it ->
             val on = it == sel
-            Box(Modifier.weight(1f).height(56.dp).tilt { onSel(it) }, contentAlignment = Alignment.Center) {
+            Box(Modifier.height(56.dp).tilt { onSel(it) }.padding(horizontal = if (items.size > 4) 9.dp else 14.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.align(Alignment.TopCenter).height(3.dp).fillMaxWidth(if (on) 0.6f else 0f).background(accent))
                 // label stays centred; the count sits just above its right edge
                 Box {
@@ -954,6 +956,7 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
                 }
             }
         }
+        Spacer(Modifier.weight(1f))
     }
 }
 
