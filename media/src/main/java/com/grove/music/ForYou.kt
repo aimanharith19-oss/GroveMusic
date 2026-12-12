@@ -1,0 +1,236 @@
+package com.grove.music
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/* Offline YouTube: a "for you" feed of your own videos, YouTube-style liked videos and the "up next" list under the player. */
+
+private val W = Color.White
+private val D = Color.White.copy(alpha = 0.6f)
+
+/** favourites changed in the player (another screen): the videos tab reloads them */
+object VideoFavBus { val tick = mutableIntStateOf(0) }
+
+fun toggleVideoFav(ctx: Context, key: String): Boolean {
+    val p = Prefs(ctx); val l = p.videoFavs
+    val on = key !in l
+    p.videoFavs = if (on) listOf(key) + l else l - key
+    VideoFavBus.tick.intValue++
+    return on
+}
+
+object VideoKinds {
+    /** "tv", "mtv", "movie" or "other" */
+    fun of(ctx: Context, v: Video, artists: Set<String>, movies: Set<Long>): String = when {
+        KindPick.of(ctx, v.id) == "other" -> "other"
+        KindPick.of(ctx, v.id) == "movie" -> "movie"
+        v.parsed.isEpisode -> "tv"
+        isMusicVideo(ctx, v, artists) -> "mtv"
+        v.id in movies -> "movie"
+        else -> "other"
+    }
+    fun label(k: String) = when (k) { "tv" -> "TV show"; "mtv" -> "MTV"; "movie" -> "movie"; else -> "video" }
+    fun color(k: String) = when (k) { "tv" -> Color(0xFF2F7BDF); "mtv" -> Color(0xFFE8503A); "movie" -> Color(0xFFF5B400); else -> Color(0xFF22B46E) }
+    fun movieIds(ctx: Context): Set<Long> = VideoTabCache.found.value.keys.ifEmpty { VideoTabCache.saved(ctx) }
+}
+
+/** title / channel line for a card, like YouTube */
+fun videoLines(v: Video, kind: String): Pair<String, String> = when (kind) {
+    "mtv" -> mvNames(v).let { (a, s) -> s to a.ifBlank { "music video" } }
+    "tv" -> "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0) to v.parsed.title
+    "movie" -> (v.parsed.title.ifBlank { v.name.substringBeforeLast('.') } + (v.parsed.year?.let { " ($it)" } ?: "")) to "movie"
+    else -> v.name.substringBeforeLast('.') to v.folder.substringAfterLast('/')
+}
+
+fun videoAgo(ms: Long): String {
+    if (ms <= 0) return ""
+    val d = (System.currentTimeMillis() - ms) / 86_400_000L
+    return when { d < 1 -> "today"; d < 2 -> "yesterday"; d < 30 -> "$d days ago"; d < 365 -> "${d / 30} months ago"; else -> "${d / 365} years ago" }
+}
+
+/** random mix of everything; half-watched videos come up more; one episode per TV show (the next unwatched one) */
+fun forYouMix(ctx: Context, all: List<Video>, seed: Long): List<Video> {
+    val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE)
+    val watched = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).getStringSet("watched_eps", emptySet()) ?: emptySet()
+    val (eps, rest) = all.partition { it.parsed.isEpisode }
+    val shows = eps.groupBy { it.parsed.title.lowercase() }.values.mapNotNull { l ->
+        val sorted = l.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode }))
+        sorted.firstOrNull { it.id.toString() !in watched } ?: sorted.firstOrNull()
+    }
+    val rnd = java.util.Random(seed)
+    // random score; started-but-not-finished videos get a head start
+    return (rest + shows).map { v -> v to rnd.nextDouble() + if (pos.getLong(v.id.toString(), 0) > 5000) 0.6 else 0.0 }
+        .sortedByDescending { it.second }.map { it.first }
+}
+
+/** what plays after [cur] and fills the list under the player */
+fun upNextFor(ctx: Context, cur: Video): List<Video> {
+    val all = VideoQueue.all.filter { it.id != cur.id }
+    val movies = VideoKinds.movieIds(ctx)
+    val kind = VideoKinds.of(ctx, cur, emptySet(), movies)
+    val rnd = java.util.Random(cur.id * 31 + System.currentTimeMillis() / 3_600_000L)
+    val same = all.filter { VideoKinds.of(ctx, it, emptySet(), movies) == kind && !it.parsed.isEpisode }.shuffled(rnd)
+    val first = when (kind) {
+        "mtv" -> { val a = mvNames(cur).first.lowercase(); same.filter { a.isNotBlank() && mvNames(it).first.lowercase() == a } }
+        "other" -> same.filter { it.folder == cur.folder }
+        else -> emptyList()
+    }
+    val others = forYouMix(ctx, all, rnd.nextLong())
+    return (first + same + others).distinctBy { it.id }.take(30)
+}
+
+@Composable
+private fun Avatar(kind: String, text: String, size: Int = 34) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
+        Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = W, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+/** big YouTube card: picture, then avatar + title + channel · type · when added */
+@Composable
+fun YtCard(v: Video, kind: String, onLong: () -> Unit, onClick: () -> Unit) {
+    val (t, ch) = videoLines(v, kind)
+    Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 18.dp)) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+            VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
+            Text(fmtTime(v.duration), color = W, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
+                .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+            WatchBar(v, Modifier.align(Alignment.BottomStart))
+        }
+        Row(Modifier.padding(top = 10.dp, start = 2.dp, end = 2.dp)) {
+            Avatar(kind, ch)
+            Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                Text(t, color = W, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOf(ch, VideoKinds.label(kind), videoAgo(v.added * 1000)).filter { it.isNotBlank() }.distinct().joinToString(" · "),
+                    color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+    }
+}
+
+fun fmtTime(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
+
+/** "for you": the whole collection as a random YouTube-style feed */
+@Composable
+fun ForYouFeed(vm: MusicViewModel, accent: Color) {
+    val ctx = LocalContext.current
+    val videos = vm.videos.value
+    LaunchedEffect(Unit) { if (videos.isEmpty()) vm.loadVideos() }
+    var seed by rememberSaveable { mutableLongStateOf(System.nanoTime()) }
+    var chip by rememberSaveable { mutableStateOf("all") }
+    val artists = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
+    val ver = MvPick.version.intValue + TvPick.version.intValue
+    val movies = remember(videos, ver) { VideoKinds.movieIds(ctx) }
+    val kinds = remember(videos, artists, ver) { videos.associate { it.id to VideoKinds.of(ctx, it, artists, movies) } }
+    val mix = remember(videos, seed) { forYouMix(ctx, videos, seed) }
+    val shown = remember(mix, chip, kinds) { if (chip == "all") mix else mix.filter { kinds[it.id] == chip } }
+    val list = rememberLazyListState()
+    LaunchedEffect(seed, chip) { list.scrollToItem(0) }
+    LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
+        item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+                item {
+                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(W.copy(alpha = 0.12f)).tilt { seed = System.nanoTime() }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
+                }
+                items(listOf("all" to "all", "mtv" to "MTV", "movie" to "movies", "tv" to "TV shows", "other" to "other")) { (k, l) ->
+                    val on = chip == k
+                    Text(l, color = if (on) Color.Black else W, fontSize = 14.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) W else W.copy(alpha = 0.12f))
+                            .tilt { chip = k }.padding(horizontal = 12.dp, vertical = 6.dp))
+                }
+            }
+        }
+        if (shown.isEmpty()) item { Text(if (videos.isEmpty()) "no videos found on your phone" else "nothing here yet", color = D, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
+        items(shown, key = { it.id }) { v ->
+            val k = kinds[v.id] ?: "other"
+            YtCard(v, k, onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
+                VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
+            }
+        }
+    }
+}
+
+/** favourites like YouTube's "liked videos": header with play all / shuffle, then a list */
+@Composable
+fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val videos = vm.videos.value
+    LaunchedEffect(VideoFavBus.tick.intValue) { vm.videoFavs.value = Prefs(ctx).videoFavs }
+    val favs = vm.videoFavs.value.mapNotNull { k ->
+        if (k.startsWith("v:")) videos.firstOrNull { it.id.toString() == k.drop(2) }?.let { k to it }
+        else videos.firstOrNull { it.parsed.isEpisode && it.parsed.title.equals(k.drop(5), true) }?.let { k to it }
+    }
+    if (favs.isEmpty()) { Text("tap the heart on a video (under the player) to add it here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    val movies = remember(videos) { VideoKinds.movieIds(ctx) }
+    fun playAll(shuffle: Boolean) {
+        val l = favs.filter { it.first.startsWith("v:") }.map { it.second }.let { if (shuffle) it.shuffled() else it }
+        if (l.isEmpty()) return
+        VideoQueue.playlist = l.map { it.id }
+        VideoActivity.open(ctx, l[0], VideoQueue.label(l[0]))
+    }
+    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        item {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+                VideoThumb(favs[0].second, Modifier.matchParentSize())
+                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
+                Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+                    Text("liked videos", color = W, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text("${favs.size} videos", color = D, fontSize = 13.sp)
+                }
+            }
+            Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                listOf(false to "play all", true to "shuffle").forEach { (sh, l) ->
+                    Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if (sh) W.copy(alpha = 0.14f) else W).tilt { playAll(sh) }
+                        .padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
+                        Icon(if (sh) Icons.Rounded.Shuffle else Icons.Rounded.PlayArrow, null, tint = if (sh) W else Color.Black, modifier = Modifier.size(20.dp))
+                        Text(l, color = if (sh) W else Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+                    }
+                }
+            }
+        }
+        items(favs, key = { it.first }) { (k, v) ->
+            val show = k.startsWith("show:")
+            val kind = if (show) "tv" else VideoKinds.of(ctx, v, emptySet(), movies)
+            val (t, ch) = if (show) v.parsed.title to "TV show" else videoLines(v, kind)
+            Row(Modifier.fillMaxWidth().tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
+                if (show) open(Screen.Show(v.parsed.title)) else { VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }
+            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+                    VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
+                    if (!show) Text(fmtTime(v.duration), color = W, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                        .background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 3.dp))
+                    WatchBar(v, Modifier.align(Alignment.BottomStart))
+                }
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text(t, color = W, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text("$ch · ${VideoKinds.label(kind)}", color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Icon(Icons.Rounded.Favorite, "unlike", tint = Color(0xFFFF4D6D), modifier = Modifier.size(22.dp).tilt { toggleVideoFav(ctx, k) })
+            }
+        }
+    }
+}

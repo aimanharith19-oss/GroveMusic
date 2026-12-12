@@ -606,7 +606,8 @@ class VideoActivity : ComponentActivity() {
                     .sortedBy { it.parsed.title.lowercase() }
             }
         }
-        val split = portrait && eps.size > 1 && !pip
+        // portrait: YouTube's watch page — video on top, title, like / share, then up next (episodes, the queue, or picks for you)
+        val split = portrait && !pip && cur != null
         // old YouTube app: the whole player (video + episode list) slides down together, the video shrinks
         // towards the bottom-right corner and the list fades, then it docks as the mini player
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
@@ -775,45 +776,83 @@ class VideoActivity : ComponentActivity() {
                 }
             }
         }
-        if (split) EpisodeList(eps, Color(Prefs(this@VideoActivity).accent), Modifier.weight(1f).graphicsLayer { alpha = (1f - f * 2.2f).coerceIn(0f, 1f) })
+        if (split) EpisodeList(cur!!, eps, Color(Prefs(this@VideoActivity).accent), Modifier.weight(1f).graphicsLayer { alpha = (1f - f * 2.2f).coerceIn(0f, 1f) })
         }
     }
 
-    /** the show's other episodes under the video (portrait only), like YouTube's "up next" */
+    /** under the video (portrait only), like YouTube: title, like / share, then the show's episodes, the queue, or "up next" picks */
     @Composable
-    private fun EpisodeList(eps: List<Video>, accent: Color, modifier: Modifier) {
+    private fun EpisodeList(curV: Video, epsIn: List<Video>, accent: Color, modifier: Modifier) {
+        val ctx = this@VideoActivity
+        val showList = epsIn.size > 1 && (curV.parsed.isEpisode || curV.id in VideoQueue.playlist)
+        val recs = remember(curV.id) { if (showList) emptyList() else upNextFor(ctx, curV) }
+        LaunchedEffect(recs) { recs.firstOrNull()?.let { VideoQueue.autoNext = VideoQueue.autoNext + (curV.id to it.id) } }
+        val eps = if (showList) epsIn else recs
+        val isShow = showList && curV.parsed.isEpisode
         val cur = eps.indexOfFirst { it.id == videoId }.coerceAtLeast(0)
-        val isShow = eps.firstOrNull()?.parsed?.isEpisode == true
-        val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (cur - 1).coerceAtLeast(0))
-        LaunchedEffect(cur) { state.animateScrollToItem((cur - 1).coerceAtLeast(0)) }
+        val state = androidx.compose.foundation.lazy.rememberLazyListState()
+        LaunchedEffect(cur) { if (showList && cur > 1) state.scrollToItem(cur) }
         val watched = remember { getSharedPreferences("grove", MODE_PRIVATE).getStringSet("watched_eps", emptySet()) ?: emptySet() }
-        Column(modifier.fillMaxWidth().navigationBarsPadding()) {
-            Text(if (isShow) eps[cur].parsed.title.lowercase() else "movies", color = Color.White, fontSize = 24.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp))
-            Text(if (isShow) "${eps.size} episodes · the next one plays by itself" else "${eps.size} to watch", color = Color.White.copy(alpha = 0.55f), fontSize = 12.sp,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp))
-            androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
-                items(eps.size) { i ->
-                    val e = eps[i]
-                    val now = e.id == videoId
-                    Row(Modifier.fillMaxWidth().background(if (now) accent.copy(alpha = 0.25f) else Color.Transparent)
-                        .pointerInput(e.id) { detectTapGestures { if (!now) open(this@VideoActivity, e, VideoQueue.label(e)) } }
-                        .padding(horizontal = 16.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.width(128.dp).aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(4.dp))) {
-                            VideoThumb(e, Modifier.fillMaxSize())
-                            if (now) Text("playing", color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomStart)
-                                .background(accent).padding(horizontal = 4.dp, vertical = 1.dp))
+        val movies = remember { VideoKinds.movieIds(ctx) }
+        val kind = remember(curV.id) { VideoKinds.of(ctx, curV, emptySet(), movies) }
+        val (title, channel) = remember(curV.id) { videoLines(curV, kind) }
+        val favKey = "v:${curV.id}"
+        var liked by remember(curV.id) { mutableStateOf(favKey in Prefs(ctx).videoFavs) }
+        androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = modifier.fillMaxWidth().navigationBarsPadding()) {
+            item {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
+                    Text(title, color = Color.White, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(listOf(VideoKinds.label(kind), videoAgo(curV.added * 1000), t(curV.duration)).filter { it.isNotBlank() }.joinToString(" · "),
+                        color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(36.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
+                            Text(channel.take(1).uppercase(), color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
                         }
-                        Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                            Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0)
-                                else e.parsed.title.ifBlank { e.name.substringBeforeLast('.') } + (e.parsed.year?.let { " ($it)" } ?: ""),
-                                color = if (now) accent else Color.White, maxLines = if (isShow) 1 else 2, overflow = TextOverflow.Ellipsis,
-                                fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                            if (isShow) Text(e.name.substringBeforeLast('.'), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            else Text(t(e.duration), color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
-                            if (e.id.toString() in watched && !now) Text("watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
+                        Text(channel, color = Color.White, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f))
+                    }
+                    Row(Modifier.padding(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        @Composable fun pill(icon: ImageVector, label: String, tint: Color = Color.White, act: () -> Unit) {
+                            Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f))
+                                .pointerInput(label) { detectTapGestures { act() } }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
+                                Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
+                            }
                         }
+                        pill(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "liked" else "like",
+                            if (liked) Color(0xFFFF4D6D) else Color.White) { liked = toggleVideoFav(ctx, favKey) }
+                        pill(Icons.Rounded.Share, "share") {
+                            runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/*")
+                                .putExtra(Intent.EXTRA_STREAM, curV.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "share video")) }
+                        }
+                        pill(Icons.Rounded.Headphones, "audio only") { goAudioOnly() }
+                    }
+                    Text(if (isShow) "${curV.parsed.title.lowercase()} · ${eps.size} episodes" else if (showList) "queue · ${eps.size} videos" else "up next",
+                        color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+                }
+            }
+            items(eps.size) { i ->
+                val e = eps[i]
+                val now = e.id == videoId
+                val ek = if (isShow) "tv" else VideoKinds.of(ctx, e, emptySet(), movies)
+                val (et, ech) = videoLines(e, ek)
+                Row(Modifier.fillMaxWidth().background(if (now) accent.copy(alpha = 0.25f) else Color.Transparent)
+                    .pointerInput(e.id) { detectTapGestures { if (!now) { if (!showList) VideoQueue.playlist = emptyList(); open(ctx, e, VideoQueue.label(e)) } } }
+                    .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))) {
+                        VideoThumb(e, Modifier.fillMaxSize(), mv = ek == "mtv")
+                        Text(if (now) "playing" else t(e.duration), color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
+                            .background(if (now) accent else Color.Black.copy(alpha = 0.75f)).padding(horizontal = 4.dp, vertical = 1.dp))
+                        WatchBar(e, Modifier.align(Alignment.BottomStart))
+                    }
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et,
+                            color = if (now) accent else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                        Text(if (isShow) e.name.substringBeforeLast('.') else "$ech · ${VideoKinds.label(ek)}", color = Color.White.copy(alpha = 0.6f),
+                            fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (e.id.toString() in watched && !now) Text("watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
                     }
                 }
             }

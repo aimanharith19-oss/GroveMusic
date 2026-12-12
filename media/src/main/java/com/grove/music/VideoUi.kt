@@ -199,12 +199,13 @@ fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     Column(Modifier.fillMaxSize()) {
         androidx.compose.animation.Crossfade(sub, Modifier.weight(1f), animationSpec = androidx.compose.animation.core.tween(180), label = "videos") { sub -> Box(Modifier.fillMaxSize()) {
             when (sub) {
-                "favourites" -> FavVideos(vm, accent, open)
+                "for you" -> ForYouFeed(vm, accent)
+                "favourites" -> LikedVideos(vm, accent, open)
                 "hidden" -> HiddenVideos(vm, accent)
                 else -> AllVideos(vm, accent, open)
             }
         } }
-        SubPivot(listOf("all", "favourites", "hidden"), sub, accent, { if (it == "hidden") vm.hiddenItems.value.size else 0 }) { sub = it }
+        SubPivot(listOf("all", "for you", "favourites", "hidden"), sub, accent, { if (it == "hidden") vm.hiddenItems.value.size else 0 }) { sub = it }
     }
 }
 

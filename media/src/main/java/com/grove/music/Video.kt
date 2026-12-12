@@ -184,8 +184,13 @@ object VideoQueue {
         val v = all.firstOrNull { it.id == id } ?: return null
         val eps = episodes(v)
         val i = eps.indexOfFirst { it.parsed.season == v.parsed.season && it.parsed.episode == v.parsed.episode }
-        return if (i >= 0) eps.getOrNull(i + 1) else null
+        if (i >= 0) return eps.getOrNull(i + 1)
+        // not a show or a queue: the first video of "up next" under the player (like YouTube's autoplay)
+        return autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }
     }
+
+    /** video → what "up next" plays after it */
+    @Volatile var autoNext: Map<Long, Long> = emptyMap()
 
     fun label(v: Video) = if (!v.parsed.isEpisode) v.name.substringBeforeLast('.') else "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0)
 }
