@@ -261,7 +261,7 @@ class PlaybackService : MediaLibraryService() {
                     f.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
                     player.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
                 }
-            } finally { f.stop(); f.clearMediaItems(); player.volume = 1f }
+            } finally { f.stop(); f.clearMediaItems(); player.volume = 1f; warm(player) }
         }
     }
 
@@ -275,26 +275,42 @@ class PlaybackService : MediaLibraryService() {
         val ms = xPrefs.crossfade * 1000L
         val item = player.currentMediaItem
         if (f == null || ms <= 0 || perfectNow || !player.isPlaying || item == null) { blendJob?.cancel(); player.volume = 1f; skip(); return }
-        blendJob?.cancel(); f.stop()
-        val from = player.currentPosition
-        val t0 = android.os.SystemClock.elapsedRealtime()
-        player.volume = 0f
-        skip()
+        blendJob?.cancel()
         blendJob = scope.launch {
             try {
-                f.setMediaItem(item, from); f.volume = 1f; f.playWhenReady = true; f.prepare()
+                // 1. the old song keeps playing on the main player while the side player gets ready at the same spot
+                //    (it was loaded in advance, so this is usually instant) — no silence, no stop
+                if (f.currentMediaItem?.mediaId != item.mediaId || f.playbackState == Player.STATE_IDLE) {
+                    f.setMediaItem(item, player.currentPosition); f.prepare()
+                }
+                f.volume = 1f
                 var waited = 0
-                while (f.playbackState != Player.STATE_READY && waited < 800) { kotlinx.coroutines.delay(20); waited += 20 }
-                if (f.playbackState == Player.STATE_READY) f.seekTo(from + (android.os.SystemClock.elapsedRealtime() - t0))
-                val steps = (ms / 50).coerceAtLeast(1)
+                while (f.playbackState != Player.STATE_READY && waited < 1500) { kotlinx.coroutines.delay(10); waited += 10 }
+                if (f.playbackState != Player.STATE_READY) { skip(); return@launch }
+                f.seekTo(player.currentPosition); f.play()
+                waited = 0
+                while (!f.isPlaying && waited < 700) { kotlinx.coroutines.delay(5); waited += 5 }
+                // 2. hand over: the side player carries the old song, the main player moves on and fades in
+                player.volume = 0f
+                skip()
+                val steps = (ms / 40).coerceAtLeast(1)
                 for (i in 1..steps) {
-                    kotlinx.coroutines.delay(50)
+                    kotlinx.coroutines.delay(40)
                     val x = i.toFloat() / steps
                     f.volume = kotlin.math.cos(x * Math.PI / 2).toFloat()
                     player.volume = kotlin.math.sin(x * Math.PI / 2).toFloat()
                 }
-            } finally { f.stop(); f.clearMediaItems(); player.volume = 1f }
+            } finally { f.pause(); f.volume = 1f; player.volume = 1f; warm(player) }
         }
+    }
+
+    /** load the playing song on the side player in advance (paused), so a manual change can hand over at once */
+    private fun warm(player: ExoPlayer) {
+        val f = fader ?: return
+        if (blendJob?.isActive == true || xPrefs.crossfade <= 0) return
+        val item = player.currentMediaItem ?: return
+        if (f.currentMediaItem?.mediaId == item.mediaId && f.playbackState != Player.STATE_IDLE) return
+        f.playWhenReady = false; f.setMediaItem(item, player.currentPosition.coerceAtLeast(0)); f.prepare()
     }
 
     /** old quick dip (kept for reference, unused) */
@@ -480,6 +496,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 session?.setCustomLayout(buttons(player))
+                scope.launch { kotlinx.coroutines.delay(1500); if (::xPrefs.isInitialized) warm(player) }
                 // radio / radio mix nearly finished: pick any song at random and carry on with a radio from it (never ends)
                 if (RadioMode.on && player.mediaItemCount > 0 && player.currentMediaItemIndex >= player.mediaItemCount - 2) {
                     val queued = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId.substringAfterLast("::") }
