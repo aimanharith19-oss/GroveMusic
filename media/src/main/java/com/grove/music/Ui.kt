@@ -180,13 +180,19 @@ fun TintPhoto(img: Any?, accent: Color) {
     val deep = lerp(accent, Color.Black, 0.74f)
     Box(Modifier.fillMaxSize().background(deep)) {
         androidx.compose.animation.Crossfade(img, label = "tintphoto") { m ->
-            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+            // blurred and dimmed so text on top stays easy to read
+            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = 0.55f,
+                modifier = Modifier.fillMaxSize().blur(18.dp))
         }
-        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.32f)))
+        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.22f)).background(Color.Black.copy(alpha = 0.45f)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent, 0.62f to deep.copy(alpha = 0.88f), 1f to deep)))
+            0f to Color.Black.copy(alpha = 0.35f), 0.25f to Color.Transparent, 0.55f to deep.copy(alpha = 0.85f), 1f to deep)))
     }
 }
+
+/** dark strip behind the status bar, drawn over a page so scrolled text never sits under the clock */
+@Composable
+fun StatusScrim() = Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(Color.Black.copy(alpha = 0.7f)))
 
 sealed interface Screen {
     data object Home : Screen

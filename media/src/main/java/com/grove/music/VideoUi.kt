@@ -646,6 +646,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
             }
         }
     }
+    StatusScrim()
     }
 }
 
@@ -723,6 +724,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
         }
         item { Spacer(Modifier.height(24.dp)) }
     }
+    StatusScrim()
     }
 }
 
