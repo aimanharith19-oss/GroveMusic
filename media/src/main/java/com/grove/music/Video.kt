@@ -170,7 +170,7 @@ object VideoQueue {
         if (!v.parsed.isEpisode) return emptyList()
         val show = v.parsed.title.lowercase()
         return all.filter { it.parsed.isEpisode && it.parsed.title.lowercase() == show }
-            .distinctBy { it.(parsed.season ?: 1) * 10_000 + it.(parsed.episode ?: 0) }
+            .distinctBy { (it.parsed.season ?: 1) * 10_000 + (it.parsed.episode ?: 0) }
             .sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode }))
     }
 

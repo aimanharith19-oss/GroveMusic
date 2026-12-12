@@ -660,9 +660,9 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     var onlyMine by remember { mutableStateOf(true) }
     val (_, rename) = rememberRenamer { n -> android.widget.Toast.makeText(ctx, "renamed $n files", android.widget.Toast.LENGTH_SHORT).show(); vm.loadVideos() }
     val deep = lerp(accent, Color.Black, 0.78f)
-    val have = mine.associateBy { it.(parsed.season ?: 1) * 1000 + it.(parsed.episode ?: 0) }
+    val have = mine.associateBy { (it.parsed.season ?: 1) * 1000 + (it.parsed.episode ?: 0) }
     val list: List<Pair<Episode, Video?>> = if (eps.isEmpty())
-        mine.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode })).map { Episode(it.(parsed.season ?: 1), it.(parsed.episode ?: 0), "", "", null, "") to it }
+        mine.sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode })).map { Episode((it.parsed.season ?: 1), (it.parsed.episode ?: 0), "", "", null, "") to it }
     else eps.map { it to have[it.season * 1000 + it.number] }.filter { !onlyMine || it.second != null }
     Box(Modifier.fillMaxSize()) {
     TintPhoto(t?.poster ?: t?.backdrop, accent)
