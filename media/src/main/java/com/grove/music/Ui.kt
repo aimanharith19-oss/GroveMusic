@@ -42,6 +42,8 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.platform.LocalView
@@ -682,8 +684,8 @@ fun HomeScreen(
         CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides stiff) {
         HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = if (deep) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) { barH.toDp() })
             .pointerInput(Unit) {
-                androidx.compose.foundation.gestures.awaitEachGesture {
-                    val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
                     var dx = 0f; var dy = 0f; var decided = false
                     val decide = 7.dp.toPx()
                     while (true) {
