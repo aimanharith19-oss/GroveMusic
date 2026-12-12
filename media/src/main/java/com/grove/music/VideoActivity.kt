@@ -262,7 +262,8 @@ class VideoActivity : ComponentActivity() {
             exo?.addListener(exoListener)
         } else {
             VideoMini.release(this) // a new video replaces whatever was in the mini window
-            lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all"))
+            lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all",
+                "--avcodec-threads=0", "--drop-late-frames", "--skip-frames", "--file-caching=1500", "--avcodec-hurry-up", "--android-display-chroma=RV32"))
             player = MediaPlayer(lib)
         }
         session = android.media.session.MediaSession(this, "GroveVideo").apply {
