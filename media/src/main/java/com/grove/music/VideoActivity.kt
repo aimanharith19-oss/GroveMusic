@@ -796,7 +796,6 @@ class VideoActivity : ComponentActivity() {
             if (!show && !pip && split) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f))) {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (durS.longValue > 0) (posS.longValue.toFloat() / durS.longValue).coerceIn(0f, 1f) else 0f).background(accent))
             }
-            }
         }
         if (split) EpisodeList(cur!!, eps, Color(Prefs(this@VideoActivity).accent), Modifier.weight(1f).graphicsLayer { alpha = (1f - f * 2.2f).coerceIn(0f, 1f) })
         }
