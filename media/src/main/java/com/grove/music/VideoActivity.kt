@@ -34,6 +34,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -638,7 +639,15 @@ class VideoActivity : ComponentActivity() {
                     player.attachViews(l, null, true, false)
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.fillMaxSize())
+                } }, Modifier.fillMaxSize().onSizeChanged {
+                    // the box changed size (portrait list ⇄ full screen): make VLC fill the new box, not keep the old picture size
+                    handler.postDelayed({ vlc(Unit) {
+                        val sc = player.videoScale
+                        player.videoScale = MediaPlayer.ScaleType.SURFACE_ORIGINAL
+                        player.videoScale = if (sc == MediaPlayer.ScaleType.SURFACE_ORIGINAL) MediaPlayer.ScaleType.SURFACE_BEST_FIT else sc
+                        runCatching { player.updateVideoSurfaces() }
+                    } }, 60)
+                })
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
