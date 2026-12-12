@@ -2328,7 +2328,7 @@ private val CHANGES = listOf(
     "book" to "offline books (epub, pdf, cbz…) from your folders in their own tab",
     "stats" to "all · music · videos · comics · book, with total time split by media",
     "videos" to "VLC player, picture-in-picture, audio-only, pinch zoom-to-fill, immersive full screen",
-    "video info" to "posters, cast and episodes from TMDB / TVmaze, YouTube matches, rename files",
+    "video info" to "posters, cast and episodes from TMDB / TVmaze, rename files",
     "hidden" to "hide videos or shows — they move to videos → hidden, with undo",
     "favourites" to "heart videos and shows for a favourites tab",
     "network stream" to "play any video link from the ••• menu",

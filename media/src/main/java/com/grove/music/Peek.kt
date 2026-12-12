@@ -125,7 +125,7 @@ object Peek {
                 val mv = MvPick.of(ctx, v.id) ?: false
                 listOf((if (pos > 5000) "resume" else "play") to open,
                     (if (mv) "not MTV" else "MTV") to { MvPick.set(ctx, v.id, !mv) },
-                    "TV show…" to { TvPick.ask.value = v }) +
+                    "TV show…" to { TvPick.ask.value = v }, "movie" to { markMovie(ctx, v) }) +
                     (if (v.parsed.isEpisode) listOf("not TV" to { TvPick.setNot(ctx, listOf(v)) }) else emptyList())
             },
         ))

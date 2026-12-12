@@ -371,22 +371,18 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
             }
         }
         if (others.isNotEmpty()) item {
-            SectionLabel(if (checked) "other videos · matched on YouTube where possible" else "other videos · checking…", accent, Modifier.padding(top = 14.dp))
+            SectionLabel(if (checked) "other videos" else "other videos · checking…", accent, Modifier.padding(top = 14.dp))
         }
         items(others.chunked(2).size) { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 others.chunked(2)[r].forEach { v ->
-                    val yt by produceState<YtInfo?>(null, v.id) { value = VideoMeta.youtube(ctx, v.parsed.title) }
                     Column(Modifier.weight(1f).tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, v.parsed.title) } }) { open(Screen.VideoInfo(v.id)) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                             VideoThumb(v, Modifier.matchParentSize())
-                            if (yt != null) Text("YouTube", color = W, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart)
-                                .background(Color(0xFFCC0000)).padding(horizontal = 4.dp, vertical = 1.dp))
                             Text(fmtDur(v.duration), color = W, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd)
                                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp))
                         }
-                        Text(yt?.title ?: v.name.substringBeforeLast('.'), color = W, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
-                        yt?.let { Text(listOf(it.channel, it.published).filter { x -> x.isNotBlank() }.joinToString(" · "), color = D, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        Text(v.name.substringBeforeLast('.'), color = W, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                     }
                 }
                 repeat(2 - others.chunked(2)[r].size) { Spacer(Modifier.weight(1f)) }
@@ -447,9 +443,8 @@ private fun OnlineSearch(v: Video, accent: Color, done: () -> Unit) {
     val ctx = LocalContext.current
     var q by remember { mutableStateOf(v.parsed.title) }
     var hits by remember { mutableStateOf<List<VideoMeta.Hit>?>(null) }
-    var yt by remember { mutableStateOf<YtInfo?>(null) }
     val scope = rememberCoroutineScope()
-    fun go() { scope.launch { hits = VideoMeta.searchMovies(ctx, q); yt = VideoMeta.youtube(ctx, q) } }
+    fun go() { scope.launch { hits = VideoMeta.searchMovies(ctx, q) } }
     LaunchedEffect(Unit) { go() }
     Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.06f)).padding(10.dp)) {
         androidx.compose.material3.OutlinedTextField(q, { q = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
@@ -466,15 +461,6 @@ private fun OnlineSearch(v: Video, accent: Color, done: () -> Unit) {
                 Column(Modifier.padding(start = 10.dp)) {
                     Text(h.name + (h.year?.let { " ($it)" } ?: ""), color = W, fontSize = 15.sp)
                     Text(h.overview, color = D, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            }
-        }
-        yt?.let { y ->
-            Row(Modifier.fillMaxWidth().tilt { VideoMeta.setPick(ctx, v, "q:${q}"); done() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                AsyncImage(y.thumb, null, contentScale = ContentScale.Crop, modifier = Modifier.width(92.dp).height(52.dp))
-                Column(Modifier.padding(start = 10.dp)) {
-                    Text("YouTube: " + y.title, color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text(y.channel, color = D, fontSize = 11.sp)
                 }
             }
         }
@@ -589,14 +575,12 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
     val (_, rename) = rememberRenamer { n -> android.widget.Toast.makeText(ctx, if (n > 0) "renamed" else "name already matches", android.widget.Toast.LENGTH_SHORT).show(); vm.loadVideos() }
     val epScope = rememberCoroutineScope()
     val deep = lerp(accent, Color.Black, 0.78f)
-    val yt by produceState<YtInfo?>(null, id, t) { value = if (t == null) VideoMeta.youtube(ctx, v.parsed.title) else null }
     Box(Modifier.fillMaxSize()) {
-    TintPhoto(t?.poster ?: t?.backdrop ?: yt?.thumb, accent)
+    TintPhoto(t?.poster ?: t?.backdrop, accent)
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Hero(null, accent) {
-                yt?.let { Text("YOUTUBE · ${it.channel}".uppercase(), color = W.copy(alpha = 0.8f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold) }
-                Text((t?.name ?: yt?.title ?: v.parsed.title).lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
+                Text((t?.name ?: v.parsed.title).lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, fmtDur(v.duration),
                     t?.genres?.take(3)?.joinToString(", ")).joinToString(" · "), color = W.copy(alpha = 0.8f), fontSize = 14.sp)
             }
@@ -627,7 +611,8 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
                     val isMv = MvPick.version.intValue.let { isMusicVideo(ctx, v, artistsSet) }
                     var tvOpen by remember { mutableStateOf(false) }
                     if (tvOpen) TvDialog(v, vm, accent) { tvOpen = false }
-                    MoreMenu(accent, listOf((if (v.parsed.isEpisode) "TV show options" else "this is a TV show") to { tvOpen = true }, "hide video" to {
+                    MoreMenu(accent, listOf((if (v.parsed.isEpisode) "TV show options" else "this is a TV show") to { tvOpen = true },
+                        "this is a movie" to { markMovie(ctx, v); android.widget.Toast.makeText(ctx, "moved to movies", android.widget.Toast.LENGTH_SHORT).show() }, "hide video" to {
                         vm.hideVideo("v:${v.id}"); android.widget.Toast.makeText(ctx, "moved to hidden — find it in videos → hidden", android.widget.Toast.LENGTH_SHORT).show()
                     }, (if (isMv) "not a music video" else "this is a music video (MTV)") to {
                         MvPick.set(ctx, v.id, !isMv)
@@ -943,4 +928,11 @@ fun TvNameDialog(vm: MusicViewModel, accent: Color) {
                     }.padding(horizontal = 16.dp, vertical = 9.dp))
             }
         }, confirmButton = {})
+}
+
+
+/** "this is a movie": not a TV episode, not a music video */
+fun markMovie(ctx: android.content.Context, v: Video) {
+    MvPick.set(ctx, v.id, false)
+    TvPick.setNot(ctx, listOf(v))
 }
