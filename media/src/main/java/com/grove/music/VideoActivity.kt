@@ -232,8 +232,8 @@ class VideoActivity : ComponentActivity() {
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         /** 4K and bigger go to the hardware ExoPlayer engine (setting: auto / VLC / ExoPlayer) */
         fun open(ctx: Context, v: Video, title: String) {
-            val eng = Prefs(ctx).videoEngine
-            val hw = eng == "exo" || (eng == "auto" && maxOf(v.w, v.h) >= 3000)
+            // every video plays in VLC (with the phone's hardware decoder inside VLC); the separate ExoPlayer engine is gone
+            val hw = false
             if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
                 .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("id", v.id).putExtra("title", title)
@@ -316,7 +316,7 @@ class VideoActivity : ComponentActivity() {
         videoId = i.getLongExtra("id", 0)
         vw = i.getIntExtra("w", 16).coerceAtLeast(1); vh = i.getIntExtra("h", 9).coerceAtLeast(1)
         title.value = i.getStringExtra("title").orEmpty()
-        if (i.getBooleanExtra("hw", false) && videoId != 0L) {
+        if (false && i.getBooleanExtra("hw", false) && videoId != 0L) {
             if (exo == null) {
                 player.stop()
                 exo = androidx.media3.exoplayer.ExoPlayer.Builder(this, androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true))
