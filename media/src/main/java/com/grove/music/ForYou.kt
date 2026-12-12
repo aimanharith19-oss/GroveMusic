@@ -16,6 +16,8 @@ import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -106,28 +108,45 @@ fun upNextFor(ctx: Context, cur: Video): List<Video> {
     return (first + same + others).distinctBy { it.id }.take(30)
 }
 
+/** the round picture by a video: the singer's photo for MTV, the poster for movies and TV shows, otherwise a letter */
 @Composable
-private fun Avatar(kind: String, text: String, size: Int = 34) {
+fun VideoAvatar(v: Video, kind: String, text: String, size: Int = 34) {
+    val ctx = LocalContext.current
+    val pic by produceState<String?>(avatarCache[v.id], v.id, kind) {
+        if (value != null) return@produceState
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                when (kind) {
+                    "mtv" -> mvNames(v).first.takeIf { it.isNotBlank() }?.let { ArtistRepository.cached(ctx, ArtistRepository.primary(it))?.image }
+                    "movie" -> VideoTabCache.found.value[v.id]?.poster ?: VideoMeta.movieFor(ctx, v)?.poster
+                    "tv" -> VideoTabCache.shows[v.parsed.title]?.poster ?: VideoMeta.show(ctx, v.parsed.title)?.poster
+                    else -> null
+                }
+            }.getOrNull()
+        }?.also { avatarCache[v.id] = it }
+    }
     Box(Modifier.size(size.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
         Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = W, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
+        if (pic != null) coil.compose.AsyncImage(pic, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
 }
+private val avatarCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
 /** big YouTube card: picture, then avatar + title + channel · type · when added */
 @Composable
 fun YtCard(v: Video, kind: String, onLong: () -> Unit, onClick: () -> Unit) {
     val (t, ch) = videoLines(v, kind)
     Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 10.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(10.dp))) {
+        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
             Text(fmtTime(v.duration), color = W, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp))
+                .background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 4.dp, vertical = 1.dp))
             WatchBar(v, Modifier.align(Alignment.BottomStart))
         }
         Row(Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp)) {
-            Avatar(kind, ch)
+            VideoAvatar(v, kind, ch)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(t, color = W, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(t.lowercase(), color = W, fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOf(ch, VideoKinds.label(kind), videoAgo(v.added * 1000)).filter { it.isNotBlank() }.distinct().joinToString(" · "),
                     color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
@@ -157,13 +176,13 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 item {
-                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(W.copy(alpha = 0.12f)).tilt { seed = System.nanoTime() }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
+                    Box(Modifier.background(W.copy(alpha = 0.1f)).tilt { seed = System.nanoTime() }
+                        .padding(horizontal = 10.dp, vertical = 7.dp)) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
                 }
-                items(listOf("all" to "all", "mtv" to "MTV", "movie" to "movies", "tv" to "TV shows", "other" to "other")) { (k, l) ->
+                items(listOf("all" to "all", "mtv" to "mtv", "movie" to "movies", "tv" to "tv shows", "other" to "other")) { (k, l) ->
                     val on = chip == k
-                    Text(l, color = if (on) Color.Black else W, fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) W else W.copy(alpha = 0.12f))
+                    Text(l, color = if (on) W else D, fontSize = 15.sp, fontWeight = FontWeight.Light,
+                        modifier = Modifier.background(if (on) accent else W.copy(alpha = 0.06f))
                             .tilt { chip = k }.padding(horizontal = 12.dp, vertical = 6.dp))
                 }
             }
@@ -198,20 +217,20 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     }
     LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp))) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                 VideoThumb(favs[0].second, Modifier.matchParentSize())
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
                 Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-                    Text("liked videos", color = W, fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                    Text("liked videos", color = W, fontSize = 34.sp, fontWeight = FontWeight.Light)
                     Text("${favs.size} videos", color = D, fontSize = 13.sp)
                 }
             }
             Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 listOf(false to "play all", true to "shuffle").forEach { (sh, l) ->
-                    Row(Modifier.weight(1f).clip(RoundedCornerShape(20.dp)).background(if (sh) W.copy(alpha = 0.14f) else W).tilt { playAll(sh) }
+                    Row(Modifier.weight(1f).background(if (sh) W.copy(alpha = 0.14f) else accent).tilt { playAll(sh) }
                         .padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (sh) Icons.Rounded.Shuffle else Icons.Rounded.PlayArrow, null, tint = if (sh) W else Color.Black, modifier = Modifier.size(20.dp))
-                        Text(l, color = if (sh) W else Color.Black, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
+                        Icon(if (sh) Icons.Rounded.Shuffle else Icons.Rounded.PlayArrow, null, tint = W, modifier = Modifier.size(20.dp))
+                        Text(l, color = W, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
                     }
                 }
             }
@@ -223,14 +242,14 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
             Row(Modifier.fillMaxWidth().tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
                 if (show) open(Screen.Show(v.parsed.title)) else { VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }
             }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp))) {
+                Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
                     VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
                     if (!show) Text(fmtTime(v.duration), color = W, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
                         .background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 3.dp))
                     WatchBar(v, Modifier.align(Alignment.BottomStart))
                 }
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(t, color = W, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(t.lowercase(), color = W, fontSize = 15.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("$ch · ${VideoKinds.label(kind)}", color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.Rounded.Favorite, "unlike", tint = Color(0xFFFF4D6D), modifier = Modifier.size(22.dp).tilt { toggleVideoFav(ctx, k) })

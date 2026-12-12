@@ -726,7 +726,7 @@ fun HomeScreen(
             }
         }
         if (!deep && VideoNow.audio.value) VideoAudioBar(accent)
-        if (!deep) {
+        if (!deep && !VideoNow.audio.value) {
             // the bar floats over the pages (its space is kept), so changing tab or scrolling never resizes the pages
             val onHome by remember { derivedStateOf { pages[pager.currentPage] == "home" } }
             val mini = conn.current.value != null && !onHome
@@ -3404,7 +3404,10 @@ fun VideoAudioBar(accent: Color) {
     val id = VideoNow.id.longValue
     val v = remember(id) { VideoQueue.all.firstOrNull { it.id == id } }
     Row(Modifier.fillMaxWidth().background(lerp(accent, Color.Black, 0.55f)).tilt {
-        ctx.startActivity(android.content.Intent(ctx, VideoActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        // back to the same player (it keeps its place); if it was closed meanwhile, open the video again
+        if (VideoActivity.current != null) ctx.startActivity(android.content.Intent(ctx, VideoActivity::class.java).putExtra("resume", true)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        else { VideoNow.audio.value = false; v?.let { VideoActivity.open(ctx, it, VideoQueue.label(it)) } }
     }.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.width(72.dp).aspectRatio(16f / 9f).background(Color.Black)) { if (v != null) VideoThumb(v, Modifier.matchParentSize()) }
         Column(Modifier.weight(1f).padding(start = 10.dp)) {

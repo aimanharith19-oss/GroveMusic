@@ -175,6 +175,7 @@ class VideoActivity : ComponentActivity() {
 
     /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
     private fun leave() {
+        if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) { exitFull(); return }
         if (!keep.value || !pPlaying) { finish(); return }
         // float the video in a small window that stays on top of comics, books and other apps
         if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null) enterPip()
@@ -309,7 +310,8 @@ class VideoActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("fromMini", false)) return
+        if (intent.getBooleanExtra("fromMini", false) || intent.getBooleanExtra("resume", false)) return
+        if (intent.getLongExtra("id", 0L) == 0L && intent.data == null && intent.getStringExtra("url") == null) return // nothing new to open
         VideoMini.release(this); load(intent)
     }
 
@@ -539,12 +541,20 @@ class VideoActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        applyBars(resources.configuration)
         if (audioOnly.value) {
             audioOnly.value = false; pipParams(true)
             // back from sound-only: give VLC its picture again once the screen's surface is ready, and keep playing
             val was = pPlaying || want == true
             handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(true); runCatching { player.updateVideoSurfaces() } }; if (was && !pPlaying) pPlay(); refresh() }, 300)
         }
+    }
+
+    /** full screen like YouTube: turn to landscape; back / the button returns to portrait, then the phone's rotation works again */
+    private fun enterFull() { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
+    private fun exitFull() {
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        handler.postDelayed({ if (!isFinishing) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }, 2500)
     }
 
     /** sound only: VLC stops drawing (no screen to draw on — trying to made it freeze and refuse to resume) */
@@ -734,74 +744,58 @@ class VideoActivity : ComponentActivity() {
                     Text("${t(sc)} / ${t(pLen)}", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(show && !pip, enter = fadeIn(), exit = fadeOut()) {
-                Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.75f), 0.3f to Color.Transparent, 0.62f to Color.Transparent,
-                    1f to androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.6f).copy(alpha = 0.92f)))) {
-                    // header: Grove style — small caps label, big light lowercase title
+            // YouTube-style controls: dim the picture, prev / play / next in the middle, time and full screen at the bottom
+            val landscape = !portrait
+            androidx.compose.animation.AnimatedVisibility(show && !pip, enter = fadeIn(androidx.compose.animation.core.tween(150)), exit = fadeOut(androidx.compose.animation.core.tween(200))) {
+                Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.45f))) {
                     Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout).then(if (split) Modifier else Modifier.statusBarsPadding())
-                        .padding(start = 12.dp, end = 12.dp, top = 6.dp), verticalAlignment = Alignment.Top) {
-                        Btn(Icons.AutoMirrored.Rounded.ArrowBack, outline = false) { leave() }
-                        Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                            if (!split) Text("NOW PLAYING · VIDEO", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, letterSpacing = 1.sp)
-                            Text(title.value.lowercase(), color = Color.White, fontSize = if (split) 15.sp else 26.sp, lineHeight = if (split) 18.sp else 30.sp,
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = if (split) 1 else 2, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(top = if (split) 10.dp else 0.dp))
+                        .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // down arrow: shrink to the mini player (like YouTube); in full screen it goes back to portrait
+                        Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.KeyboardArrowDown, 40, outline = false) {
+                            if (landscape) exitFull() else if (Prefs(this@VideoActivity).swipeMini) toMini() else leave()
                         }
-                        // float (keep playing when leaving) · online subtitles: one row, same size, centred together
-                        Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            listOf(
-                                Triple(if (keep.value) "float · on" else "float · off", keep.value) { setKeep(!keep.value) },
-                                Triple(when (subs.value) { "en" -> "subtitles · english"; "ms" -> "subtitles · malay"; else -> "subtitles · off" }, subs.value != "off") { cycleSubs() },
-                            ).forEach { (label, on, act) ->
-                                Box(Modifier.height(30.dp)
-                                    .border(1.dp, Color.White.copy(alpha = if (on) 0.9f else 0.4f), androidx.compose.foundation.shape.RoundedCornerShape(15.dp))
-                                    .pointerInput(on) { detectTapGestures { act() } }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                                    Text(label, color = if (on) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1)
-                                }
-                            }
+                        Text(if (landscape) title.value.lowercase() else "", color = Color.White, fontSize = 16.sp,
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f).padding(start = 4.dp))
+                        Btn(if (subs.value != "off") Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff, 40, outline = false) { cycleSubs() }
+                        Btn(Icons.Rounded.Headphones, 40, outline = false) { goAudioOnly() }
+                        Btn(Icons.Rounded.PictureInPictureAlt, 40, outline = false) { enterPip() }
+                    }
+                    Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (landscape) 64.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Btn(Icons.Rounded.SkipPrevious, 46, outline = false) { pTime = 0 }
+                        Box(Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))
+                            .pointerInput(Unit) { detectTapGestures { toggle() } }, contentAlignment = Alignment.Center) {
+                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(46.dp))
                         }
+                        Btn(Icons.Rounded.SkipNext, 46, outline = false) { playNextEpisode() }
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
-                        .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = if (split) 10.dp else 20.dp, vertical = if (split) 2.dp else 12.dp)) {
-                        // frame preview above the bar while dragging it
-                        if (scrub != null && fromBar) Box(Modifier.fillMaxWidth().height(120.dp)) {
+                        .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 12.dp)) {
+                        if (scrub != null && fromBar) Box(Modifier.fillMaxWidth().height(110.dp)) {
                             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                                val w = 176.dp
+                                val w = 160.dp
                                 val x = (maxWidth * scrubFrac - w / 2).coerceIn(0.dp, maxWidth - w)
                                 Column(Modifier.padding(start = x).width(w), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.width(w).height(99.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
-                                        .border(2.dp, Color.White, androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(Color.Black)) {
+                                    Box(Modifier.width(w).height(90.dp).border(2.dp, Color.White).background(Color.Black)) {
                                         frame?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                     }
-                                    Text(t(scrub!!), color = Color.White, fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
+                                    Text(t(scrub!!), color = Color.White, fontSize = 13.sp)
                                 }
                             }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("${t(posS.longValue)} / ${t(durS.longValue)}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            if (landscape) Btn(if (fill) Icons.Rounded.FitScreen else Icons.Rounded.AspectRatio, 38, outline = false) { fill = !fill }
+                            Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, 38, outline = false) { if (landscape) exitFull() else enterFull() }
                         }
                         SeekBar(posS, durS, accent, onDrag = { ms, f -> scrub = ms; scrubFrac = f; fromBar = ms != null }) { pTime = it }
-                        if (!split) TimeRow(posS, durS)
-                        val k = if (split) 0.62f else 1f
-                        Row(Modifier.fillMaxWidth().padding(top = if (split) 0.dp else 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            if (split) Text("${t(posS.longValue)} / ${t(durS.longValue)}", color = Color.White, fontSize = 12.sp)
-                            else Btn(if (fill) Icons.Rounded.FitScreen else Icons.Rounded.Fullscreen, 44, outline = false) { fill = !fill }
-                            Btn(Icons.Rounded.Replay10, (56 * k).toInt()) { pTime = (pTime - 10_000).coerceAtLeast(0) }
-                            // accent play button with a soft halo, like the music player
-                            Box(Modifier.size((80 * k).dp).pointerInput(Unit) { detectTapGestures { toggle() } }, contentAlignment = Alignment.Center) {
-                                Box(Modifier.matchParentSize().background(androidx.compose.ui.graphics.Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent)), CircleShape))
-                                Box(Modifier.size((66 * k).dp).clip(CircleShape).background(accent)
-                                    .then(Modifier.border(2.dp, Color.White, CircleShape)), contentAlignment = Alignment.Center) {
-                                    Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size((36 * k).dp))
-                                }
-                            }
-                            Btn(Icons.Rounded.Forward10, (56 * k).toInt()) { pTime = pTime + 10_000 }
-                            Row {
-                                Btn(Icons.Rounded.Headphones, (44 * k).toInt().coerceAtLeast(34), outline = false) { goAudioOnly() }
-                                Btn(Icons.Rounded.PictureInPictureAlt, (44 * k).toInt().coerceAtLeast(34), outline = false) { enterPip() }
-                            }
-                        }
                     }
                 }
+            }
+            // controls hidden: a thin progress line along the bottom of the picture, like YouTube
+            if (!show && !pip && split) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f))) {
+                Box(Modifier.fillMaxHeight().fillMaxWidth(if (durS.longValue > 0) (posS.longValue.toFloat() / durS.longValue).coerceIn(0f, 1f) else 0f).background(accent))
+            }
             }
         }
         if (split) EpisodeList(cur!!, eps, Color(Prefs(this@VideoActivity).accent), Modifier.weight(1f).graphicsLayer { alpha = (1f - f * 2.2f).coerceIn(0f, 1f) })
@@ -829,20 +823,18 @@ class VideoActivity : ComponentActivity() {
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = modifier.fillMaxWidth().navigationBarsPadding()) {
             item {
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
-                    Text(title, color = Color.White, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    Text(title.lowercase(), color = Color.White, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOf(VideoKinds.label(kind), videoAgo(curV.added * 1000), t(curV.duration)).filter { it.isNotBlank() }.joinToString(" · "),
                         color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
                     Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(36.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
-                            Text(channel.take(1).uppercase(), color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold)
-                        }
+                        VideoAvatar(curV, kind, channel, 36)
                         Text(channel, color = Color.White, fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 10.dp).weight(1f))
                     }
                     Row(Modifier.padding(top = 12.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         @Composable fun pill(icon: ImageVector, label: String, tint: Color = Color.White, act: () -> Unit) {
-                            Row(Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.12f))
+                            Row(Modifier.background(Color.White.copy(alpha = 0.12f))
                                 .pointerInput(label) { detectTapGestures { act() } }.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Icon(icon, null, tint = tint, modifier = Modifier.size(18.dp))
                                 Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.padding(start = 6.dp))
@@ -857,7 +849,7 @@ class VideoActivity : ComponentActivity() {
                         pill(Icons.Rounded.Headphones, "audio only") { goAudioOnly() }
                     }
                     Text(if (isShow) "${curV.parsed.title.lowercase()} · ${eps.size} episodes" else if (showList) "queue · ${eps.size} videos" else "up next",
-                        color = Color.White, fontSize = 16.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
+                        color = Color.White, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
                 }
             }
             items(eps.size) { i ->
@@ -868,16 +860,16 @@ class VideoActivity : ComponentActivity() {
                 Row(Modifier.fillMaxWidth().background(if (now) accent.copy(alpha = 0.25f) else Color.Transparent)
                     .pointerInput(e.id) { detectTapGestures { if (!now) { if (!showList) VideoQueue.playlist = emptyList(); open(ctx, e, VideoQueue.label(e)) } } }
                     .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.width(150.dp).aspectRatio(16f / 9f).clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp))) {
+                    Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
                         VideoThumb(e, Modifier.fillMaxSize(), mv = ek == "mtv")
                         Text(if (now) "playing" else t(e.duration), color = Color.White, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
                             .background(if (now) accent else Color.Black.copy(alpha = 0.75f)).padding(horizontal = 4.dp, vertical = 1.dp))
                         WatchBar(e, Modifier.align(Alignment.BottomStart))
                     }
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et,
+                        Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et.lowercase(),
                             color = if (now) accent else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium)
+                            fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
                         Text(if (isShow) e.name.substringBeforeLast('.') else "$ech · ${VideoKinds.label(ek)}", color = Color.White.copy(alpha = 0.6f),
                             fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (e.id.toString() in watched && !now) Text("watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
