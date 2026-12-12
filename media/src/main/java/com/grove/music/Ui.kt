@@ -730,7 +730,7 @@ fun HomeScreen(
             // the bar floats over the pages (its space is kept), so changing tab or scrolling never resizes the pages
             val onHome by remember { derivedStateOf { pages[pager.currentPage] == "home" } }
             val mini = conn.current.value != null && !onHome
-            val hide by animateFloatAsState(if (mini && !barShown) 1f else 0f, tween(220, easing = WpEase), label = "bar")
+            val hide = 0f // the player bar always stays (it used to slide away while scrolling)
             Box(Modifier.fillMaxWidth().onSizeChanged { if (it.height > barH) barH = it.height }
                 .graphicsLayer { translationY = hide * size.height; alpha = 1f - hide }) {
                 androidx.compose.animation.Crossfade(mini, animationSpec = tween(200), label = "bar") { m ->

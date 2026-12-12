@@ -178,7 +178,7 @@ class VideoActivity : ComponentActivity() {
         if (!keep.value || !pPlaying) { finish(); return }
         // float the video in a small window that stays on top of comics, books and other apps
         if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null) enterPip()
-        else { audioOnly.value = true; refresh(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+        else { soundOnly(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
     }
 
     private fun refresh() {
@@ -232,8 +232,7 @@ class VideoActivity : ComponentActivity() {
 
     /** close the picture, keep listening (controls stay in the notification) */
     private fun goAudioOnly() {
-        audioOnly.value = true
-        refresh()
+        soundOnly()
         moveTaskToBack(true)
     }
 
@@ -415,6 +414,7 @@ class VideoActivity : ComponentActivity() {
             getSharedPreferences("video_pos", MODE_PRIVATE).edit().remove(videoId.toString()).apply()
             if (audioOnly.value) { // listening only: carry on as sound, in the same player (no screen pops up)
                 load(Intent().putExtra("id", next.id).putExtra("title", VideoQueue.label(next)).putExtra("w", next.w).putExtra("h", next.h))
+                handler.postDelayed({ if (audioOnly.value) vlc(Unit) { player.setVideoTrackEnabled(false) } }, 600)
                 return@post
             }
             android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
@@ -537,7 +537,22 @@ class VideoActivity : ComponentActivity() {
             lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) { pStop(); finish() }
     }
 
-    override fun onResume() { super.onResume(); if (audioOnly.value) { audioOnly.value = false; pipParams(true) } }
+    override fun onResume() {
+        super.onResume()
+        if (audioOnly.value) {
+            audioOnly.value = false; pipParams(true)
+            // back from sound-only: give VLC its picture again once the screen's surface is ready, and keep playing
+            val was = pPlaying || want == true
+            handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(true); runCatching { player.updateVideoSurfaces() } }; if (was && !pPlaying) pPlay(); refresh() }, 300)
+        }
+    }
+
+    /** sound only: VLC stops drawing (no screen to draw on — trying to made it freeze and refuse to resume) */
+    private fun soundOnly() {
+        audioOnly.value = true
+        vlc(Unit) { player.setVideoTrackEnabled(false) }
+        refresh()
+    }
 
     /** swiping to the recent-apps page (or anywhere away) while a video plays: drop it into picture-in-picture */
     override fun onPause() {
@@ -552,7 +567,7 @@ class VideoActivity : ComponentActivity() {
         savePos()
         if (!inPip.value && !audioOnly.value && !isFinishing) {
             // switching to another app: the video keeps going as sound (bar in GroveMedia + notification)
-            if (pPlaying) { audioOnly.value = true; refresh() } else pPause()
+            if (pPlaying) soundOnly() else pPause()
         }
     }
 
