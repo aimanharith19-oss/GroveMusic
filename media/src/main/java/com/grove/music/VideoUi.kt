@@ -289,25 +289,32 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val shows = remember(videos, tvVer) { videos.filter { it.parsed.isEpisode }.groupBy { it.parsed.title.lowercase() }.values.sortedBy { it[0].parsed.title.lowercase() } }
     val all = remember(videos, tvVer) { videos.filter { !it.parsed.isEpisode } }
     // look every video up once (cached), then split into movies found online vs. everything else
-    var found by remember { mutableStateOf<Map<Long, Title>>(emptyMap()) }
-    var checked by remember { mutableStateOf(false) }
+    // kept while the app runs (and the movie list on disk), so the page opens as you left it instead of re-sorting
+    var found by VideoTabCache.found
+    var checked by VideoTabCache.checked
+    val savedMovies = remember { VideoTabCache.saved(ctx) }
     LaunchedEffect(all) {
+        val sig = all.size * 31 + vm.videos.value.size
+        if (checked && VideoTabCache.sig == sig) return@LaunchedEffect
         // first: videos that are really TV shows (searched online), so they never land in movies
         withContext(Dispatchers.IO) {
             val artists = MvPick.artists(vm.songs.value) // once, not once per video (that froze the app)
             runCatching { TvAuto.run(ctx, (all + vm.videos.value.filter { it.parsed.isEpisode }).distinctBy { it.id }.filter { !isMusicVideo(ctx, it, artists) }) }
         }
-        val m = HashMap<Long, Title>()
-        all.filter { !it.parsed.isEpisode }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
-        found = m.toMap(); checked = true
+        val m = HashMap(found)
+        all.filter { !it.parsed.isEpisode && it.id !in m }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
+        m.keys.retainAll(all.mapTo(HashSet()) { it.id })
+        found = m.toMap(); checked = true; VideoTabCache.sig = sig
+        VideoTabCache.save(ctx, m.keys)
     }
     // music videos (MTV): their own row, never mixed into movies or YouTube videos
     val artists = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
     val mvVer = MvPick.version.intValue
     val mtv = remember(all, artists, mvVer) { all.filter { isMusicVideo(ctx, it, artists) } }
     val mtvIds = remember(mtv) { mtv.mapTo(HashSet()) { it.id } }
-    val movies = all.filter { it.id in found && it.id !in mtvIds }
-    val others = all.filter { it.id !in found && it.id !in mtvIds }
+    // until this run's lookups finish, last time's movies stay in movies (no jumping between rows)
+    val movies = all.filter { (it.id in found || (!checked && it.id in savedMovies)) && it.id !in mtvIds }
+    val others = all.filter { it.id !in found && !(!checked && it.id in savedMovies) && it.id !in mtvIds }
     val noKey = Prefs(ctx).tmdbKey.isBlank()
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         if (videos.isEmpty()) item { Text("no videos found on your phone", color = D, fontSize = 16.sp) }
@@ -322,7 +329,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 itemsIndexed(shows) { _, eps ->
                     val name = eps[0].parsed.title
-                    val t by produceState<Title?>(null, name) { value = VideoMeta.show(ctx, name) }
+                    val t by produceState(VideoTabCache.shows[name], name) { value = VideoMeta.show(ctx, name)?.also { VideoTabCache.shows[name] = it } ?: value }
                     Column(Modifier.width(120.dp).tilt { open(Screen.Show(name)) }) {
                         Box(Modifier.width(120.dp).height(180.dp)) {
                             if (t?.poster != null) AsyncImage(t!!.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
@@ -935,4 +942,17 @@ fun TvNameDialog(vm: MusicViewModel, accent: Color) {
 fun markMovie(ctx: android.content.Context, v: Video) {
     MvPick.set(ctx, v.id, false)
     TvPick.setNot(ctx, listOf(v))
+}
+
+
+/** The videos tab's sorting, kept between visits so it doesn't refresh every time you open it. */
+object VideoTabCache {
+    val found = mutableStateOf<Map<Long, Title>>(emptyMap())
+    val checked = mutableStateOf(false)
+    val shows = java.util.concurrent.ConcurrentHashMap<String, Title>()
+    var sig = -1
+    fun saved(ctx: android.content.Context): Set<Long> =
+        ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getStringSet("movie_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
+    fun save(ctx: android.content.Context, ids: Set<Long>) =
+        ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putStringSet("movie_ids", ids.mapTo(HashSet()) { it.toString() }).apply()
 }
