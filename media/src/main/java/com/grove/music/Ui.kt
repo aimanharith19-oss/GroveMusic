@@ -199,6 +199,7 @@ sealed interface Screen {
     data object Search : Screen
     data class VideoInfo(val id: Long) : Screen
     data class Show(val name: String) : Screen
+    data object Mtv : Screen
     data class PersonView(val id: String) : Screen
     data class EditTags(val songId: Long) : Screen
     data class Detail(val title: String, val sub: String, val songs: List<Song>) : Screen
@@ -268,6 +269,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                     Screen.Search -> SearchScreen(vm, conn, accent, open)
                     is Screen.VideoInfo -> VideoInfoScreen(s.id, vm, accent, open) { forward = false; stack = stack.dropLast(1) }
                     is Screen.Show -> ShowScreen(s.name, vm, accent, open)
+                    Screen.Mtv -> MtvScreen(vm, accent, open)
                     is Screen.PersonView -> PersonScreen(s.id, vm, accent, open)
                     is Screen.EditTags -> EditTagsScreen(s.songId, vm, accent) { forward = false; stack = stack.dropLast(1) }
                     Screen.Duplicates -> DuplicatesScreen(vm, accent)

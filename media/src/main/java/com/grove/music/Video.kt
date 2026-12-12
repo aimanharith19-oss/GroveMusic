@@ -174,13 +174,18 @@ object VideoQueue {
             .sortedWith(compareBy({ it.parsed.season }, { it.parsed.episode }))
     }
 
-    /** the episode after [id], moving on to the next season when a season ends */
+    /** a queue of videos to play one after another (MTV play all / shuffle) */
+    @Volatile var playlist: List<Long> = emptyList()
+
+    /** the episode after [id], moving on to the next season when a season ends (or the next in the MTV queue) */
     fun next(id: Long): Video? {
+        val q = playlist.indexOf(id)
+        if (q >= 0) return playlist.getOrNull(q + 1)?.let { n -> all.firstOrNull { it.id == n } }
         val v = all.firstOrNull { it.id == id } ?: return null
         val eps = episodes(v)
         val i = eps.indexOfFirst { it.parsed.season == v.parsed.season && it.parsed.episode == v.parsed.episode }
         return if (i >= 0) eps.getOrNull(i + 1) else null
     }
 
-    fun label(v: Video) = "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0)
+    fun label(v: Video) = if (!v.parsed.isEpisode) v.name.substringBeforeLast('.') else "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0)
 }

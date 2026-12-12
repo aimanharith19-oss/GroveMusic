@@ -393,7 +393,7 @@ class VideoActivity : ComponentActivity() {
             if (isFinishing) return@post
             // this episode is finished: don't resume it from the end next time
             getSharedPreferences("video_pos", MODE_PRIVATE).edit().remove(videoId.toString()).apply()
-            android.widget.Toast.makeText(this, "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0), android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
             open(this, next, VideoQueue.label(next))
         }
     }
@@ -564,6 +564,7 @@ class VideoActivity : ComponentActivity() {
         val eps = remember(title.value) {
             when {
                 cur == null -> emptyList()
+                cur.id in VideoQueue.playlist -> VideoQueue.playlist.mapNotNull { id -> VideoQueue.all.firstOrNull { it.id == id } }
                 cur.parsed.isEpisode -> VideoQueue.episodes(cur)
                 else -> VideoQueue.all.filter { !it.parsed.isEpisode && !isMusicVideo(this@VideoActivity, it, emptySet()) }
                     .sortedBy { it.parsed.title.lowercase() }

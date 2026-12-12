@@ -18,6 +18,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -359,9 +363,13 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
             }
         }
         if (mtv.isNotEmpty()) item {
-            SectionLabel("mtv · ${mtv.size} music videos", accent, Modifier.padding(top = 14.dp))
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp).tilt { open(Screen.Mtv) }, verticalAlignment = Alignment.CenterVertically) {
+                SectionLabel("mtv · ${mtv.size} music videos", accent, Modifier.weight(1f))
+                Text("see all ›", color = W, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+            }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(mtv, key = { it.id }) { v ->
+                // newest 15 here; everything (by artist, searchable) in "see all"
+                items(mtv.sortedByDescending { it.added }.take(15), key = { it.id }) { v ->
                     val (artist, song) = mvNames(v)
                     Column(Modifier.width(190.dp).tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, v.parsed.title) } }) { open(Screen.VideoInfo(v.id)) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
@@ -955,4 +963,107 @@ object VideoTabCache {
         ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getStringSet("movie_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
     fun save(ctx: android.content.Context, ids: Set<Long>) =
         ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putStringSet("movie_ids", ids.mapTo(HashSet()) { it.toString() }).apply()
+}
+
+
+/** All music videos: search, sort, jump by letter, filter by artist; tap plays, play all / shuffle queue them. */
+@Composable
+fun MtvScreen(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val artistsSet = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
+    val all = remember(vm.videos.value, MvPick.version.intValue, TvPick.version.intValue) {
+        vm.videos.value.filter { !it.parsed.isEpisode && isMusicVideo(ctx, it, artistsSet) }
+    }
+    var q by remember { mutableStateOf("") }
+    var sort by remember { mutableStateOf("artist") }
+    var artistOnly by remember { mutableStateOf<String?>(null) }
+    val named = remember(all) { all.map { v -> val (a, t) = mvNames(v); Triple(v, a.ifBlank { "unknown artist" }, t) } }
+    val shown = remember(named, q, sort, artistOnly) {
+        named.filter { (_, a, t) -> (artistOnly == null || a.equals(artistOnly, true)) && (q.isBlank() || a.contains(q, true) || t.contains(q, true)) }
+            .let { l -> when (sort) {
+                "newest" -> l.sortedByDescending { it.first.added }
+                "song" -> l.sortedBy { it.third.lowercase() }
+                else -> l.sortedWith(compareBy({ it.second.lowercase() }, { it.third.lowercase() }))
+            } }
+    }
+    val topArtists = remember(named) { named.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.take(20) }
+    val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    fun play(vs: List<Video>, start: Video) {
+        VideoQueue.playlist = vs.map { it.id }
+        VideoActivity.open(ctx, start, mvNames(start).second)
+    }
+    // first row of each letter, for the A–Z jump bar
+    val letters = remember(shown, sort) {
+        if (sort == "newest") emptyMap() else shown.withIndex().groupBy { (_, x) ->
+            (if (sort == "song") x.third else x.second).firstOrNull()?.uppercaseChar()?.let { if (it.isLetter()) it else '#' } ?: '#'
+        }.mapValues { it.value.first().index }
+    }
+    Box(Modifier.fillMaxSize().background(lerp(accent, Color.Black, 0.8f))) {
+        LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 34.dp, bottom = 16.dp), modifier = Modifier.fillMaxSize().statusBarsPadding()) {
+            item {
+                Text("mtv", color = W, fontSize = 56.sp, fontWeight = FontWeight.Light)
+                Text("${all.size} music videos · ${named.map { it.second }.distinct().size} artists", color = D, fontSize = 13.sp)
+                androidx.compose.material3.OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("search song or artist") },
+                    shape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = W, focusedTextColor = W, unfocusedTextColor = W))
+                Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("play all", color = W, fontSize = 16.sp, modifier = Modifier.background(accent).tilt { shown.firstOrNull()?.let { play(shown.map { it.first }, it.first) } }.padding(horizontal = 16.dp, vertical = 8.dp))
+                    Text("shuffle", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W).tilt { val s = shown.map { it.first }.shuffled(); s.firstOrNull()?.let { play(s, it) } }.padding(horizontal = 16.dp, vertical = 6.dp))
+                }
+                Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    listOf("artist" to "by artist", "song" to "by song", "newest" to "newest").forEach { (k, l) ->
+                        Text(l, color = if (sort == k) W else D, fontSize = 16.sp, fontWeight = if (sort == k) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.tilt { sort = k })
+                    }
+                }
+                LazyRow(Modifier.padding(top = 10.dp, bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(topArtists.size) { i ->
+                        val (a, n) = topArtists[i].key to topArtists[i].value
+                        val on = artistOnly == a
+                        Text("$a · $n", color = W, fontSize = 13.sp, maxLines = 1, modifier = Modifier
+                            .background(if (on) accent else Color.White.copy(alpha = 0.08f)).tilt { artistOnly = if (on) null else a }
+                            .padding(horizontal = 10.dp, vertical = 6.dp))
+                    }
+                }
+            }
+            items(shown.size, key = { shown[it].first.id }) { i ->
+                val (v, a, t) = shown[i]
+                val head = if (sort == "artist") a else if (sort == "song") t else null
+                val prevHead = if (i > 0) (if (sort == "artist") shown[i - 1].second else if (sort == "song") shown[i - 1].third else null) else null
+                if (sort == "artist" && (i == 0 || !a.equals(prevHead, true)))
+                    Text(a.lowercase(), color = accent, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
+                Row(Modifier.fillMaxWidth().tilt(onLongClick = { Peek.video(ctx, v) { play(shown.map { it.first }, v) } }) { play(shown.map { it.first }, v) }
+                    .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.width(112.dp).aspectRatio(16f / 9f)) {
+                        VideoThumb(v, Modifier.matchParentSize(), mv = true)
+                        Text(fmtDur(v.duration), color = W, fontSize = 9.sp, modifier = Modifier.align(Alignment.BottomEnd)
+                            .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 3.dp))
+                    }
+                    Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                        Text(t, color = W, fontSize = 15.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (sort != "artist") Text(a, color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                if (head == null) Unit
+            }
+        }
+        // A–Z jump bar on the right edge: tap or drag
+        if (letters.size > 3) {
+            val keys = letters.keys.sorted()
+            Column(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).width(24.dp)
+                .pointerInput(keys) {
+                    fun jump(y: Float) {
+                        val i = (y / size.height * keys.size).toInt().coerceIn(0, keys.size - 1)
+                        letters[keys[i]]?.let { scope.launch { list.scrollToItem(it + 1) } }
+                    }
+                    detectVerticalDragGestures(onDragStart = { jump(it.y) }) { c, _ -> jump(c.position.y) }
+                }.pointerInput(keys) {
+                    detectTapGestures { o -> val i = (o.y / size.height * keys.size).toInt().coerceIn(0, keys.size - 1); letters[keys[i]]?.let { scope.launch { list.scrollToItem(it + 1) } } }
+                }, horizontalAlignment = Alignment.CenterHorizontally) {
+                keys.forEach { Text(it.toString(), color = W.copy(alpha = 0.8f), fontSize = 11.sp, fontWeight = FontWeight.SemiBold) }
+            }
+        }
+    }
 }
