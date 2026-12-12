@@ -676,8 +676,29 @@ fun HomeScreen(
         val vc = androidx.compose.ui.platform.LocalViewConfiguration.current
         val stiff = remember(vc) { object : androidx.compose.ui.platform.ViewConfiguration by vc { override val touchSlop: Float get() = vc.touchSlop * 2f } }
         // a tab only changes after a clear sideways swipe: up/down scrolling that drifts a little no longer flips to another tab
+        // direction lock: the first few millimetres of every touch decide. If the finger moves mostly up/down,
+        // tab swiping is switched off until it lifts, so a scroll that drifts sideways can never flip the tab.
+        var lockV by remember { mutableStateOf(false) }
         CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides stiff) {
-        HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = if (deep) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) { barH.toDp() }).nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep, key = { pages[it] },
+        HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = if (deep) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) { barH.toDp() })
+            .pointerInput(Unit) {
+                androidx.compose.foundation.gestures.awaitEachGesture {
+                    val down = androidx.compose.foundation.gestures.awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    var dx = 0f; var dy = 0f; var decided = false
+                    val decide = 7.dp.toPx()
+                    while (true) {
+                        val ev = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!ch.pressed) break
+                        if (!decided) {
+                            dx += ch.position.x - ch.previousPosition.x; dy += ch.position.y - ch.previousPosition.y
+                            if (kotlin.math.hypot(dx, dy) > decide) { decided = true; if (abs(dy) > abs(dx) * 0.6f) lockV = true }
+                        }
+                    }
+                    lockV = false
+                }
+            }
+            .nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep && !lockV, key = { pages[it] },
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.3f, snapAnimationSpec = tween(320, easing = WpEase))) { p ->
             CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides vc) {
             when (pages[p]) {
