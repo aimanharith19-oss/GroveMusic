@@ -71,6 +71,10 @@ class VideoActivity : ComponentActivity() {
     private var preview: FramePreview? = null
     private val exoListener = object : androidx.media3.common.Player.Listener {
                             override fun onIsPlayingChanged(isPlaying: Boolean) { refresh() }
+                            // the real picture size (Android's file info is often missing or 16:9): picture-in-picture follows it
+                            override fun onVideoSizeChanged(vs: androidx.media3.common.VideoSize) {
+                                if (vs.width > 0 && vs.height > 0) setVideoSize((vs.width * vs.pixelWidthHeightRatio).toInt(), vs.height)
+                            }
                             override fun onPlaybackStateChanged(state: Int) {
                                 if (state == androidx.media3.common.Player.STATE_ENDED) playNextEpisode()
                             }
@@ -272,7 +276,7 @@ class VideoActivity : ComponentActivity() {
             isActive = true
         }
         player.setEventListener { e ->
-            if (e.type == MediaPlayer.Event.Vout) vouts = e.voutCount
+            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) vlcSize() }
             if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 2500)
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
@@ -442,6 +446,19 @@ class VideoActivity : ComponentActivity() {
             p.edit().putStringSet("watched_eps", (p.getStringSet("watched_eps", emptySet()) ?: emptySet()) + videoId.toString()).apply()
         }
         WatchVersion.intValue++
+    }
+
+    private fun setVideoSize(w: Int, h: Int) {
+        if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
+        vw = w; vh = h
+        if (Build.VERSION.SDK_INT >= 26) runCatching { pipParams(true)?.let { setPictureInPictureParams(it) } }
+    }
+    private fun vlcSize() = vlc(Unit) {
+        val t = player.currentVideoTrack ?: return@vlc
+        var w = t.width; val h = t.height
+        if (t.sarNum > 0 && t.sarDen > 0) w = w * t.sarNum / t.sarDen
+        if (t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.LeftTop ||
+            t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.RightBottom) setVideoSize(h, w) else setVideoSize(w, h)
     }
 
     private fun pipParams(auto: Boolean): PictureInPictureParams? {
