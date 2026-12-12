@@ -17,6 +17,8 @@ import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -180,11 +182,12 @@ fun TintPhoto(img: Any?, accent: Color) {
     val deep = lerp(accent, Color.Black, 0.74f)
     Box(Modifier.fillMaxSize().background(deep)) {
         androidx.compose.animation.Crossfade(img, label = "tintphoto") { m ->
-            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, modifier = Modifier.fillMaxSize())
+            if (m != null) AsyncImage(m, null, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter, alpha = 0.6f, modifier = Modifier.fillMaxSize())
         }
-        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.32f)))
+        // darker so text over the picture is easy to read
+        Box(Modifier.fillMaxSize().background(accent.copy(alpha = 0.22f)).background(Color.Black.copy(alpha = 0.5f)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-            0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent, 0.62f to deep.copy(alpha = 0.88f), 1f to deep)))
+            0f to Color.Black.copy(alpha = 0.5f), 0.25f to Color.Black.copy(alpha = 0.15f), 0.5f to deep.copy(alpha = 0.9f), 1f to deep)))
     }
 }
 
@@ -243,18 +246,22 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AnimatedContent(
                 targetState = stack.last(),
-                transitionSpec = { fadeIn(tween(160, delayMillis = 140)) togetherWith fadeOut(tween(140)) },
+                // no gap between pages: the old one leaves quickly while the new one is already swinging in
+                transitionSpec = { fadeIn(tween(220, delayMillis = 60, easing = LinearOutSlowInEasing)) togetherWith fadeOut(tween(120)) },
                 label = "nav"
             ) { s ->
-                // Windows Phone turnstile: pages swing on their left edge like a door
+                // Windows Phone turnstile: pages swing on their left edge like a door.
+                // The angle is read only while drawing, so the page itself never recomposes during the animation.
                 val dir = if (forward) 1f else -1f
-                val rot by transition.animateFloat(
-                    transitionSpec = { tween(if (targetState == EnterExitState.Visible) 420 else 160, easing = WpEase) },
+                val rot = transition.animateFloat(
+                    transitionSpec = { if (targetState == EnterExitState.Visible) tween(380, easing = WpEase) else tween(140, easing = FastOutLinearInEasing) },
                     label = "turnstile"
-                ) { when (it) { EnterExitState.PreEnter -> -70f * dir; EnterExitState.Visible -> 0f; EnterExitState.PostExit -> 70f * dir } }
-                Box(Modifier.fillMaxSize().then(if (rot != 0f) Modifier.graphicsLayer {
-                    rotationY = rot; transformOrigin = TransformOrigin(0f, 0.5f); cameraDistance = 18f * density
-                } else Modifier)) {
+                ) { when (it) { EnterExitState.PreEnter -> -55f * dir; EnterExitState.Visible -> 0f; EnterExitState.PostExit -> 45f * dir } }
+                Box(Modifier.fillMaxSize().graphicsLayer {
+                    val r = rot.value
+                    rotationY = r; transformOrigin = TransformOrigin(0f, 0.5f); cameraDistance = 18f * density
+                    translationX = -kotlin.math.abs(r) * 0.6f.dp.toPx()
+                }) {
                 saved.SaveableStateProvider(if (s == Screen.Home) "home" else "${s::class.simpleName}:${s.hashCode()}") {
                 when (s) {
                     Screen.Home -> HomeScreen(vm, conn, accent, open) { permLauncher.launch(perms) }
@@ -618,6 +625,7 @@ fun HomeScreen(
     var streamOpen by remember { mutableStateOf(false) }
     // the small player bar slides away while scrolling down and comes back when scrolling up
     var barShown by remember { mutableStateOf(true) }
+    var barH by remember { mutableIntStateOf(0) }
     LaunchedEffect(pager.currentPage) { barShown = true }
     val barScroll = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
@@ -645,8 +653,10 @@ fun HomeScreen(
             onDragEnd = { scope.launch { pager.animateScrollToPage((pager.currentPage + pager.currentPageOffsetFraction).let { Math.round(it) }, animationSpec = tween(350, easing = WpEase)) } })
         { scope.launch { pager.animateScrollToPage(it, animationSpec = tween(450, easing = WpEase)) } }
         } }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
         // the web tab handles its own swipes; leave it by tapping a header
-        HorizontalPager(pager, Modifier.weight(1f).nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep) { p ->
+        HorizontalPager(pager, Modifier.fillMaxSize().padding(bottom = if (deep) 0.dp else with(androidx.compose.ui.platform.LocalDensity.current) { barH.toDp() }).nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep, key = { pages[it] },
+            flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapAnimationSpec = tween(320, easing = WpEase))) { p ->
             when (pages[p]) {
                 "home" -> HubPage(vm, conn, accent, open)
                 "music" -> MusicPage(accent) { sec ->
@@ -681,6 +691,7 @@ fun HomeScreen(
                 "stats" -> StatsPage(vm, accent)
             }
         }
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
         val undo = vm.lastHidden.value
         if (undo != null && !deep) {
             LaunchedEffect(undo) { kotlinx.coroutines.delay(5000); if (vm.lastHidden.value == undo) vm.lastHidden.value = null }
@@ -690,13 +701,20 @@ fun HomeScreen(
             }
         }
         if (!deep) {
-            val onHome = pages[pager.currentPage] == "home"
-            if (conn.current.value != null && !onHome) AnimatedVisibility(barShown,
-                enter = expandVertically(tween(220)) + fadeIn(tween(220)), exit = shrinkVertically(tween(220)) + fadeOut(tween(180))) {
-                MiniPlayer(conn, accent, onMore = { menu = !menu }, onSearch = { open(Screen.Search) }) { open(Screen.Playing) }
+            // the bar floats over the pages (its space is kept), so changing tab or scrolling never resizes the pages
+            val onHome by remember { derivedStateOf { pages[pager.currentPage] == "home" } }
+            val mini = conn.current.value != null && !onHome
+            val hide by animateFloatAsState(if (mini && !barShown) 1f else 0f, tween(220, easing = WpEase), label = "bar")
+            Box(Modifier.fillMaxWidth().onSizeChanged { if (it.height > barH) barH = it.height }
+                .graphicsLayer { translationY = hide * size.height; alpha = 1f - hide }) {
+                androidx.compose.animation.Crossfade(mini, animationSpec = tween(200), label = "bar") { m ->
+                    if (m) MiniPlayer(conn, accent, onMore = { menu = !menu }, onSearch = { open(Screen.Search) }) { open(Screen.Playing) }
+                    else AppBar(accent, onSearch = { open(Screen.Search) }) { menu = !menu }
+                }
             }
-            else AppBar(accent, onSearch = { open(Screen.Search) }) { menu = !menu }
         }
+        } // bottom overlay
+        } // pages box
     }
     // Windows Phone app-bar menu: slides up from the bottom when "•••" is tapped
     AnimatedVisibility(menu, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
@@ -897,11 +915,13 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
             val on = it == sel
             Box(Modifier.weight(1f).height(56.dp).tilt { onSel(it) }, contentAlignment = Alignment.Center) {
                 Box(Modifier.align(Alignment.TopCenter).height(3.dp).fillMaxWidth(if (on) 0.6f else 0f).background(accent))
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                // label stays centred; the count sits just above its right edge
+                Box {
                     Text(it, color = if (on) White else Dim, fontSize = if (items.size > 4) 13.sp else 15.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     val b = badge(it)
-                    if (b > 0) Text("$b", color = White, fontSize = 10.sp, modifier = Modifier.padding(start = 3.dp).background(accent).padding(horizontal = 3.dp))
+                    if (b > 0) Text(if (b > 99) "99+" else "$b", color = White, fontSize = 9.sp, maxLines = 1, softWrap = false,
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-9).dp).background(accent).padding(horizontal = 3.dp))
                 }
             }
         }
@@ -920,7 +940,7 @@ fun ComicsPage(accent: Color) {
     Column(Modifier.fillMaxSize()) {
         key(sub) { BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth()) }
         AnimatedVisibility(!deep) {
-            SubPivot(listOf("library", if (updates > 0) "updates · $updates" else "updates", "history", "browse", "more").map { it }, if (sub == "updates" && updates > 0) "updates · $updates" else sub, accent) { sub = it.substringBefore(" ·") }
+            SubPivot(listOf("library", "updates", "history", "browse", "more"), sub, accent, { if (it == "updates") updates else 0 }) { sub = it }
         }
     }
 }
@@ -930,7 +950,7 @@ fun ComicsPage(accent: Color) {
 fun MusicPage(accent: Color, content: @Composable (String) -> Unit) {
     var sec by rememberTab("music", "songs")
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) { content(sec) }
+        androidx.compose.animation.Crossfade(sec, Modifier.weight(1f), animationSpec = tween(180), label = "music") { s -> Box(Modifier.fillMaxSize()) { content(s) } }
         SubPivot(listOf("songs", "artists", "albums", "playlists"), sec, accent) { sec = it }
     }
 }
@@ -2119,7 +2139,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
     Box(Modifier.fillMaxSize()) {
     TintBackground(accent, 0.30f)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
-        Text("GROVE MUSIC", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
+        Text("GROVEMEDIA", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
         Text("settings", color = White, fontSize = 56.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 8.dp))
         Text("accent colour", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         Accents.chunked(5).forEach { row ->
@@ -2281,7 +2301,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
         }
         SettingItem("rescan library", "look for new music, videos and books, and new comic chapters") { vm.rescanAll(ctx) }
         Text("hidden folders", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(top = 10.dp))
-        Text("untick a folder to hide its songs from your collection", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+        Text("untick a folder to hide its songs (and every folder inside it) from your collection", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
         vm.folders.value.forEach { (f, n) ->
             val shown = f !in hidden
             Row(Modifier.fillMaxWidth().tilt { vm.setHidden(f, shown) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -2300,7 +2320,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
             hiddenV.forEach { vm.hideVideo(it, false) }
         }
         Text("video folders", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(top = 14.dp))
-        Text("tick the folders the videos tab should show", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
+        Text("tick the folders the videos tab should show (folders inside them follow)", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 4.dp))
         LaunchedEffect(Unit) { if (vm.videoFolders.value.isEmpty()) vm.loadVideos() }
         val hv = vm.hiddenVideo.value
         vm.videoFolders.value.forEach { (f, n) ->

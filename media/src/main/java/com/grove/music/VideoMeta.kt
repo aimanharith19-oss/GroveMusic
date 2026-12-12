@@ -18,7 +18,6 @@ data class Title(
 )
 data class Episode(val season: Int, val number: Int, val name: String, val overview: String, val still: String?, val air: String)
 data class Credit(val title: String, val year: Int?, val tv: Boolean, val poster: String?, val role: String)
-data class YtInfo(val title: String, val channel: String, val thumb: String, val published: String, val views: String)
 data class Person(val id: String, val name: String, val photo: String?, val bio: String, val born: String, val credits: List<Credit>)
 
 /**
@@ -49,26 +48,6 @@ object VideoMeta {
     private fun json(ctx: Context, url: String) = get(ctx, url)?.let { runCatching { JSONObject(it) }.getOrNull() }
     private fun jsonArr(ctx: Context, url: String) = get(ctx, url)?.let { runCatching { JSONArray(it) }.getOrNull() }
     private fun JSONArray?.objs() = if (this == null) emptyList() else (0 until length()).map { getJSONObject(it) }
-
-    // ── YouTube (for clips that aren't movies or TV): title, channel, thumbnail from the public search page ──
-    suspend fun youtube(ctx: Context, query: String): YtInfo? = withContext(Dispatchers.IO) {
-        if (query.isBlank()) return@withContext null
-        val html = get(ctx, "https://www.youtube.com/results?hl=en&search_query=${enc(query)}") ?: return@withContext null
-        val i = html.indexOf("\"videoRenderer\":{"); if (i < 0) return@withContext null
-        var depth = 0; var j = html.indexOf('{', i); val start = j; var inStr = false; var esc = false
-        while (j < html.length) {
-            val c = html[j]
-            if (inStr) { if (esc) esc = false else if (c == '\\') esc = true else if (c == '"') inStr = false }
-            else if (c == '"') inStr = true else if (c == '{') depth++ else if (c == '}') { depth--; if (depth == 0) break }
-            j++
-        }
-        val o = runCatching { JSONObject(html.substring(start, j + 1)) }.getOrNull() ?: return@withContext null
-        fun runs(k: String) = o.optJSONObject(k)?.optJSONArray("runs")?.optJSONObject(0)?.optString("text")
-            ?: o.optJSONObject(k)?.optString("simpleText")
-        val id = o.optString("videoId").ifBlank { return@withContext null }
-        YtInfo(runs("title").orEmpty(), runs("ownerText").orEmpty(), "https://i.ytimg.com/vi/$id/hqdefault.jpg",
-            runs("publishedTimeText").orEmpty(), runs("viewCountText").orEmpty())
-    }
 
     // ── your own pick for a video, when the file name isn't enough ──
     private fun picks(ctx: Context) = ctx.getSharedPreferences("vmatch", Context.MODE_PRIVATE)
@@ -103,14 +82,10 @@ object VideoMeta {
         val k = key(ctx); if (k.isEmpty()) return@withContext null
         fun find(q: String, year: Int?) = json(ctx, "https://api.themoviedb.org/3/search/movie?api_key=$k&query=${enc(q)}" + (year?.let { "&year=$it" } ?: ""))
             ?.optJSONArray("results").objs().firstOrNull()
-        // 1. file name (+year)  2. without the year  3. fewer words  4. whatever YouTube calls it (concerts, specials…)
+        // 1. file name (+year)  2. without the year  3. fewer words
         val words = p.title.split(' ').filter { it.isNotBlank() }
         val r = find(p.title, p.year) ?: p.year?.let { find(p.title, null) }
             ?: (words.size - 1 downTo 2).firstNotNullOfOrNull { n -> find(words.take(n).joinToString(" "), null) }
-            ?: youtube(ctx, p.title)?.title?.let { yt ->
-                val clean = yt.replace(Regex("""(?i)\(.*?\)|\[.*?]|official|full (concert|movie|show)|\bhd\b|\b4k\b"""), " ").replace(Regex("""\s+"""), " ").trim()
-                find(clean, null) ?: find(clean.substringBefore(" - ").substringBefore(" | "), null)
-            }
             ?: return@withContext null
         tmdbTitle(ctx, r.optLong("id"), false)
     }

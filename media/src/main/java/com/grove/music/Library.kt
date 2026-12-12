@@ -152,7 +152,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         all = withContext(Dispatchers.IO) { runCatching { MusicRepository.query(getApplication()) }.getOrDefault(emptyList()) }
         byId = all.associateBy { it.id.toString() }
         ArtistRepository.learn(all)
-        folders.value = all.groupingBy { it.folder }.eachCount().toList().sortedBy { it.first.lowercase() }
+        folders.value = all.groupingBy { mainFolder(it.folder) }.eachCount().toList().sortedBy { it.first.lowercase() }
         apply()
         loading.value = false
         syncArtists()
@@ -168,6 +168,9 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             kotlinx.coroutines.delay(8000)
             val sp = app.getSharedPreferences("grove", Context.MODE_PRIVATE)
+            // songs that weren't found are tried again every few days (the internet may have been off)
+            if (System.currentTimeMillis() - sp.getLong("autotag_since", 0) > 3 * 86_400_000L)
+                sp.edit().remove("autotag_tried").putLong("autotag_since", System.currentTimeMillis()).apply()
             val tried = sp.getStringSet("autotag_tried", emptySet()) ?: emptySet()
             renameAll()
             val list = findMissing().filter { it.id.toString() !in tried }.take(80)
@@ -240,20 +243,29 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
                     if (TagEditor.write(getApplication(), s, tags, cover).isSuccess) { fixed++; renameToInfo(s, tags.artist, tags.title) }
                     return@forEachIndexed
                 }
-                // 2. by name
-                val base = if (s.title.isBlank()) s.displayName.substringBeforeLast('.') else s.title
-                val q = if (s.artist == "unknown artist") base else "$base ${ArtistRepository.primary(s.artist)}"
-                val match = runCatching { TagEditor.search(q) }.getOrDefault(emptyList()).firstOrNull { m ->
-                    val t = ArtistRepository.norm(m.tags.title); val b = ArtistRepository.norm(base)
-                    (t == b || b.contains(t) || t.contains(b)) &&
-                        (s.artist == "unknown artist" || ArtistRepository.norm(m.tags.artist).let { a ->
-                            val sa = ArtistRepository.norm(ArtistRepository.primary(s.artist)); a == sa || a.contains(sa) || sa.contains(a) })
+                // 2. by name: tags, or the file name ("01. Artist - Title (Official Video) [320kbps]" → Artist, Title)
+                val unknownArtist = s.artist.isBlank() || s.artist == "unknown artist" || s.artist == "<unknown>"
+                val fromFile = mvNamesOf(s.displayName.substringBeforeLast('.').replace(Regex("""(?i)\s*[\[(]\s*\d{2,3}\s*k(bps)?\s*[\])]"""), ""))
+                val rawTitle = s.title.takeIf { it.isNotBlank() && !it.equals(s.displayName.substringBeforeLast('.'), true) }
+                val title = mvNamesOf(rawTitle ?: fromFile.second).second.ifBlank { fromFile.second }
+                val artist = if (unknownArtist) fromFile.first else ArtistRepository.primary(s.artist)
+                fun close(a: String, b: String) = ArtistRepository.norm(a).let { x -> val y = ArtistRepository.norm(b); x.isNotEmpty() && y.isNotEmpty() && (x == y || x.contains(y) || y.contains(x)) }
+                val queries = listOfNotNull(
+                    if (artist.isNotBlank()) "artist:\"$artist\" track:\"$title\"" else null,
+                    if (artist.isNotBlank()) "$artist $title" else null,
+                    title)
+                var match: OnlineMatch? = null
+                for (q in queries) {
+                    val hits = runCatching { TagEditor.search(q) }.getOrDefault(emptyList())
+                    match = hits.firstOrNull { m -> close(m.tags.title, title) && (artist.isBlank() || close(m.tags.artist, artist)) }
+                        ?: hits.firstOrNull { m -> artist.isNotBlank() && close(m.tags.artist, artist) && ArtistRepository.norm(m.tags.title).startsWith(ArtistRepository.norm(title).take(6)) }
+                    if (match != null) break
                 }
                 if (match != null) {
                     val cur = TagEditor.current(s)
                     val tags = cur.copy(
-                        title = cur.title.ifBlank { match.tags.title },
-                        artist = if (s.artist == "unknown artist") match.tags.artist else cur.artist,
+                        title = if (rawTitle == null) match.tags.title else cur.title.ifBlank { match.tags.title },
+                        artist = if (unknownArtist) match.tags.artist else cur.artist,
                         album = if (s.album == "unknown album") match.tags.album else cur.album,
                         albumArtist = match.tags.albumArtist, track = cur.track.ifBlank { match.tags.track },
                         year = match.tags.year, genre = if (s.genre == "unknown genre") match.tags.genre else cur.genre)
@@ -309,7 +321,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
     private var allVideos: List<Video> = emptyList()
     fun loadVideos() = viewModelScope.launch {
         allVideos = withContext(Dispatchers.IO) { runCatching { VideoRepository.query(getApplication()) }.getOrDefault(emptyList()) }
-        videoFolders.value = allVideos.groupingBy { it.folder }.eachCount().toList().sortedBy { it.first.lowercase() }
+        videoFolders.value = allVideos.groupingBy { mainFolder(it.folder) }.eachCount().toList().sortedBy { it.first.lowercase() }
         applyVideos()
     }
     val hiddenItems = mutableStateOf(prefs.hiddenVideos)
@@ -331,7 +343,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         val h = hiddenVideo.value; val items = hiddenItems.value
         val adult = allVideos.filter { isAdultVideo(it) }.mapTo(HashSet()) { it.id }
         adultCount.value = adult.size
-        videos.value = allVideos.filter { v -> v.id !in adult && v.folder !in h && "v:${v.id}" !in items &&
+        videos.value = allVideos.filter { v -> v.id !in adult && !inHidden(v.folder, h) && "v:${v.id}" !in items &&
             !(v.parsed.isEpisode && "show:${v.parsed.title.lowercase()}" in items) }
         VideoQueue.all = videos.value
     }
@@ -470,10 +482,25 @@ class Prefs(ctx: Context) {
     fun setLyricsFor(id: String, uri: String) = sp.edit().putString("lrc_$id", uri).apply()
 }
 
+/** the top folder a file sits in, e.g. /storage/emulated/0/Music/Pop/2020 → /storage/emulated/0/Music (settings list only these) */
+fun mainFolder(f: String): String {
+    val p = f.trimEnd('/')
+    val root = Regex("""^(/storage/emulated/\d+|/storage/[^/]+|/sdcard|/mnt/[^/]+/[^/]+)""").find(p)?.value ?: return p
+    val rest = p.removePrefix(root).trimStart('/')
+    return if (rest.isEmpty()) p else root + "/" + rest.substringBefore('/')
+}
+
+/** hidden when its folder, or any folder above it, is hidden */
+fun inHidden(folder: String, hidden: Set<String>): Boolean {
+    if (hidden.isEmpty()) return false
+    val f = folder.trimEnd('/')
+    return f in hidden || hidden.any { f.startsWith(it.trimEnd('/') + "/") }
+}
+
 /** Library as the user sees it: hidden folders removed and, when [dedupe] is on, one copy per song
  *  (same title + artist and length within a few seconds) — the best-quality one is kept. */
 fun visibleSongs(all: List<Song>, hidden: Set<String>, dedupe: Boolean): List<Song> {
-    val list = if (hidden.isEmpty()) all else all.filter { it.folder !in hidden }
+    val list = if (hidden.isEmpty()) all else all.filter { !inHidden(it.folder, hidden) }
     if (!dedupe) return list
     val keep = ArrayList<Song>(list.size)
     list.groupBy { ArtistRepository.norm(it.title) + "|" + ArtistRepository.norm(ArtistRepository.primary(it.artist)) }

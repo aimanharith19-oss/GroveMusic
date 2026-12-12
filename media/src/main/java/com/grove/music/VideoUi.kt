@@ -197,13 +197,13 @@ fun rememberRenamer(onDone: (Int) -> Unit): Pair<Renamer, (List<Pair<Video, Stri
 fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     var sub by rememberTab("videos", "all")
     Column(Modifier.fillMaxSize()) {
-        Box(Modifier.weight(1f)) {
+        androidx.compose.animation.Crossfade(sub, Modifier.weight(1f), animationSpec = androidx.compose.animation.core.tween(180), label = "videos") { sub -> Box(Modifier.fillMaxSize()) {
             when (sub) {
                 "favourites" -> FavVideos(vm, accent, open)
                 "hidden" -> HiddenVideos(vm, accent)
                 else -> AllVideos(vm, accent, open)
             }
-        }
+        } }
         SubPivot(listOf("all", "favourites", "hidden"), sub, accent, { if (it == "hidden") vm.hiddenItems.value.size else 0 }) { sub = it }
     }
 }
@@ -268,9 +268,10 @@ private fun HiddenVideos(vm: MusicViewModel, accent: Color) {
             }, confirmButton = {})
     }
     val adultN = vm.adultCount.value
+    Column(Modifier.fillMaxSize()) {
     if (adultN > 0) Text("$adultN ${if (adultN == 1) "video" else "videos"} · 18+ hidden", color = D, fontSize = 12.sp,
         modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-    if (list.isEmpty()) { Text("nothing hidden — videos you hide move here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (list.isEmpty()) { Text("nothing hidden — videos you hide move here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return@Column }
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         item { Text("only you see these · tap for play or unhide", color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)) }
         items(list.chunked(2).size) { r ->
@@ -282,6 +283,7 @@ private fun HiddenVideos(vm: MusicViewModel, accent: Color) {
             }
         }
     }
+}
 }
 
 @Composable
@@ -300,6 +302,13 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     LaunchedEffect(all) {
         val sig = all.size * 31 + vm.videos.value.size
         if (checked && VideoTabCache.sig == sig) return@LaunchedEffect
+        // same videos as last time the app ran: reuse last time's sorting (posters come from the phone's cache), no re-checking
+        if (!checked && VideoTabCache.savedSig(ctx) == sig) {
+            val m = HashMap<Long, Title>()
+            all.filter { it.id in savedMovies }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } }
+            found = m; checked = true; VideoTabCache.sig = sig
+            return@LaunchedEffect
+        }
         // first: videos that are really TV shows (searched online), so they never land in movies
         withContext(Dispatchers.IO) {
             val artists = MvPick.artists(vm.songs.value) // once, not once per video (that froze the app)
@@ -309,7 +318,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
         all.filter { !it.parsed.isEpisode && it.id !in m }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
         m.keys.retainAll(all.mapTo(HashSet()) { it.id })
         found = m.toMap(); checked = true; VideoTabCache.sig = sig
-        VideoTabCache.save(ctx, m.keys)
+        VideoTabCache.save(ctx, m.keys, sig)
     }
     // music videos (MTV): their own row, never mixed into movies or YouTube videos
     val artists = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
@@ -317,8 +326,11 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val mtv = remember(all, artists, mvVer) { all.filter { isMusicVideo(ctx, it, artists) } }
     val mtvIds = remember(mtv) { mtv.mapTo(HashSet()) { it.id } }
     // until this run's lookups finish, last time's movies stay in movies (no jumping between rows)
-    val movies = all.filter { (it.id in found || (!checked && it.id in savedMovies)) && it.id !in mtvIds }
-    val others = all.filter { it.id !in found && !(!checked && it.id in savedMovies) && it.id !in mtvIds }
+    val kinds = remember(all, mvVer) { all.associate { it.id to KindPick.of(ctx, it.id) } }
+    fun isMovie(v: Video) = v.id !in mtvIds && kinds[v.id] != "other" &&
+        (kinds[v.id] == "movie" || v.id in found || (!checked && v.id in savedMovies))
+    val movies = all.filter { isMovie(it) }
+    val others = all.filter { it.id !in mtvIds && !isMovie(it) }
     val noKey = Prefs(ctx).tmdbKey.isBlank()
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         if (videos.isEmpty()) item { Text("no videos found on your phone", color = D, fontSize = 16.sp) }
@@ -428,6 +440,11 @@ object MvPick {
         }
         version.intValue++
     }
+    fun clearPick(ctx: android.content.Context, id: Long) {
+        val yes = (p(ctx).getStringSet("mv_yes", emptySet()) ?: emptySet()) - "$id"
+        val no = (p(ctx).getStringSet("mv_no", emptySet()) ?: emptySet()) - "$id"
+        p(ctx).edit().putStringSet("mv_yes", yes).putStringSet("mv_no", no).apply(); version.intValue++
+    }
     fun artists(songs: List<Song>) = songs.flatMap { ArtistRepository.split(it.artist) }.map { it.lowercase().trim() }.filter { it.length > 1 }.toHashSet()
 }
 
@@ -439,15 +456,32 @@ fun isMusicVideo(ctx: android.content.Context, v: Video, artists: Set<String>): 
     if (MV_WORDS.containsMatchIn(name)) return true
     val folder = v.folder.trimEnd('/').substringAfterLast('/').lowercase()
     if (folder in setOf("mtv", "mv", "music video", "music videos", "musicvideos", "music_videos", "video klip", "klip")) return true
-    val a = name.substringBefore(" - ", "").lowercase().trim()
+    val a = mvNamesOf(name).first.lowercase().trim()
     return a.isNotEmpty() && (a in artists || a.split(Regex("\\s*(,|&|\\sfeat\\.?\\s|\\sft\\.?\\s|\\sx\\s)\\s*")).any { it.trim() in artists })
 }
 
-/** "Artist - Song (Official Video)" → artist, song */
-fun mvNames(v: Video): Pair<String, String> {
-    val n = v.name.substringBeforeLast('.').replace('_', ' ')
-    val song = n.substringAfter(" - ", n).replace(Regex("""(?i)\s*[\[(][^\])]*(video|mv|m/v|audio|lyric|4k|hd|1080p)[^\])]*[\])]"""), "").trim()
-    return n.substringBefore(" - ", "").trim() to song.ifBlank { n }
+/** "Artist - Song (Official Video)" → artist, song. Also: "01. Artist – Song", "[MV] Artist - Song", "Artist 'Song' MV", "Song by Artist", "Artist - Song | Channel". */
+fun mvNames(v: Video): Pair<String, String> = mvNamesOf(v.name.substringBeforeLast('.'))
+
+private val MV_JUNK = Regex("""(?i)\s*[\[(【「][^\])】」]*(video|mv|m/v|audio|lyric|4k|hd|1080p|720p|official|visuali[sz]er|live|remaster|eng|sub)[^\])】」]*[\])】」]""")
+private val MV_TAIL = Regex("""(?i)\s*(official\s*(music\s*)?video|official\s*mv|music\s*video|lyric\s*video|lyrics|\bm/?v\b|\bvevo\b|\b(4k|hd|1080p|720p)\b)\s*$""")
+fun mvNamesOf(raw: String): Pair<String, String> {
+    var n = raw.replace(" _ ", " - ").replace('_', ' ').replace(Regex("""\s+"""), " ").trim()
+    n = n.replace(Regex("""^(?i)\s*([\[(【][^\])】]*[\])】]\s*)+"""), "")           // leading [MV] / (Official) tags
+        .replace(Regex("""^\d{1,3}\s*[.)\-–]\s+"""), "")                           // leading track number
+        .substringBefore(" | ").substringBefore(" ｜ ")                                   // " | channel"
+    n = n.replace(MV_JUNK, "").trim()
+    repeat(3) { n = n.replace(MV_TAIL, "").trim().trimEnd('-', '–', '—', ':').trim() }
+    fun clean(a: String) = a.replace(Regex("""(?<=\S)\s*\([^)]*[^\x00-\x7F][^)]*\)"""), "").replace(MV_JUNK, "").replace(MV_TAIL, "").trim().trim('-', '–', '—', ':', '"', '\'', '‘', '’', '“', '”').trim()
+    // Artist - Song (any dash with spaces)
+    Regex("""^(.+?)\s+[-–—~]\s+(.+)$""").find(n)?.let { return clean(it.groupValues[1]) to clean(it.groupValues[2]).ifBlank { n } }
+    // Artist 'Song' / Artist "Song" / Artist 「Song」
+    Regex("""^(.+?)\s*['‘"“「『](.+?)['’"”」』]\s*(.*)$""").find(n)?.let { return clean(it.groupValues[1]) to clean(it.groupValues[2]) }
+    // Song by Artist
+    Regex("""^(.+?)\s+(?i:by)\s+(.+)$""").find(n)?.let { return clean(it.groupValues[2]) to clean(it.groupValues[1]) }
+    // Artist-Song (no spaces), only when both sides look like words
+    Regex("""^([^-]{2,})-([^-]{2,})$""").find(n)?.let { return clean(it.groupValues[1]) to clean(it.groupValues[2]) }
+    return "" to clean(n).ifBlank { raw }
 }
 
 private fun fmtDur(ms: Long): String { val m = ms / 60000; return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
@@ -627,7 +661,9 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
                     var tvOpen by remember { mutableStateOf(false) }
                     if (tvOpen) TvDialog(v, vm, accent) { tvOpen = false }
                     MoreMenu(accent, listOf((if (v.parsed.isEpisode) "TV show options" else "this is a TV show") to { tvOpen = true },
-                        "this is a movie" to { markMovie(ctx, v); android.widget.Toast.makeText(ctx, "moved to movies", android.widget.Toast.LENGTH_SHORT).show() }, "hide video" to {
+                        "this is a movie" to { markMovie(ctx, v); android.widget.Toast.makeText(ctx, "moved to movies", android.widget.Toast.LENGTH_SHORT).show() },
+                        "other video (not movie / TV / MTV)" to { markOther(ctx, v); android.widget.Toast.makeText(ctx, "moved to other videos", android.widget.Toast.LENGTH_SHORT).show() },
+                        "let the file name decide" to { KindPick.set(ctx, v.id, null); MvPick.clearPick(ctx, v.id); android.widget.Toast.makeText(ctx, "back to automatic", android.widget.Toast.LENGTH_SHORT).show() }, "hide video" to {
                         vm.hideVideo("v:${v.id}"); android.widget.Toast.makeText(ctx, "moved to hidden — find it in videos → hidden", android.widget.Toast.LENGTH_SHORT).show()
                     }, (if (isMv) "not a music video" else "this is a music video (MTV)") to {
                         MvPick.set(ctx, v.id, !isMv)
@@ -946,10 +982,25 @@ fun TvNameDialog(vm: MusicViewModel, accent: Color) {
 }
 
 
+/** your own movie / other-video choice: "movie" always in movies, "other" never */
+object KindPick {
+    private fun p(ctx: android.content.Context) = ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE)
+    fun of(ctx: android.content.Context, id: Long): String? = p(ctx).getString("kind_$id", null)
+    fun set(ctx: android.content.Context, id: Long, k: String?) { p(ctx).edit().apply { if (k == null) remove("kind_$id") else putString("kind_$id", k) }.apply(); MvPick.version.intValue++ }
+}
+
 /** "this is a movie": not a TV episode, not a music video */
 fun markMovie(ctx: android.content.Context, v: Video) {
     MvPick.set(ctx, v.id, false)
     TvPick.setNot(ctx, listOf(v))
+    KindPick.set(ctx, v.id, "movie")
+}
+
+/** "other video": not a movie, TV episode or music video */
+fun markOther(ctx: android.content.Context, v: Video) {
+    MvPick.set(ctx, v.id, false)
+    TvPick.setNot(ctx, listOf(v))
+    KindPick.set(ctx, v.id, "other")
 }
 
 
@@ -961,8 +1012,9 @@ object VideoTabCache {
     var sig = -1
     fun saved(ctx: android.content.Context): Set<Long> =
         ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getStringSet("movie_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() }.toSet()
-    fun save(ctx: android.content.Context, ids: Set<Long>) =
-        ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putStringSet("movie_ids", ids.mapTo(HashSet()) { it.toString() }).apply()
+    fun savedSig(ctx: android.content.Context) = ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getInt("movie_sig", -2)
+    fun save(ctx: android.content.Context, ids: Set<Long>, sig: Int) =
+        ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putStringSet("movie_ids", ids.mapTo(HashSet()) { it.toString() }).putInt("movie_sig", sig).apply()
 }
 
 

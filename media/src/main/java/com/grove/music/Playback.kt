@@ -50,7 +50,9 @@ class PlaybackService : MediaLibraryService() {
     /** car / browser requests are answered off the main thread so Android Auto never times out with an empty list */
     private val bg = com.google.common.util.concurrent.MoreExecutors.listeningDecorator(java.util.concurrent.Executors.newFixedThreadPool(2))
 
-    private fun byId() = songs().associateBy { it.id.toString() }
+    private var byIdCache: Pair<List<Song>, Map<String, Song>>? = null
+    private fun byId(): Map<String, Song> { val l = songs(); byIdCache?.takeIf { it.first === l }?.let { return it.second }
+        return l.associateBy { it.id.toString() }.also { byIdCache = l to it } }
 
     // ── browse tree for Android Auto & other media browsers ────────────────
     // root → playlists / albums / artists / songs
@@ -124,7 +126,20 @@ class PlaybackService : MediaLibraryService() {
     private var lyricJob: kotlinx.coroutines.Job? = null
 
     private fun isCar(c: MediaSession.ControllerInfo) =
-        c.packageName.contains("gearhead") || c.packageName.contains("android.car") || c.packageName.contains("automotive")
+        c.packageName.contains("gearhead") || c.packageName.contains("projection") || c.packageName.contains("android.car") || c.packageName.contains("automotive")
+
+    /** Android Auto puts the phone in car mode; some cars connect as an unnamed controller, so watch car mode too */
+    private fun inCarMode() = (getSystemService(UI_MODE_SERVICE) as android.app.UiModeManager).currentModeType == android.content.res.Configuration.UI_MODE_TYPE_CAR
+    private var carWatch: kotlinx.coroutines.Job? = null
+    private fun watchCar(player: Player) {
+        carWatch?.cancel()
+        carWatch = scope.launch {
+            while (true) {
+                if (cars > 0 || inCarMode()) startCarLyrics(player) else if (lyricJob != null) stopCarLyrics(player)
+                kotlinx.coroutines.delay(2000)
+            }
+        }
+    }
 
     private fun startCarLyrics(player: Player) {
         if (lyricJob?.isActive == true || !Prefs(this).carLyrics) return
@@ -132,17 +147,21 @@ class PlaybackService : MediaLibraryService() {
             var forId: String? = null
             var lyrics: Lyrics? = null
             var shown: String? = null
+            var retry = 0
             while (true) {
                 val item = player.currentMediaItem
                 if (item != null) {
-                    if (item.mediaId != forId) {
+                    // songs started from the car's lists have ids like "album:12::345" — the song id is the last part
+                    val sid = item.mediaId.substringAfterLast("::")
+                    if (item.mediaId != forId || (lyrics == null && ++retry % 40 == 0)) {
+                        if (item.mediaId != forId) retry = 0
                         forId = item.mediaId; shown = null
-                        val song = byId()[item.mediaId]
-                        lyrics = LyricsRepository.load(this@PlaybackService, trackKey(item, song, player.duration.coerceAtLeast(0)))
+                        val song = byId()[sid]
+                        lyrics = runCatching { LyricsRepository.load(this@PlaybackService, trackKey(item, song, player.duration.coerceAtLeast(0))) }.getOrNull()
                     }
                     // the line being sung becomes the big title, the next line goes under it, the song name moves down small
                     val l = lyrics
-                    val song = byId()[item.mediaId]
+                    val song = byId()[sid]
                     val name = song?.title ?: item.mediaMetadata.title?.toString().orEmpty()
                     val artist = song?.artist ?: item.mediaMetadata.artist?.toString().orEmpty()
                     val want = if (l != null && l.synced) {
@@ -552,6 +571,7 @@ class PlaybackService : MediaLibraryService() {
                 return Futures.immediateFuture(MediaSession.MediaItemsWithStartPosition(items, start, pos))
             }
         }).setSessionActivity(open).build()
+        fwd?.let { watchCar(it) }
         // system / OEM music panels (Nubia & ZTE control centre, lock screen) look for a "transport" media notification
         setMediaNotificationProvider(object : androidx.media3.session.MediaNotification.Provider {
             private val d = androidx.media3.session.DefaultMediaNotificationProvider.Builder(this@PlaybackService).build()

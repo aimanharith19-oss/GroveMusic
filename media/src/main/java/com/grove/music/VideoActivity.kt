@@ -101,6 +101,8 @@ class VideoActivity : ComponentActivity() {
     private var videoId by mutableLongStateOf(0L)
     private var vw = 16; private var vh = 9
     private val inPip = mutableStateOf(false)
+    /** the playing picture's shape, so the portrait box fits it (tall videos aren't squeezed into a 16:9 strip) */
+    private val videoRatio = androidx.compose.runtime.mutableFloatStateOf(16f / 9f)
 
     // ── shared with the notification service ──
     private var session: android.media.session.MediaSession? = null
@@ -207,14 +209,20 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
+    private var pipKey = ""
     private fun pipActions() {
         if (Build.VERSION.SDK_INT < 26) return
+        // only when something changed: re-sending the same picture-in-picture settings makes the window flicker
+        val k = "${playingNow()}|$pPlaying|$vw|$vh|${audioOnly.value}"
+        if (k == pipKey) return
+        pipKey = k
         fun ra(icon: Int, t: String, action: String) = android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), t, t,
             android.app.PendingIntent.getBroadcast(this, action.hashCode(), Intent(action).setPackage(packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
         val b = PictureInPictureParams.Builder().setActions(listOf(
             ra(if (playingNow()) R.drawable.ic_n_pause else R.drawable.ic_n_play, if (playingNow()) "Pause" else "Play", VideoService.ACT_TOGGLE),
             ra(R.drawable.ic_n_headphones, "Audio only", ACT_AUDIO)))
         runCatching { setPictureInPictureParams(b.build()) }
+        runCatching { pipParams(true) } // auto-enter only while playing
     }
 
     /** close the picture, keep listening (controls stay in the notification) */
@@ -452,6 +460,7 @@ class VideoActivity : ComponentActivity() {
     private fun setVideoSize(w: Int, h: Int) {
         if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
         vw = w; vh = h
+        videoRatio.floatValue = (w.toFloat() / h).coerceIn(0.75f, 2.4f)
         if (Build.VERSION.SDK_INT >= 26) runCatching { pipParams(true)?.let { setPictureInPictureParams(it) } }
     }
     private fun vlcSize() = vlc(Unit) {
@@ -466,8 +475,16 @@ class VideoActivity : ComponentActivity() {
         if (Build.VERSION.SDK_INT < 26) return null
         val r = (vw.toFloat() / vh).coerceIn(0.42f, 2.38f)
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000))
-        // swiping home with the gesture bar drops the video into picture-in-picture
-        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto && !audioOnly.value).setSeamlessResizeEnabled(true)
+        // where the picture is on screen, so the shrink animation starts from the video itself (no stretch / jump)
+        val dv = window.decorView
+        if (dv.width > 0 && dv.height > 0) {
+            val W = dv.width.toFloat(); val H = dv.height.toFloat()
+            val (w, h) = if (W / H > r) H * r to H else W to W / r
+            val l = ((W - w) / 2).toInt(); val t = ((H - h) / 2).toInt()
+            b.setSourceRectHint(android.graphics.Rect(l, t, l + w.toInt(), t + h.toInt()))
+        }
+        // swiping home with the gesture bar drops the video into picture-in-picture; seamless resize off for video (Android's advice, avoids flicker)
+        if (Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto && pPlaying && !audioOnly.value).setSeamlessResizeEnabled(false)
         return b.build().also { setPictureInPictureParams(it) }
     }
 
@@ -481,7 +498,8 @@ class VideoActivity : ComponentActivity() {
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
         if (audioOnly.value) return
-        if (Build.VERSION.SDK_INT in 26..30 && pPlaying || keep.value && pPlaying && Build.VERSION.SDK_INT >= 26 && !inPip.value) pipParams(true)?.let { enterPictureInPictureMode(it) }
+        // Android 12+ enters picture-in-picture by itself (auto-enter); asking again here made it enter twice and flicker
+        if (Build.VERSION.SDK_INT in 26..30 && pPlaying && !inPip.value) pipParams(true)?.let { enterPictureInPictureMode(it) }
     }
 
     /** portrait: keep the status bar (time, battery) at the top; landscape: true full screen */
@@ -513,7 +531,7 @@ class VideoActivity : ComponentActivity() {
     /** swiping to the recent-apps page (or anywhere away) while a video plays: drop it into picture-in-picture */
     override fun onPause() {
         super.onPause()
-        if (Build.VERSION.SDK_INT >= 26 && pPlaying && !isFinishing && !inPip.value && !audioOnly.value && !handedOff &&
+        if (Build.VERSION.SDK_INT in 26..30 && pPlaying && !isFinishing && !inPip.value && !audioOnly.value && !handedOff &&
             !isInPictureInPictureMode && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive)
             runCatching { pipParams(true)?.let { enterPictureInPictureMode(it) } }
     }
@@ -608,7 +626,7 @@ class VideoActivity : ComponentActivity() {
             }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
         Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(16f / 9f) else Modifier.fillMaxSize()).background(Color.Black).graphicsLayer {
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceAtLeast(16f / 9f).let { if (videoRatio.floatValue < 1f) 1f else it }) else Modifier.fillMaxSize()).background(Color.Black).graphicsLayer {
             val sc = 1f - f * 0.55f
             scaleX = sc; scaleY = sc
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
