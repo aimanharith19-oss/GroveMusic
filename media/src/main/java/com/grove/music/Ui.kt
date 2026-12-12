@@ -945,7 +945,8 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
         items.forEach { it ->
             val on = it == sel
             Box((if (compact) Modifier.padding(horizontal = 14.dp) else Modifier.weight(1f)).height(56.dp).tilt { onSel(it) }, contentAlignment = Alignment.Center) {
-                Box(Modifier.align(Alignment.TopCenter).height(3.dp).fillMaxWidth(if (on) 0.6f else 0f).background(accent))
+                // fixed-size marker: a fraction of the width made the selected tab stretch and push the others apart
+                if (on) Box(Modifier.align(Alignment.TopCenter).height(3.dp).width(28.dp).background(accent))
                 // label stays centred; the count sits just above its right edge
                 Box {
                     Text(it, color = if (on) White else Dim, fontSize = if (items.size > 4) 13.sp else 15.sp,
