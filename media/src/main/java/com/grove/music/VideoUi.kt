@@ -155,9 +155,16 @@ private fun safe(s: String) = s.replace(Regex("""[\\/:*?"<>|]"""), "").trim()
 /** rename files on the phone; asks Android once for permission (Android 11+) */
 class Renamer(private val ctx: Context, private val onDone: (Int) -> Unit) {
     var pending: List<Pair<Video, String>> = emptyList()
-    fun run(): Int {
+    /** renaming hundreds of files takes a while: done in the background (on the main thread it froze the app) */
+    fun runInBackground() {
+        val list = pending
+        android.widget.Toast.makeText(ctx, "renaming ${list.size} files…", android.widget.Toast.LENGTH_SHORT).show()
+        Thread { val n = runCatching { run(list) }.getOrDefault(0)
+            android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(n) } }.start()
+    }
+    private fun run(list: List<Pair<Video, String>>): Int {
         var n = 0
-        for ((v, name) in pending) {
+        for ((v, name) in list) {
             if (name == v.name) continue
             val ok = runCatching {
                 if (Build.VERSION.SDK_INT >= 29) {
@@ -169,7 +176,7 @@ class Renamer(private val ctx: Context, private val onDone: (Int) -> Unit) {
             }.getOrDefault(false)
             if (ok) n++
         }
-        onDone(n); return n
+        return n
     }
 }
 
@@ -178,17 +185,22 @@ fun rememberRenamer(onDone: (Int) -> Unit): Pair<Renamer, (List<Pair<Video, Stri
     val ctx = LocalContext.current
     val r = remember { Renamer(ctx, onDone) }
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { res ->
-        if (res.resultCode == Activity.RESULT_OK) r.run()
+        if (res.resultCode == Activity.RESULT_OK) r.runInBackground()
     }
     return r to { list ->
         r.pending = list.filter { it.second != it.first.name }
         if (r.pending.isEmpty()) onDone(0)
         else if (Build.VERSION.SDK_INT >= 30) {
-            val pi = runCatching { MediaStore.createWriteRequest(ctx.contentResolver, r.pending.map { it.first.uri }.filter { u ->
-                runCatching { ctx.contentResolver.query(u, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } == true }.getOrDefault(false) }) }.getOrNull()
-
-            if (pi == null) r.run() else launcher.launch(IntentSenderRequest.Builder(pi.intentSender).build())
-        } else r.run()
+            // checking each file also happens in the background; only the permission prompt runs on screen
+            Thread {
+                val uris = r.pending.map { it.first.uri }.filter { u ->
+                    runCatching { ctx.contentResolver.query(u, arrayOf(MediaStore.MediaColumns._ID), null, null, null)?.use { it.count > 0 } == true }.getOrDefault(false) }
+                val pi = runCatching { MediaStore.createWriteRequest(ctx.contentResolver, uris) }.getOrNull()
+                android.os.Handler(android.os.Looper.getMainLooper()).post {
+                    if (pi == null) r.runInBackground() else runCatching { launcher.launch(IntentSenderRequest.Builder(pi.intentSender).build()) }
+                }
+            }.start()
+        } else r.runInBackground()
     }
 }
 
