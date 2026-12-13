@@ -627,7 +627,7 @@ fun HomeScreen(
     open: (Screen) -> Unit, askPerms: () -> Unit,
 ) {
     // short top level; music keeps its own sections inside (songs, artists, albums…)
-    val pages = listOf("home", "music", "videos", "photos", "comics", "book", "stats")
+    val pages = listOf("home", "music", "photos", "videos", "comics", "book", "stats")
     val pager = rememberPagerState(initialPage = UiMemory.page.coerceIn(0, pages.size - 1)) { pages.size }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { UiMemory.page = it } }
     val goto = HomeNav.goto.value

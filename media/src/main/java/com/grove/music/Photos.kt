@@ -84,8 +84,18 @@ object PhotoRepo {
         return out.sortedByDescending { it.taken }
     }
 
+    /** everything on the phone, before your folder choice */
+    val everything = mutableStateOf<List<Photo>>(emptyList())
+    fun folderOf(p: Photo) = p.rel.trimEnd('/').ifBlank { p.album }
+    fun hidden(ctx: Context): Set<String> = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).getStringSet("photo_hidden", emptySet()) ?: emptySet()
+    fun setHidden(ctx: Context, h: Set<String>) {
+        ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).edit().putStringSet("photo_hidden", h).apply()
+        all.value = everything.value.filter { folderOf(it) !in h }; version.intValue++
+    }
+
     suspend fun load(ctx: Context) = withContext(Dispatchers.IO) {
-        all.value = query(ctx); bin.value = query(ctx, true); version.intValue++
+        val e = query(ctx); val h = hidden(ctx)
+        everything.value = e; all.value = e.filter { folderOf(it) !in h }; bin.value = query(ctx, true); version.intValue++
     }
 
     fun dayKey(ms: Long): Long { val c = Calendar.getInstance().apply { timeInMillis = ms; set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0) }; return c.timeInMillis }
@@ -260,6 +270,27 @@ private fun PhotoMore(accent: Color) {
     val del = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { kotlinx.coroutines.MainScope().launchLoad(ctx) }
     val dupes = remember(photos) { photos.groupBy { "${it.size}:${it.w}x${it.h}" }.values.filter { it.size > 1 }.flatMap { it.drop(1) } }
     when (view) {
+        "folders" -> {
+            // tick the folders the photos tab should show
+            val every = PhotoRepo.everything.value
+            val folders = remember(every) { every.groupingBy { PhotoRepo.folderOf(it) }.eachCount().toList().sortedBy { it.first.lowercase() } }
+            var hid by remember { mutableStateOf(PhotoRepo.hidden(ctx)) }
+            LazyColumn(contentPadding = PaddingValues(16.dp)) {
+                item { Text("tick the folders to show in photos", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+                items(folders, key = { it.first }) { (f, n) ->
+                    val on = f !in hid
+                    Row(Modifier.fillMaxWidth().tilt { hid = if (on) hid + f else hid - f; PhotoRepo.setHidden(ctx, hid) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.size(22.dp).border(2.dp, White).background(if (on) accent else Color.Transparent))
+                        Column(Modifier.padding(start = 12.dp)) {
+                            Text(f.substringAfterLast('/').lowercase(), color = White, fontSize = 18.sp, fontWeight = FontWeight.Light)
+                            Text("$f · $n", color = Dim, fontSize = 12.sp)
+                        }
+                    }
+                }
+            }
+            return
+        }
         "favourites" -> { PhotoTimeline(photos.filter { it.fav }, accent); return }
         "screenshots" -> { PhotoTimeline(photos.filter { it.isScreenshot }, accent); return }
         "duplicates" -> { PhotoTimeline(dupes, accent, header = {
@@ -297,7 +328,7 @@ private fun PhotoMore(accent: Color) {
         }
     }
     LazyColumn(contentPadding = PaddingValues(16.dp)) {
-        val rows = listOf("search" to "search", "favourites" to "favourites · ${photos.count { it.fav }}", "screenshots" to "screenshots · ${photos.count { it.isScreenshot }}",
+        val rows = listOf("folders" to "choose folders", "search" to "search", "favourites" to "favourites · ${photos.count { it.fav }}", "screenshots" to "screenshots · ${photos.count { it.isScreenshot }}",
             "duplicates" to "duplicates · ${dupes.size}", "big" to "biggest photos", "bin" to "recently deleted · ${PhotoRepo.bin.value.size}")
         items(rows) { (k, l) -> Text(l, color = White, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { view = k }.padding(vertical = 10.dp)) }
         item { Text("edited photos are saved as copies in Pictures/GroveMedia Edits", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
