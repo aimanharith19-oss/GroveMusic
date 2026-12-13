@@ -36,8 +36,9 @@ object TvPick {
     }
     /** found by searching the internet (your own choice always wins) */
     fun setAuto(ctx: Context, items: List<Pair<Video, Triple<String, Int, Int>>>) {
-        if (items.isEmpty()) return
+        // a fresh check replaces the last one, so a wrong guess from before doesn't stay forever
         val e = p(ctx).edit()
+        p(ctx).all.keys.filter { it.startsWith("tvauto:") }.forEach { e.remove(it) }
         items.forEach { (v, t) -> e.putString("tvauto:${v.id}", "${t.first.replace('|', ' ').trim()}|${t.second}|${t.third}") }
         e.apply(); load(ctx); version.intValue++
     }

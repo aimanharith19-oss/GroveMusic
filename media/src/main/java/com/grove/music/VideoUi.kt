@@ -208,17 +208,31 @@ fun rememberRenamer(onDone: (Int) -> Unit): Pair<Renamer, (List<Pair<Video, Stri
 @Composable
 fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     var sub by rememberTab("videos", "all")
+    LaunchedEffect(Unit) { if (sub == "hidden") sub = "others" }
     LaunchedEffect(HomeNav.videoSub.value) { HomeNav.videoSub.value?.let { sub = it; HomeNav.videoSub.value = null } }
     Column(Modifier.fillMaxSize()) {
         androidx.compose.animation.Crossfade(sub, Modifier.weight(1f), animationSpec = androidx.compose.animation.core.tween(180), label = "videos") { sub -> Box(Modifier.fillMaxSize()) {
             when (sub) {
                 "for you" -> ForYouFeed(vm, accent)
                 "favourites" -> LikedVideos(vm, accent, open)
-                "hidden" -> HiddenVideos(vm, accent)
+                "others" -> {
+                    // other videos (not a movie, TV show or music video), with your hidden videos one tap away
+                    var showHidden by remember { mutableStateOf(false) }
+                    Column(Modifier.fillMaxSize()) {
+                        Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(false to "other videos", true to "hidden · ${vm.hiddenItems.value.size}").forEach { (h, l) ->
+                                Text(l, color = if (showHidden == h) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.Light,
+                                    modifier = Modifier.background(if (showHidden == h) accent else Color.White.copy(alpha = 0.06f)).tilt { showHidden = h }
+                                        .padding(horizontal = 12.dp, vertical = 6.dp))
+                            }
+                        }
+                        Box(Modifier.weight(1f)) { if (showHidden) HiddenVideos(vm, accent) else OtherVideos(vm, accent) }
+                    }
+                }
                 else -> AllVideos(vm, accent, open)
             }
         } }
-        SubPivot(listOf("all", "for you", "favourites", "hidden"), sub, accent, { if (it == "hidden") vm.hiddenItems.value.size else 0 }, compact = true) { sub = it }
+        SubPivot(listOf("all", "for you", "favourites", "others"), sub, accent, { 0 }, compact = true) { sub = it }
     }
 }
 

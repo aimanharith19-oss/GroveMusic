@@ -25,6 +25,11 @@ object TvAuto {
         "tng" to "Star Trek: The Next Generation", "ds9" to "Star Trek: Deep Space Nine", "sg1" to "Stargate SG-1", "xf" to "The X-Files",
         "fotc" to "Flight of the Conchords", "aitc" to "Arrested Development", "ad" to "Arrested Development", "sp" to "South Park")
 
+    private val plainFolders = setOf("movies", "movie", "films", "film", "videos", "video", "music", "music videos", "mtv", "clips", "download", "downloads",
+        "camera", "dcim", "whatsapp video", "whatsapp", "telegram", "telegram video", "screenrecorder", "screen recordings", "youtube", "snaptube", "vidmate",
+        "tiktok", "instagram", "facebook", "bluetooth", "shared", "temp", "new folder", "others", "other", "trailers", "documents", "pictures", "movies hd",
+        "0", "emulated", "sdcard", "storage", "media", "recordings", "edited", "export", "exports", "capcut", "inshot", "concerts", "concert", "karaoke")
+
     /** "Police Squad! Series (1982) Complete 720p" → "Police Squad!" */
     private fun clean(name: String): String = ParsedName.of(
         name.replace(Regex("""(?i)\b(the\s+)?(complete|series|tv\s*series|tv\s*show|collection|full|all\s+seasons?|seasons?\s*\d+(\s*-\s*\d+)?|s\d{1,2}(\s*-\s*s?\d{1,2})?|box\s*set)\b"""), " ")
@@ -32,26 +37,28 @@ object TvAuto {
 
     suspend fun run(ctx: Context, videos: List<Video>) {
         val p = ctx.getSharedPreferences("grove", Context.MODE_PRIVATE)
-        val cand = videos.filter { !it.parsed.isEpisode && TvPick.choice(it.id) == null }
+        // judged on the file name itself (not on an earlier guess); never videos you sorted yourself or music videos
+        fun yours(v: Video) = TvPick.choice(v.id) != null || KindPick.of(ctx, v.id) != null || MvPick.of(ctx, v.id) != null
+        val cand = videos.filter { !ParsedName.of(it.name).isEpisode && !yours(it) }
         val found = ArrayList<Pair<Video, Triple<String, Int, Int>>>()
 
         suspend fun isShow(name: String): String? {
             val n = norm(name)
             if (n.length < 2) return null
-            val seen = p.getString("tvauto3_q:$n", null)
+            val seen = p.getString("tvauto4_q:$n", null)
             if (seen != null) return seen.ifBlank { null }
             val t = runCatching { VideoMeta.show(ctx, name) }.getOrNull()
             val tn = t?.name?.let(::norm)
             // the show's name must match closely (word for word, ignoring "the", accents, a year or a country), so movies don't become shows
             fun core(x: String) = x.removePrefix("the ").replace(Regex("""\b(19|20)\d{2}\b|\b(us|uk)\b"""), "").replace(Regex("\\s+"), " ").trim()
             val ok = tn != null && (core(tn) == core(n) || (core(n).length >= 5 && (core(tn).startsWith(core(n) + " ") || core(n).startsWith(core(tn) + " "))))
-            p.edit().putString("tvauto3_q:$n", if (ok) t!!.name else "").apply()
+            p.edit().putString("tvauto4_q:$n", if (ok) t!!.name else "").apply()
             return if (ok) t!!.name else null
         }
 
         // 0. episodes whose show name online can't find ("iasip", "Police Squad! - Original 1982 … [Complete]"):
         //    try the name cleaned up, the part before " - ", then the folder names, and put them under the show's real name
-        videos.filter { it.parsed.isEpisode && TvPick.choice(it.id) == null }.groupBy { it.parsed.title }.forEach { (title, eps) ->
+        videos.filter { ParsedName.of(it.name).isEpisode && !yours(it) }.groupBy { ParsedName.of(it.name).title }.forEach { (title, eps) ->
             if (isShow(title) != null) return@forEach
             val folders = eps.map { it.folder.trimEnd('/') }.distinct()
             val tries = (listOfNotNull(short[norm(title).replace(" ", "")], clean(title), clean(title.substringBefore(" - ")), clean(title.replace(Regex("""[\[(].*?[\])]"""), " "))) +
@@ -59,12 +66,19 @@ object TvAuto {
                     .map { leaf -> clean(leaf.replace(Regex("""(?i)[\s._-]*(season|\bs)[\s._-]*\d{1,2}\b.*"""), "")) })
                 .map { it.trim() }.filter { it.length >= 2 && !it.equals(title, true) }.distinct().take(6)
             val show = tries.firstNotNullOfOrNull { isShow(it) } ?: return@forEach
-            eps.forEach { v -> found += v to Triple(show, v.parsed.season ?: 1, v.parsed.episode ?: 1) }
+            eps.forEach { v -> val f = ParsedName.of(v.name); found += v to Triple(show, f.season ?: 1, f.episode ?: 1) }
         }
 
         // 1. folders named after a show (2+ videos), or "Show/Season 2"
         cand.groupBy { it.folder }.filter { it.value.size >= 2 }.forEach { (folder, vs) ->
             val leaf = folder.trimEnd('/').substringAfterLast('/')
+            // everyday folders ("Movies", "Download", "Camera", "WhatsApp Video"…) are never a show, even if a show has that name
+            if (norm(leaf) in plainFolders || norm(leaf).startsWith("screen")) return@forEach
+            // the files must look like episodes: most carry an episode number, none look like movies (a year) or music videos
+            val numbered = vs.count { TvPick.epNumber(it.name) != null }
+            val movies = vs.count { ParsedName.of(it.name).year != null }
+            val clips = vs.count { mvNamesOf(it.name.substringBeforeLast('.')).first.isNotBlank() && TvPick.epNumber(it.name) == null }
+            if (numbered * 2 < vs.size || movies * 3 >= vs.size || clips * 3 >= vs.size) return@forEach
             val season = TvPick.seasonOf(leaf)
             val showName = if (season != null && leaf.replace(Regex("""(?i)(season|\bs)[\s._-]*\d{1,2}"""), "").isBlank())
                 folder.trimEnd('/').substringBeforeLast('/').substringAfterLast('/') else leaf.replace(Regex("""(?i)[\s._-]*(season|\bs)[\s._-]*\d{1,2}\b.*"""), "")
@@ -84,6 +98,7 @@ object TvAuto {
                 val show = if (ep != null) isShow(clean(m.groupValues[1])) else null
                 if (show != null) { found += v to Triple(show, TvPick.seasonOf(v.name) ?: TvPick.seasonOf(v.folder) ?: 1, ep!!); return@forEach }
             }
+            if (ParsedName.of(v.name).year != null) return@forEach // "Name (2015)" is a movie
             anime.find(base)?.let { m ->
                 val show = isShow(clean(m.groupValues[1]))
                 if (show != null) found += v to Triple(show, TvPick.seasonOf(v.folder) ?: 1, m.groupValues[2].toInt())
@@ -116,7 +131,7 @@ object TvAuto {
         }
         TvPick.setShow(ctx, items)
         // forget earlier "not a show" answers for this name
-        ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).edit().remove("tvauto3_q:${norm(typed)}").apply()
+        ctx.getSharedPreferences("grove", Context.MODE_PRIVATE).edit().remove("tvauto4_q:${norm(typed)}").apply()
         return official to items.size
     }
 }

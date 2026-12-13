@@ -317,8 +317,14 @@ class VideoActivity : ComponentActivity() {
         VideoMini.release(this); load(intent)
     }
 
-    /** swipe down: keep playing in GroveMedia's mini window (like YouTube) */
+    /** swipe down / down arrow: like the YouTube app, the video keeps playing in picture-in-picture over GroveMedia */
     private fun toMini() {
+        if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null) { enterPip(); return }
+        oldMini()
+    }
+
+    /** the old in-app mini window (only for phones without picture-in-picture) */
+    private fun oldMini() {
         savePos()
         exo?.removeListener(exoListener)
         runCatching { player.detachViews() }
@@ -660,7 +666,7 @@ class VideoActivity : ComponentActivity() {
             preview?.let { p -> frame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { p.at(t) } ?: frame }
         }
         LaunchedEffect(show, playing, scrub) { if (show && playing && scrub == null) { delay(3500); show = false } }
-        val swipeMini = remember { Prefs(this@VideoActivity).swipeMini }
+        val swipeMini = true // swipe down always shrinks to picture-in-picture (like YouTube)
         var downY by remember { mutableFloatStateOf(0f) }
         val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
         val cur = remember(title.value) { VideoQueue.all.firstOrNull { it.id == videoId } }
@@ -690,7 +696,7 @@ class VideoActivity : ComponentActivity() {
                 scope.launch {
                     androidx.compose.animation.core.animate(downY, if (go) screenH * 0.7f else 0f,
                         animationSpec = androidx.compose.animation.core.tween(if (go) 160 else 220)) { v, _ -> downY = v }
-                    if (go) { toMini() } else downY = 0f
+                    if (go) { toMini(); downY = 0f } else downY = 0f
                 }
             }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
@@ -782,7 +788,7 @@ class VideoActivity : ComponentActivity() {
                         .padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         // down arrow: shrink to the mini player (like YouTube); in full screen it goes back to portrait
                         Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.KeyboardArrowDown, 40, outline = false) {
-                            if (landscape) exitFull() else if (Prefs(this@VideoActivity).swipeMini) toMini() else leave()
+                            if (landscape) exitFull() else toMini()
                         }
                         Text(if (landscape) title.value.lowercase() else "", color = Color.White, fontSize = 16.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,

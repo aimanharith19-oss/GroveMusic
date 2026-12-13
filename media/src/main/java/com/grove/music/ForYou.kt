@@ -277,3 +277,23 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
         }
     }
 }
+
+
+/** "others" tab: videos that aren't a movie, TV show or music video */
+@Composable
+fun OtherVideos(vm: MusicViewModel, accent: Color) {
+    val ctx = LocalContext.current
+    val videos = vm.videos.value
+    val artists = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
+    val ver = MvPick.version.intValue + TvPick.version.intValue
+    val movies = remember(videos, ver) { VideoKinds.movieIds(ctx) }
+    val list = remember(videos, artists, ver) { videos.filter { VideoKinds.of(ctx, it, artists, movies) == "other" }.sortedByDescending { it.added } }
+    if (list.isEmpty()) { Text("no other videos — everything is sorted into movies, TV shows or MTV", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
+        items(list, key = { it.id }) { v ->
+            YtCard(v, "other", onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
+                VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
+            }
+        }
+    }
+}
