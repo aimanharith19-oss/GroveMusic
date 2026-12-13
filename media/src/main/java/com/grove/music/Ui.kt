@@ -174,8 +174,33 @@ fun rememberIntro(): Boolean {
 
 @Composable
 fun TintBackground(accent: Color, strength: Float = 0.38f) {
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
-        0f to accent.copy(alpha = strength), 0.45f to accent.copy(alpha = strength * 0.25f), 1f to Color.Black)))
+    when (Look.style.value) {
+        "apple" -> Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D)))
+        "cinema" -> Box(Modifier.fillMaxSize().background(Color.Black))
+        "fluent" -> Box(Modifier.fillMaxSize().background(Color(0xFF1B1F26)).background(Brush.radialGradient(
+            listOf(accent.copy(alpha = 0.28f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, 0f), radius = 1600f)))
+        "material" -> Box(Modifier.fillMaxSize().background(lerp(accent, Color.Black, 0.86f)))
+        else -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
+            0f to accent.copy(alpha = strength), 0.45f to accent.copy(alpha = strength * 0.25f), 1f to Color.Black)))
+    }
+}
+
+/** the app's look, picked in Settings: metro (Windows Phone, default), fluent, material (Material You), apple (Apple Music), cinema */
+object Look {
+    val style = mutableStateOf("metro")
+    fun init(ctx: android.content.Context) { style.value = ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getString("look", "metro") ?: "metro" }
+    fun set(ctx: android.content.Context, v: String) { style.value = v; ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putString("look", v).apply() }
+    val names = listOf("metro" to "windows phone", "fluent" to "fluent", "material" to "material you", "apple" to "apple music", "cinema" to "cinema")
+    /** corner rounding of pictures and cards */
+    val shape: androidx.compose.ui.graphics.Shape get() = when (style.value) {
+        "fluent" -> RoundedCornerShape(10.dp); "material" -> RoundedCornerShape(18.dp); "apple" -> RoundedCornerShape(7.dp); "cinema" -> RoundedCornerShape(4.dp)
+        else -> androidx.compose.ui.graphics.RectangleShape }
+    /** styles with a tab bar at the bottom instead of the panorama headers */
+    val bottomTabs get() = style.value == "material" || style.value == "apple"
+    fun icon(page: String) = when (page) {
+        "home" -> Icons.Rounded.Home; "music" -> Icons.Rounded.MusicNote; "videos" -> Icons.Rounded.Movie
+        "comics" -> Icons.AutoMirrored.Rounded.MenuBook; "book" -> Icons.Rounded.Book; else -> Icons.Rounded.BarChart }
+    fun title(page: String) = when (page) { "home" -> "Home"; "music" -> "Music"; "videos" -> "Videos"; "comics" -> "Comics"; "book" -> "Books"; "stats" -> "Stats"; else -> page }
 }
 
 /** A page's own picture (artist photo, poster, cover) filling the background under the accent tint. */
@@ -213,7 +238,14 @@ sealed interface Screen {
 @Composable
 fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
     var accentInt by remember { mutableIntStateOf(prefs.accent) }
-    val accent by animateColorAsState(Color(accentInt), tween(500), label = "accent")
+    // Material You takes its colour from the wallpaper; Apple Music style uses its red
+    val gctx = LocalContext.current
+    val styled = when (Look.style.value) {
+        "material" -> runCatching { gctx.getColor(android.R.color.system_accent1_400) }.getOrDefault(accentInt)
+        "apple" -> 0xFFFA2D48.toInt()
+        else -> accentInt
+    }
+    val accent by animateColorAsState(Color(styled), tween(500), label = "accent")
     val perms = remember {
         buildList {
             add(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)
@@ -661,6 +693,42 @@ fun HomeScreen(
     TintBackground(accent)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
         AnimatedVisibility(!deep, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) { Column {
+        val look = Look.style.value
+        val curPage by remember { derivedStateOf { pager.currentPage } }
+        fun goPage(i: Int) { scope.launch { pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) } }
+        when (look) {
+            "fluent" -> {
+                // Fluent: small title, rounded segmented tabs
+                Text("GroveMedia", color = White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 8.dp))
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(bottom = 6.dp)) {
+                    items(pages.size) { i ->
+                        val on = i == curPage
+                        Text(Look.title(pages[i]), color = if (on) White else Dim, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(if (on) accent.copy(alpha = 0.45f) else White.copy(alpha = 0.06f))
+                                .tilt { goPage(i) }.padding(horizontal = 14.dp, vertical = 7.dp))
+                    }
+                }
+            }
+            "material", "apple" -> {
+                // big title of the current tab; the tabs themselves sit at the bottom
+                Text(Look.title(pages[curPage]), color = White, fontSize = if (look == "apple") 34.sp else 30.sp,
+                    fontWeight = if (look == "apple") FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 10.dp))
+            }
+            "cinema" -> {
+                // cinema: bold name and simple text tabs along the top
+                Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("GROVEMEDIA", color = accent, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
+                }
+                androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(18.dp),
+                    modifier = Modifier.padding(bottom = 6.dp)) {
+                    items(pages.size) { i ->
+                        Text(Look.title(pages[i]), color = if (i == curPage) White else White.copy(alpha = 0.55f), fontSize = 15.sp,
+                            fontWeight = if (i == curPage) FontWeight.Bold else FontWeight.Normal, modifier = Modifier.tilt { goPage(i) }.padding(vertical = 4.dp))
+                    }
+                }
+            }
+            else -> {
         // panorama title: huge, light, lowercase, slides slower than the content (parallax)
         Box(Modifier.fillMaxWidth().clipToBounds()) {
             Text("grovemedia", color = White, fontSize = 84.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp,
@@ -672,6 +740,8 @@ fun HomeScreen(
         PivotHeaders(pages, pos, accent, onDrag = { dx -> pager.dispatchRawDelta(-dx * 2.2f) },
             onDragEnd = { scope.launch { pager.animateScrollToPage((pager.currentPage + pager.currentPageOffsetFraction).let { Math.round(it) }, animationSpec = tween(350, easing = WpEase)) } })
         { scope.launch { pager.animateScrollToPage(it, animationSpec = tween(450, easing = WpEase)) } }
+            }
+        }
         } }
         Box(Modifier.weight(1f).fillMaxWidth()) {
         // the web tab handles its own swipes; leave it by tapping a header
@@ -764,6 +834,23 @@ fun HomeScreen(
         }
         } // bottom overlay
         } // pages box
+        if (Look.bottomTabs && !deep) {
+            val apple = Look.style.value == "apple"
+            val curP by remember { derivedStateOf { pager.currentPage } }
+            Row(Modifier.fillMaxWidth().background(if (apple) Color(0xFF161618) else lerp(accent, Color.Black, 0.78f)).padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly) {
+                pages.forEachIndexed { i, pg ->
+                    val on = i == curP
+                    val tint = if (on) (if (apple) Color(0xFFFA2D48) else White) else White.copy(alpha = 0.55f)
+                    Column(Modifier.tilt { scope.launch { pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) } }.padding(horizontal = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally) {
+                        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on && !apple) accent.copy(alpha = 0.55f) else Color.Transparent)
+                            .padding(horizontal = 16.dp, vertical = 4.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(22.dp)) }
+                        Text(Look.title(pg), color = tint, fontSize = 11.sp)
+                    }
+                }
+            }
+        }
     }
     // Windows Phone app-bar menu: slides up from the bottom when "•••" is tapped
     AnimatedVisibility(menu, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
@@ -1890,6 +1977,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
     var askRediscover by remember { mutableStateOf(Prefs(ctx).rediscoverSkip != dayNo()) }
 
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
+        if (Look.style.value == "cinema") item { CinemaHero(vm, accent) }
         item { NowTiles(vm, conn, accent, open) }
         item { HomePicks(vm, conn, accent, open) }
         item {
@@ -2204,6 +2292,16 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("GROVEMEDIA", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
         Text("settings", color = White, fontSize = 56.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 8.dp))
+        Text("app style", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
+        val sctx = LocalContext.current
+        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
+            items(Look.names.size) { i ->
+                val (k, label) = Look.names[i]
+                val on = Look.style.value == k
+                Text(label, color = White, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Light,
+                    modifier = Modifier.background(if (on) accent else White.copy(alpha = 0.08f)).tilt { Look.set(sctx, k) }.padding(horizontal = 14.dp, vertical = 9.dp))
+            }
+        }
         Text("accent colour", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         Accents.chunked(5).forEach { row ->
             Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -2486,7 +2584,7 @@ fun SettingItem(title: String, sub: String, onClick: () -> Unit) {
 
 @Composable
 fun Art(uri: Uri?, accent: Color, modifier: Modifier) {
-    Box(modifier.background(accent), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(Look.shape).background(accent), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.MusicNote, null, tint = White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.4f))
         if (uri != null) AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
@@ -3193,8 +3291,14 @@ fun ArtistScreen(name: String, vm: MusicViewModel, conn: PlayerConnection, accen
 
 @Composable
 fun SectionLabel(text: String, accent: Color, modifier: Modifier = Modifier) {
-    Text(text.uppercase(), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
-        modifier = modifier.padding(top = 10.dp, bottom = 8.dp))
+    when (Look.style.value) {
+        "apple", "cinema", "material" -> Text(text.replaceFirstChar { it.uppercase() }, color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            modifier = modifier.padding(top = 12.dp, bottom = 8.dp))
+        "fluent" -> Text(text.replaceFirstChar { it.uppercase() }, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
+            modifier = modifier.padding(top = 12.dp, bottom = 8.dp))
+        else -> Text(text.uppercase(), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+            modifier = modifier.padding(top = 10.dp, bottom = 8.dp))
+    }
 }
 
 /** Full discography from the internet; releases you don't have are dimmed and tagged. */
@@ -3458,5 +3562,32 @@ fun VideoAudioBar(accent: Color) {
             modifier = Modifier.size(40.dp).tilt { VideoNow.send(ctx, VideoService.ACT_TOGGLE) }.padding(6.dp))
         Icon(Icons.Rounded.SkipNext, "next", tint = White, modifier = Modifier.size(40.dp).tilt { VideoNow.send(ctx, VideoActivity.ACT_NEXT) }.padding(6.dp))
         Icon(Icons.Rounded.Close, "stop", tint = White, modifier = Modifier.size(40.dp).tilt { VideoNow.send(ctx, VideoActivity.ACT_STOP) }.padding(6.dp))
+    }
+}
+
+
+/** cinema style: a big picture of the video you watched last (or a random one) with a play button, like Netflix */
+@Composable
+fun CinemaHero(vm: MusicViewModel, accent: Color) {
+    val ctx = LocalContext.current
+    val videos = vm.videos.value
+    LaunchedEffect(Unit) { if (videos.isEmpty()) vm.loadVideos() }
+    val v = remember(videos) {
+        val pos = ctx.getSharedPreferences("video_pos", android.content.Context.MODE_PRIVATE)
+        videos.filter { pos.getLong(it.id.toString(), 0) > 5000 }.maxByOrNull { it.added } ?: videos.randomOrNull()
+    } ?: return
+    Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).padding(bottom = 14.dp).clip(Look.shape)) {
+        VideoPoster(v, Modifier.matchParentSize())
+        Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.4f to Color.Transparent, 1f to Color.Black.copy(alpha = 0.85f))))
+        Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
+            Text(v.parsed.title.ifBlank { v.name.substringBeforeLast('.') }, color = White, fontSize = 24.sp, fontWeight = FontWeight.Bold, maxLines = 2)
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.clip(RoundedCornerShape(4.dp)).background(White).tilt { VideoActivity.open(ctx, v, VideoQueue.label(v)) }
+                    .padding(horizontal = 18.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(20.dp))
+                    Text("Play", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 4.dp))
+                }
+            }
+        }
     }
 }
