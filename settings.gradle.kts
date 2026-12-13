@@ -34,6 +34,7 @@ enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")
 rootProject.name = "GroveMedia"
 include(":app")
 include(":media")
+include(":carvideo")
 include(":baseline-profile")
 include(":core-metadata")
 include(":core:archive")

@@ -8,9 +8,6 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="androidx.car.app.NAVIGATION_TEMPLATES" />
-    <uses-permission android:name="androidx.car.app.ACCESS_SURFACE" />
-    <uses-permission android:name="com.google.android.gms.permission.CAR_SPEED" />
     <uses-permission android:name="android.permission.INTERNET" />
 
     <!-- app-wide label/icon live in the host app's manifest -->
@@ -779,14 +776,7 @@
         </service>
         <!-- Android Auto: Grove shows up as a media app in the car -->
         <meta-data android:name="com.google.android.gms.car.application" android:resource="@xml/automotive_app_desc" />
-        <!-- videos in Android Auto (picture only while parked) -->
-        <meta-data android:name="androidx.car.app.minCarApiLevel" android:value="1" />
-        <service android:name=".CarVideoService" android:exported="true" android:label="GroveMedia video">
-            <intent-filter>
-                <action android:name="androidx.car.app.CarAppService" />
-                <category android:name="androidx.car.app.category.NAVIGATION" />
-            </intent-filter>
-        </service>
+
         <provider android:name=".ArtProvider" android:authorities="com.grove.music.art" android:exported="true" />
         <!-- simple overall stats for Grove Launcher's feed card (only Grove Launcher may read them) -->
         <provider android:name=".MediaStatsProvider" android:authorities="com.grove.music.mediastats" android:exported="true" />
