@@ -49,6 +49,7 @@ import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -307,7 +308,7 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Close, "cancel", tint = Color.White, modifier = Modifier.size(40.dp).tilt { close() }.padding(8.dp))
             Text("edit", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 6.dp))
-            Icon(Icons.AutoMirrored.Rounded.Undo, "undo", tint = if (history.isEmpty()) Color.Gray else Color.White,
+            Icon(Icons.Rounded.Undo, "undo", tint = if (history.isEmpty()) Color.Gray else Color.White,
                 modifier = Modifier.size(40.dp).tilt { history.removeLastOrNull()?.let { edit = it } }.padding(8.dp))
             Text(if (saving) "saving…" else "save copy", color = Color.White, fontSize = 15.sp, modifier = Modifier.background(accent).tilt {
                 if (saving) return@tilt
@@ -401,4 +402,4 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
     }
 }
 
-private fun kotlinx.coroutines.CoroutineScope.launch2(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) = kotlinx.coroutines.launch(block = block)
+private fun kotlinx.coroutines.CoroutineScope.launch2(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) { launch(block = block) }

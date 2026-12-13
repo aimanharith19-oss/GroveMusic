@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.launch
 import java.util.Calendar
 import androidx.compose.runtime.saveable.rememberSaveable
 
@@ -125,7 +126,7 @@ fun PhotosPage(accent: Color) {
     }
 }
 
-private fun kotlinx.coroutines.CoroutineScope.launchLoad(ctx: Context) = kotlinx.coroutines.launch { PhotoRepo.load(ctx) }
+private fun kotlinx.coroutines.CoroutineScope.launchLoad(ctx: Context) { launch { PhotoRepo.load(ctx) } }
 
 /** grid of pictures by day; pinch with two fingers to change the size; long-press to select */
 @Composable
