@@ -154,7 +154,7 @@ private val avatarCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
 /** big YouTube card: picture, then avatar + title + channel · type · when added */
 @Composable
-fun YtCard(v: Video, kind: String, onLong: () -> Unit, onClick: () -> Unit) {
+fun YtCard(v: Video, kind: String, onLong: () -> Unit, why: String? = null, onClick: () -> Unit) {
     val (t, ch) = videoLines(v, kind)
     Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 10.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
@@ -169,6 +169,7 @@ fun YtCard(v: Video, kind: String, onLong: () -> Unit, onClick: () -> Unit) {
                 Text(t.lowercase(), color = W, fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOf(ch, VideoKinds.label(kind), videoAgo(v.added * 1000)).filter { it.isNotBlank() }.distinct().joinToString(" · "),
                     color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (why != null) Text(why.lowercase(), color = D, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -188,8 +189,19 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
     val ver = MvPick.version.intValue + TvPick.version.intValue
     val movies = remember(videos, ver) { VideoKinds.movieIds(ctx) }
     val kinds = remember(videos, artists, ver) { videos.associate { it.id to VideoKinds.of(ctx, it, artists, movies) } }
-    val mix = remember(videos, seed) { forYouMix(ctx, videos, seed) }
-    val shown = remember(mix, chip, kinds) { if (chip == "all") mix else mix.filter { kinds[it.id] == chip } }
+    // ranked by the recommender (learns from what you finish or skip); a TV show shows a few episodes, not all
+    val picks = remember(videos, seed, kinds) {
+        val ranked = Recommender.rank(ctx, videos, kinds, seed)
+        val perShow = HashMap<String, Int>()
+        ranked.filter { p -> !p.v.parsed.isEpisode || (perShow.merge(p.v.parsed.title.lowercase(), 1, Int::plus) ?: 0) <= 3 }
+    }
+    val why = remember(picks) { picks.associate { it.v.id to it.why } }
+    val mix = remember(picks) { picks.map { it.v } }
+    val shown = remember(mix, chip, kinds) { (if (chip == "all") mix else mix.filter { kinds[it.id] == chip }).filterNot { Recommender.isShort(it) && chip == "all" } }
+    val shorts = remember(mix) { mix.filter { Recommender.isShort(it) }.take(30) }
+    val pos = remember(videos) { ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE) }
+    val cont = remember(videos, seed) { videos.filter { pos.getLong(it.id.toString(), 0) > 5000 }.sortedByDescending { WatchLog.all(ctx)[it.id]?.last ?: 0 }.take(12) }
+    val fresh = remember(videos) { videos.sortedByDescending { it.added }.take(12) }
     val list = rememberLazyListState()
     LaunchedEffect(seed, chip) { list.scrollToItem(0) }
     LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
@@ -207,10 +219,39 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
                 }
             }
         }
+        if (chip == "all" && shorts.isNotEmpty()) item {
+            Text("shorts", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                items(shorts.size) { i -> val v = shorts[i]
+                    Box(Modifier.width(110.dp).aspectRatio(9f / 16f).clip(Look.shape).tilt { ShortsActivity.open(ctx, shorts, i) }) {
+                        VideoPoster(v, Modifier.matchParentSize())
+                        Text(videoLines(v, kinds[v.id] ?: "other").first.lowercase(), color = W, fontSize = 12.sp, maxLines = 2,
+                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).padding(6.dp))
+                    }
+                }
+            }
+        }
+        @Composable fun Shelf(title: String, list: List<Video>) {
+            Text(title, color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
+                items(list.size) { i -> val v = list[i]
+                    Column(Modifier.width(170.dp).tilt { VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Look.shape)) {
+                            VideoThumb(v, Modifier.matchParentSize(), mv = kinds[v.id] == "mtv"); WatchBar(v, Modifier.align(Alignment.BottomStart))
+                        }
+                        Text(videoLines(v, kinds[v.id] ?: "other").first.lowercase(), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(top = 4.dp))
+                    }
+                }
+            }
+        }
+        if (chip == "all" && cont.isNotEmpty()) item { Shelf("continue watching", cont) }
+        if (chip == "all" && fresh.isNotEmpty()) item { Shelf("new on your phone", fresh) }
+        if (chip == "all" && shown.isNotEmpty()) item { Text("recommended", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp)) }
         if (shown.isEmpty()) item { Text(if (videos.isEmpty()) "no videos found on your phone" else "nothing here yet", color = D, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
         items(shown, key = { it.id }) { v ->
             val k = kinds[v.id] ?: "other"
-            YtCard(v, k, onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
+            YtCard(v, k, onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }, why = why[v.id]) {
                 VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
             }
         }
@@ -296,4 +337,90 @@ fun OtherVideos(vm: MusicViewModel, accent: Color) {
             }
         }
     }
+}
+
+/**
+ * What you watch, kept on the phone only: per video how often it was played, how far, when, and whether it was skipped.
+ * The "for you" recommendations learn from it.
+ */
+object WatchLog {
+    data class Entry(val plays: Int, val best: Float, val last: Long, val skips: Int, val hours: Int)
+    private fun p(ctx: Context) = ctx.getSharedPreferences("watchlog", Context.MODE_PRIVATE)
+    @Volatile private var cache: Map<Long, Entry>? = null
+
+    fun record(ctx: Context, id: Long, posMs: Long, lenMs: Long) {
+        if (id == 0L || lenMs <= 0) return
+        val e = all(ctx)[id] ?: Entry(0, 0f, 0, 0, 0)
+        val frac = (posMs.toFloat() / lenMs).coerceIn(0f, 1f)
+        val skipped = frac < 0.15f && posMs < 90_000
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val n = Entry(e.plays + 1, maxOf(e.best, frac), System.currentTimeMillis(), e.skips + if (skipped) 1 else 0, e.hours or (1 shl hour))
+        p(ctx).edit().putString("$id", "${n.plays}|${n.best}|${n.last}|${n.skips}|${n.hours}").apply()
+        cache = null
+    }
+
+    fun all(ctx: Context): Map<Long, Entry> = cache ?: p(ctx).all.mapNotNull { (k, v) ->
+        val id = k.toLongOrNull() ?: return@mapNotNull null
+        val f = (v as? String)?.split('|') ?: return@mapNotNull null
+        if (f.size < 5) return@mapNotNull null
+        id to Entry(f[0].toIntOrNull() ?: 0, f[1].toFloatOrNull() ?: 0f, f[2].toLongOrNull() ?: 0, f[3].toIntOrNull() ?: 0, f[4].toIntOrNull() ?: 0)
+    }.toMap().also { cache = it }
+}
+
+/**
+ * The recommender. Every video gets a score from what you've watched:
+ *  - which kinds (MTV / movies / TV / other), artists, shows and folders you finish → those go up; ones you keep skipping → down
+ *  - videos you've already finished drop a lot (but favourites come back now and then); half-watched ones go up
+ *  - things you watch at this time of day go up a little; new videos on the phone get a small boost
+ *  - a pinch of randomness so the feed isn't the same every time
+ */
+object Recommender {
+    data class Pick(val v: Video, val kind: String, val score: Double, val why: String?)
+
+    fun rank(ctx: Context, all: List<Video>, kinds: Map<Long, String>, seed: Long): List<Pick> {
+        val log = WatchLog.all(ctx)
+        val byId = all.associateBy { it.id }
+        val hour = java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
+        val now = System.currentTimeMillis()
+        // learn tastes: sum of "liked" (finished) minus "skipped" per kind / artist / show / folder
+        val kindW = HashMap<String, Double>(); val artistW = HashMap<String, Double>(); val showW = HashMap<String, Double>(); val folderW = HashMap<String, Double>()
+        val lastLiked = ArrayList<Pair<Video, Long>>()
+        log.forEach { (id, e) ->
+            val v = byId[id] ?: return@forEach
+            val k = kinds[id] ?: "other"
+            val w = e.best * 2.0 * minOf(e.plays, 4) - e.skips * 1.5
+            kindW.merge(k, w, Double::plus)
+            if (k == "mtv") mvNames(v).first.lowercase().takeIf { it.isNotBlank() }?.let { artistW.merge(it, w, Double::plus) }
+            if (v.parsed.isEpisode) showW.merge(v.parsed.title.lowercase(), w, Double::plus)
+            folderW.merge(v.folder, w * 0.5, Double::plus)
+            if (e.best > 0.6f) lastLiked += v to e.last
+        }
+        val rnd = java.util.Random(seed)
+        val recent = lastLiked.sortedByDescending { it.second }.take(3).map { it.first }
+        return all.map { v ->
+            val k = kinds[v.id] ?: "other"
+            val e = log[v.id]
+            var s = rnd.nextDouble() * 1.2
+            s += (kindW[k] ?: 0.0).coerceIn(-6.0, 12.0) * 0.25
+            if (k == "mtv") s += (artistW[mvNames(v).first.lowercase()] ?: 0.0).coerceIn(-6.0, 10.0) * 0.4
+            if (v.parsed.isEpisode) s += (showW[v.parsed.title.lowercase()] ?: 0.0).coerceIn(-6.0, 10.0) * 0.4
+            s += (folderW[v.folder] ?: 0.0).coerceIn(-4.0, 6.0) * 0.15
+            if (e != null) {
+                if (e.best in 0.05f..0.9f) s += 1.5                      // half-watched: carry on
+                if (e.best > 0.9f) s -= if (k == "mtv") 0.8 else 3.0         // finished (music videos are fine to replay)
+                s -= e.skips * 0.8
+                if (e.hours and (1 shl hour) != 0) s += 0.4               // you watch this at this time of day
+                if (now - e.last < 6 * 3_600_000L) s -= 1.0               // just watched
+            } else s += 0.3                                               // never watched: a little curiosity
+            if (now / 1000 - v.added < 14 * 86_400) s += 0.6              // new on the phone
+            val why = recent.firstOrNull { r -> r.id != v.id && (
+                (k == "mtv" && kinds[r.id] == "mtv" && mvNames(r).first.equals(mvNames(v).first, true) && mvNames(v).first.isNotBlank()) ||
+                (v.parsed.isEpisode && r.parsed.isEpisode && r.parsed.title.equals(v.parsed.title, true)) ||
+                (kinds[r.id] == k && r.folder == v.folder)) }?.let { "because you watched ${videoLines(it, kinds[it.id] ?: "other").first}" }
+            Pick(v, k, s + if (why != null) 0.8 else 0.0, why)
+        }.sortedByDescending { it.score }
+    }
+
+    /** short or portrait clips for the shorts row */
+    fun isShort(v: Video) = v.duration in 1..75_000 || (v.h > v.w && v.duration in 1..240_000)
 }

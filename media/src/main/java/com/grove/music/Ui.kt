@@ -200,8 +200,8 @@ object Look {
     val bottomTabs get() = style.value == "material" || style.value == "apple"
     fun icon(page: String) = when (page) {
         "home" -> Icons.Rounded.Home; "music" -> Icons.Rounded.MusicNote; "videos" -> Icons.Rounded.Movie
-        "comics" -> Icons.AutoMirrored.Rounded.MenuBook; "book" -> Icons.Rounded.Book; else -> Icons.Rounded.BarChart }
-    fun title(page: String) = when (page) { "home" -> "Home"; "music" -> "Music"; "videos" -> "Videos"; "comics" -> "Comics"; "book" -> "Books"; "stats" -> "Stats"; else -> page }
+        "comics" -> Icons.AutoMirrored.Rounded.MenuBook; "book" -> Icons.Rounded.Book; "photos" -> Icons.Rounded.Photo; else -> Icons.Rounded.BarChart }
+    fun title(page: String) = when (page) { "home" -> "Home"; "music" -> "Music"; "videos" -> "Videos"; "comics" -> "Comics"; "book" -> "Books"; "photos" -> "Photos"; "stats" -> "Stats"; else -> page }
 }
 
 /** A page's own picture (artist photo, poster, cover) filling the background under the accent tint. */
@@ -251,6 +251,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
         buildList {
             add(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_VIDEO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_IMAGES)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
             if (Build.VERSION.SDK_INT < 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }.toTypedArray()
@@ -626,7 +627,7 @@ fun HomeScreen(
     open: (Screen) -> Unit, askPerms: () -> Unit,
 ) {
     // short top level; music keeps its own sections inside (songs, artists, albums…)
-    val pages = listOf("home", "music", "videos", "comics", "book", "stats")
+    val pages = listOf("home", "music", "videos", "photos", "comics", "book", "stats")
     val pager = rememberPagerState(initialPage = UiMemory.page.coerceIn(0, pages.size - 1)) { pages.size }
     LaunchedEffect(pager) { snapshotFlow { pager.currentPage }.collect { UiMemory.page = it } }
     val goto = HomeNav.goto.value
@@ -805,6 +806,7 @@ fun HomeScreen(
                 "videos" -> VideosPage(vm, accent, open)
                 "comics" -> ComicsPage(accent)
                 "book" -> key(BookBridge.tick.intValue) { BookBridge.embed?.invoke("book", Modifier.fillMaxSize()) }
+                "photos" -> PhotosPage(accent)
                 "stats" -> StatsPage(vm, accent)
             }
             }
@@ -2303,6 +2305,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
                     modifier = Modifier.background(if (on) accent else White.copy(alpha = 0.08f)).tilt { Look.set(sctx, k) }.padding(horizontal = 14.dp, vertical = 9.dp))
             }
         }
+        OrganizeVideos(vm, accent)
         Text("accent colour", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         Accents.chunked(5).forEach { row ->
             Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

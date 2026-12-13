@@ -493,6 +493,7 @@ class VideoActivity : ComponentActivity() {
         StatsLog.recordWatch(this, watchStart, videoId, watched); watched = 0; watchStart = System.currentTimeMillis()
         val t = pTime; val len = pLen
         val done = len > 0 && t > len - 30_000
+        WatchLog.record(this, videoId, t, len)
         getSharedPreferences("video_pos", MODE_PRIVATE).edit().apply {
             if (done) remove(videoId.toString()) else putLong(videoId.toString(), t)
         }.apply()
