@@ -93,7 +93,8 @@ class VideoActivity : ComponentActivity() {
         set(v) { vlc(Unit) { val e = exo; if (e != null) e.seekTo(v) else player.time = v } }
     private val pLen: Long get() = vlc(0L) { exo?.let { e -> e.duration.takeIf { it > 0 } ?: 0L } ?: player.length }
     private val pPlaying: Boolean get() = vlc(false) { exo?.isPlaying ?: player.isPlaying }
-    private fun pPlay() = vlc(Unit) { val e = exo; if (e != null) e.play() else player.play() }
+    // a video starting pauses the music (only one plays at a time)
+    private fun pPlay() = vlc(Unit) { PlaybackService.pauseMusic(); val e = exo; if (e != null) e.play() else player.play() }
     private fun pPause() = vlc(Unit) { val e = exo; if (e != null) e.pause() else player.pause() }
     private fun pStop() = vlc(Unit) { val e = exo; if (e != null) e.stop() else player.stop() }
     private var pfd: ParcelFileDescriptor? = null
@@ -210,6 +211,7 @@ class VideoActivity : ComponentActivity() {
                 VideoService.ACT_TOGGLE -> toggle()
                 ACT_AUDIO -> goAudioOnly()
                 ACT_STOP -> { pStop(); finish() }
+                ACT_PAUSE -> if (pPlaying) { pPause(); refresh() }
                 ACT_NEXT -> playNextEpisode()
             }
         }
@@ -240,6 +242,7 @@ class VideoActivity : ComponentActivity() {
     companion object {
         const val ACT_AUDIO = "grove.video.AUDIO"
         const val ACT_STOP = "grove.video.STOP"
+        const val ACT_PAUSE = "grove.video.PAUSE"
         const val ACT_NEXT = "grove.video.NEXT"
         var current: VideoActivity? = null
         /** play anything VLC can open from the internet: http(s) files, HLS (.m3u8), DASH, RTSP, RTMP, IPTV… */
@@ -295,11 +298,11 @@ class VideoActivity : ComponentActivity() {
         }
         player.setEventListener { e ->
             if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) vlcSize() }
-            if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 2500)
+            if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 1800)
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
         }
-        val f = android.content.IntentFilter().apply { addAction(VideoService.ACT_TOGGLE); addAction(ACT_AUDIO); addAction(ACT_STOP); addAction(ACT_NEXT) }
+        val f = android.content.IntentFilter().apply { addAction(VideoService.ACT_TOGGLE); addAction(ACT_AUDIO); addAction(ACT_STOP); addAction(ACT_NEXT); addAction(ACT_PAUSE) }
         registerReceiver(pipReceiver, f, RECEIVER_NOT_EXPORTED)
         if (mini != null) {
             videoId = mini.videoId; title.value = mini.title; vw = mini.w; vh = mini.h; hw.value = mini.exo != null
@@ -336,6 +339,16 @@ class VideoActivity : ComponentActivity() {
         @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
     }
 
+    private fun hwCanDecode(uri: Uri): Boolean = runCatching {
+        val ex = android.media.MediaExtractor()
+        try {
+            ex.setDataSource(this, uri, null)
+            val f = (0 until ex.trackCount).map { ex.getTrackFormat(it) }.firstOrNull { it.getString(android.media.MediaFormat.KEY_MIME)?.startsWith("video/") == true }
+                ?: return@runCatching true
+            android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).findDecoderForFormat(f) != null
+        } finally { ex.release() }
+    }.getOrDefault(true)
+
     private var stallTried = 0L
     private fun stallCheck(id: Long, path: String?) {
         if (dead || id != videoId || exo != null || stallTried == id) return
@@ -355,7 +368,8 @@ class VideoActivity : ComponentActivity() {
         videoId = i.getLongExtra("id", 0)
         vw = i.getIntExtra("w", 16).coerceAtLeast(1); vh = i.getIntExtra("h", 9).coerceAtLeast(1)
         title.value = i.getStringExtra("title").orEmpty()
-        if (i.getBooleanExtra("hw", false) && videoId != 0L) {
+        if (i.getBooleanExtra("hw", false) && videoId != 0L &&
+            hwCanDecode(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId))) {
             if (exo == null) {
                 player.stop()
                 exo = androidx.media3.exoplayer.ExoPlayer.Builder(this, androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true))
@@ -412,7 +426,9 @@ class VideoActivity : ComponentActivity() {
             if (dead || id != videoId) { fd?.close(); return@launch }
             pfd?.close(); pfd = fd
             retried = false; vouts = 0
-            mk = { (pfd?.let { Media(lib, it.fileDescriptor) } ?: Media(lib, Uri.fromFile(java.io.File(path!!)))).apply { setHWDecoderEnabled(true, false) } }
+            // can the phone's video chip decode this file? (AV1 / some HEVC can't on many phones → software, else only sound plays)
+            val chipOk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { hwCanDecode(uri) }
+            mk = { (pfd?.let { Media(lib, it.fileDescriptor) } ?: Media(lib, Uri.fromFile(java.io.File(path!!)))).apply { setHWDecoderEnabled(chipOk, false) } }
             vlc(Unit) { player.setVideoTrackEnabled(true) }
             // still stuck at 0:00 after a few seconds: try again by its path with software decoding
             handler.postDelayed({ stallCheck(id, path) }, 4500)
@@ -479,9 +495,10 @@ class VideoActivity : ComponentActivity() {
             retried = true
             val t = pTime
             val m = mk?.invoke() ?: return
-            m.addOption(":no-mediacodec-dr")
+            // the phone's video chip can't decode this file (e.g. AV1 or 10-bit HEVC): decode it in software instead
+            m.setHWDecoderEnabled(false, false); m.addOption(":no-mediacodec-dr")
             player.media = m; m.release(); pPlay(); pTime = t
-            android.widget.Toast.makeText(this, "switched to compatible video mode", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "switched to software decoding (this video's format isn't supported by the phone's chip)", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -702,7 +719,7 @@ class VideoActivity : ComponentActivity() {
             }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
         Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceAtLeast(16f / 9f).let { if (videoRatio.floatValue < 1f) 1f else it }) else Modifier.fillMaxSize()).background(Color.Black).graphicsLayer {
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black).graphicsLayer {
             val sc = 1f - f * 0.55f
             scaleX = sc; scaleY = sc
             transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
@@ -733,9 +750,10 @@ class VideoActivity : ComponentActivity() {
                     player.attachViews(l, null, true, false)
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.fillMaxSize().onSizeChanged {
+                } }, Modifier.fillMaxSize().onSizeChanged { sz ->
                     // the box changed size (portrait list ⇄ full screen): make VLC fill the new box, not keep the old picture size
                     handler.postDelayed({ vlc(Unit) {
+                        if (sz.width > 0 && sz.height > 0) runCatching { player.vlcVout.setWindowSize(sz.width, sz.height) }
                         val sc = player.videoScale
                         player.videoScale = MediaPlayer.ScaleType.SURFACE_ORIGINAL
                         player.videoScale = if (sc == MediaPlayer.ScaleType.SURFACE_ORIGINAL) MediaPlayer.ScaleType.SURFACE_BEST_FIT else sc
@@ -853,7 +871,9 @@ class VideoActivity : ComponentActivity() {
         val watched = remember { getSharedPreferences("grove", MODE_PRIVATE).getStringSet("watched_eps", emptySet()) ?: emptySet() }
         val movies = remember { VideoKinds.movieIds(ctx) }
         val kind = remember(curV.id) { VideoKinds.of(ctx, curV, emptySet(), movies) }
-        val (title, channel) = remember(curV.id) { videoLines(curV, kind) }
+        val (title0, channel) = remember(curV.id) { videoLines(curV, kind) }
+        val curEp = if (curV.parsed.isEpisode) rememberEpName(curV) else null
+        val title = if (curEp != null) "${curV.parsed.title} · S%02dE%02d · %s".format(curV.parsed.season ?: 0, curV.parsed.episode ?: 0, curEp) else title0
         val favKey = "v:${curV.id}"
         var liked by remember(curV.id) { mutableStateOf(favKey in Prefs(ctx).videoFavs) }
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = modifier.fillMaxWidth().navigationBarsPadding()) {
@@ -906,7 +926,8 @@ class VideoActivity : ComponentActivity() {
                         Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et.lowercase(),
                             color = if (now) accent else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
-                        Text(if (isShow) e.name.substringBeforeLast('.') else "$ech · ${VideoKinds.label(ek)}", color = Color.White.copy(alpha = 0.6f),
+                        val epn = if (isShow) rememberEpName(e) else null
+                        Text(if (isShow) (epn ?: e.name.substringBeforeLast('.')) else "$ech · ${VideoKinds.label(ek)}", color = Color.White.copy(alpha = 0.6f),
                             fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (e.id.toString() in watched && !now) Text("watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
                     }

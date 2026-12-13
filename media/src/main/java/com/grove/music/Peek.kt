@@ -95,6 +95,7 @@ object Peek {
             actions = listOfNotNull(
                 conn?.let { c -> "play" to { c.playSongs(listOf(s), 0) } },
                 "add to playlist" to { add(listOf(s.id)) },
+                "delete" to { Deleter.ask("song", listOf(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id))) },
             ),
         ))
     }
@@ -126,7 +127,8 @@ object Peek {
                 listOf((if (pos > 5000) "resume" else "play") to open,
                     (if (mv) "not MTV" else "MTV") to { MvPick.set(ctx, v.id, !mv) },
                     "TV show…" to { TvPick.ask.value = v }, "movie" to { markMovie(ctx, v) }, "other" to { markOther(ctx, v) }) +
-                    (if (v.parsed.isEpisode) listOf("not TV" to { TvPick.setNot(ctx, listOf(v)) }) else emptyList())
+                    (if (v.parsed.isEpisode) listOf("not TV" to { TvPick.setNot(ctx, listOf(v)) }) else emptyList()) +
+                    listOf("delete" to { Deleter.ask("video", listOf(v.uri)) })
             },
         ))
     }

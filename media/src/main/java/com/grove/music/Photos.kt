@@ -158,8 +158,14 @@ fun PhotoTimeline(photos: List<Photo>, accent: Color, header: (@Composable () ->
                     .putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(uris)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "share")) } })
             Text("♥", color = White, fontSize = 18.sp, modifier = Modifier.tilt {
                 runCatching { favL.launch(IntentSenderRequest.Builder(MediaStore.createFavoriteRequest(ctx.contentResolver, uris, true).intentSender).build()) } })
-            Text("delete", color = White, modifier = Modifier.tilt {
-                runCatching { trash.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, uris, true).intentSender).build()) } })
+            var warn by remember { mutableStateOf(false) }
+            Text("delete", color = White, modifier = Modifier.tilt { warn = true })
+            if (warn) androidx.compose.material3.AlertDialog(onDismissRequest = { warn = false }, containerColor = Color(0xFF1E2228),
+                title = { Text("delete ${uris.size} photo${if (uris.size > 1) "s" else ""}?", color = White) },
+                text = { Text("They go to recently deleted (in more) for 30 days, then they're gone for good.", color = Dim) },
+                confirmButton = { Text("delete", color = Color(0xFFFF6B6B), modifier = Modifier.tilt { warn = false
+                    runCatching { trash.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, uris, true).intentSender).build()) } }.padding(10.dp)) },
+                dismissButton = { Text("cancel", color = White, modifier = Modifier.tilt { warn = false }.padding(10.dp)) })
             Text("✕", color = White, modifier = Modifier.tilt { selected = emptySet() })
         }
         LazyVerticalGrid(GridCells.Fixed(cols), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp),

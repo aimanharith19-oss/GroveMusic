@@ -334,6 +334,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
             BackHandler(Peek.shown.value != null) { Peek.shown.value = null }
             PeekOverlay(accent)
             TvNameDialog(vm, accent)
+            DeleteHost(vm, accent)
         }
         }
     }
@@ -680,6 +681,7 @@ fun HomeScreen(
     // the small player bar slides away while scrolling down and comes back when scrolling up
     var barShown by remember { mutableStateOf(true) }
     var barH by remember { mutableIntStateOf(0) }
+    var titleW by remember { mutableIntStateOf(0) }
     LaunchedEffect(pager.currentPage) { barShown = true }
     val barScroll = remember { object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
         override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
@@ -736,7 +738,9 @@ fun HomeScreen(
             Text("grovemedia", color = nowColor(conn) ?: White, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
-                    .graphicsLayer { translationX = -pos() * 70.dp.toPx() }
+                    .onSizeChanged { titleW = it.width }
+                    // pans across all the tabs: by the last tab the title has slid about half its width (it never leaves the screen)
+                    .graphicsLayer { translationX = -pos() / (pages.size - 1).coerceAtLeast(1) * titleW * 0.5f }
                     .padding(start = 12.dp, top = 4.dp))
         }
         PivotHeaders(pages, pos, accent, onDrag = { dx -> pager.dispatchRawDelta(-dx * 2.2f) },
@@ -812,7 +816,7 @@ fun HomeScreen(
             }
         }
         }
-        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().onSizeChanged { barH = it.height }) {
         val undo = vm.lastHidden.value
         if (undo != null && !deep) {
             LaunchedEffect(undo) { kotlinx.coroutines.delay(5000); if (vm.lastHidden.value == undo) vm.lastHidden.value = null }
@@ -827,7 +831,7 @@ fun HomeScreen(
             val onHome by remember { derivedStateOf { pages[pager.currentPage] == "home" } }
             val mini = conn.current.value != null && !onHome
             val hide = 0f // the player bar always stays (it used to slide away while scrolling)
-            Box(Modifier.fillMaxWidth().onSizeChanged { if (it.height > barH) barH = it.height }
+            Box(Modifier.fillMaxWidth()
                 .graphicsLayer { translationY = hide * size.height; alpha = 1f - hide }) {
                 androidx.compose.animation.Crossfade(mini, animationSpec = tween(200), label = "bar") { m ->
                     if (m) MiniPlayer(conn, accent, onMore = { menu = !menu }, onSearch = { open(Screen.Search) }) { open(Screen.Playing) }
@@ -835,8 +839,6 @@ fun HomeScreen(
                 }
             }
         }
-        } // bottom overlay
-        } // pages box
         if (Look.bottomTabs && !deep) {
             val apple = Look.style.value == "apple"
             val curP by remember { derivedStateOf { pager.currentPage } }
@@ -844,16 +846,21 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly) {
                 pages.forEachIndexed { i, pg ->
                     val on = i == curP
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     val tint = if (on) (if (apple) Color(0xFFFA2D48) else White) else White.copy(alpha = 0.55f)
-                    Column(Modifier.tilt { scope.launch { pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) } }.padding(horizontal = 4.dp),
+                    Column(Modifier.tilt { scope.launch { pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) } },
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on && !apple) accent.copy(alpha = 0.55f) else Color.Transparent)
-                            .padding(horizontal = 16.dp, vertical = 4.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(22.dp)) }
-                        Text(Look.title(pg), color = tint, fontSize = 11.sp)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(22.dp)) }
+                        Text(Look.title(pg), color = tint, fontSize = 10.sp, maxLines = 1)
+                    }
                     }
                 }
             }
         }
+        } // bottom overlay
+        } // pages box
+
     }
     // Windows Phone app-bar menu: slides up from the bottom when "•••" is tapped
     AnimatedVisibility(menu, enter = fadeIn(tween(200)), exit = fadeOut(tween(200))) {
@@ -2306,6 +2313,14 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
             }
         }
         OrganizeVideos(vm, accent)
+        Column(Modifier.padding(vertical = 10.dp)) {
+            Text("delete files", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+            Text("pick many songs or videos and remove them from your phone (asks first)", color = Dim, fontSize = 14.sp)
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("songs", "videos").forEach { k -> Text(k, color = White, fontSize = 15.sp,
+                    modifier = Modifier.background(Color(0xFF8A2020)).tilt { Deleter.bulk.value = k }.padding(horizontal = 14.dp, vertical = 8.dp)) }
+            }
+        }
         Text("accent colour", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         Accents.chunked(5).forEach { row ->
             Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

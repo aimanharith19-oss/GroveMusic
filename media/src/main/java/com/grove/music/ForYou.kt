@@ -155,7 +155,9 @@ private val avatarCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
 /** big YouTube card: picture, then avatar + title + channel · type · when added */
 @Composable
 fun YtCard(v: Video, kind: String, onLong: () -> Unit, why: String? = null, onClick: () -> Unit) {
-    val (t, ch) = videoLines(v, kind)
+    val (t0, ch) = videoLines(v, kind)
+    val ep = if (kind == "tv") rememberEpName(v) else null
+    val t = if (ep != null) "S%02dE%02d · %s".format(v.parsed.season ?: 0, v.parsed.episode ?: 0, ep) else t0
     Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 10.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
             VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
@@ -423,4 +425,32 @@ object Recommender {
 
     /** short or portrait clips for the shorts row */
     fun isShort(v: Video) = v.duration in 1..75_000 || (v.h > v.w && v.duration in 1..240_000)
+}
+
+/** episode names: from the file name ("Show S05E16 Dark Side of the Moon"), otherwise looked up online once per show */
+object EpNames {
+    private val cache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val loaded = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val tail = Regex("""(?i)(?:s\d{1,2}[\s._-]*e\d{1,3}|\b\d{1,2}x\d{2,3}\b)[\s._-]*(.*)$""")
+    private val junk = Regex("""(?i)\b(2160p|1080p|720p|480p|4k|hdtv|web-?dl|webrip|bluray|brrip|x264|x265|h264|h265|hevc|aac|ac3|10bit|proper|repack|xvid)\b.*""")
+    fun fromFile(v: Video): String? = tail.find(v.name.substringBeforeLast('.'))?.groupValues?.get(1)
+        ?.replace(Regex("""[._]+"""), " ")?.replace(Regex("""\s*[\[(].*?[\])]\s*"""), " ")?.replace(junk, "")?.trim(' ', '-')?.takeIf { it.length >= 2 }
+    private fun key(show: String, s: Int, e: Int) = "${show.lowercase()}|$s|$e"
+    suspend fun online(ctx: Context, v: Video): String? {
+        val show = v.parsed.title; val s = v.parsed.season ?: return null; val e = v.parsed.episode ?: return null
+        cache[key(show, s, e)]?.let { return it }
+        if (loaded.add(show.lowercase())) runCatching {
+            val t = VideoMeta.show(ctx, show) ?: return null
+            VideoMeta.episodes(ctx, t).forEach { ep -> if (ep.name.isNotBlank()) cache[key(show, ep.season, ep.number)] = ep.name }
+        }
+        return cache[key(show, s, e)]
+    }
+}
+
+@Composable
+fun rememberEpName(v: Video): String? {
+    val ctx = LocalContext.current
+    val file = remember(v.id) { if (v.parsed.isEpisode) EpNames.fromFile(v) else null }
+    val net by produceState<String?>(null, v.id) { if (file == null && v.parsed.isEpisode) value = withContext(Dispatchers.IO) { EpNames.online(ctx, v) } }
+    return file ?: net
 }

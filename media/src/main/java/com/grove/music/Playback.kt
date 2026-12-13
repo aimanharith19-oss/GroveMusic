@@ -480,6 +480,7 @@ class PlaybackService : MediaLibraryService() {
             .setHandleAudioBecomingNoisy(true)
             .setWakeMode(C.WAKE_MODE_LOCAL)
             .build()
+        live = player
         val prefs = Prefs(this)
         startCrossfade(player, prefs)
         bg.submit { songs(); runCatching { mixes() } }
@@ -528,6 +529,8 @@ class PlaybackService : MediaLibraryService() {
                 player.mediaMetadata.let { m -> Widgets.save(this@PlaybackService, m.title?.toString(), m.artist?.toString(), m.artworkUri, playWhenReady) }
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
+                // music started: a video playing elsewhere in GroveMedia pauses (only one plays at a time)
+                if (isPlaying) runCatching { sendBroadcast(android.content.Intent(VideoActivity.ACT_PAUSE).setPackage(packageName)) }
                 if (!isPlaying && player.mediaItemCount > 0) prefs.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
             }
         })
@@ -705,6 +708,9 @@ class PlaybackService : MediaLibraryService() {
     }
 
     companion object {
+        @Volatile var live: ExoPlayer? = null
+        /** a video started: pause the music */
+        fun pauseMusic() { val p = live ?: return; android.os.Handler(android.os.Looper.getMainLooper()).post { runCatching { if (p.isPlaying) p.pause() } } }
         val CMD_LIKE = SessionCommand("grove.LIKE", Bundle.EMPTY)
         val CMD_RADIO = SessionCommand("grove.RADIO", Bundle.EMPTY)
         const val ROOT = "root"
