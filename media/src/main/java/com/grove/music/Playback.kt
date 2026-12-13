@@ -43,9 +43,11 @@ class PlaybackService : MediaLibraryService() {
     private var session: MediaLibrarySession? = null
     private var library: List<Song>? = null
 
-    @Synchronized private fun songs(): List<Song> = library ?: runCatching { MusicRepository.query(this) }.getOrDefault(emptyList())
+    private fun loadSongs(): List<Song> = runCatching { MusicRepository.query(this) }.getOrDefault(emptyList())
         .also { ArtistRepository.learn(it) }
-        .let { val p = Prefs(this); visibleSongs(it, p.hiddenFolders, p.preferFlac) }.also { library = it }
+        .let { val p = Prefs(this); visibleSongs(it, p.hiddenFolders, p.preferFlac) }
+    // the last good list is kept while a fresh one is read, so the car never sees an empty library
+    @Synchronized private fun songs(): List<Song> = library ?: loadSongs().also { if (it.isNotEmpty()) library = it }
 
     /** car / browser requests are answered off the main thread so Android Auto never times out with an empty list */
     private val bg = com.google.common.util.concurrent.MoreExecutors.listeningDecorator(java.util.concurrent.Executors.newFixedThreadPool(2))
@@ -576,7 +578,7 @@ class PlaybackService : MediaLibraryService() {
 
             override fun onGetLibraryRoot(s: MediaLibrarySession, b: MediaSession.ControllerInfo, params: LibraryParams?)
                 : ListenableFuture<LibraryResult<MediaItem>> {
-                bg.submit { synchronized(this@PlaybackService) { library = null; mixCache = null }; songs(); mixes() } // refresh quietly
+                bg.submit { val fresh = loadSongs(); if (fresh.isNotEmpty()) synchronized(this@PlaybackService) { library = fresh; mixCache = null }; mixes() } // refresh quietly
                 val extras = Bundle().apply {
                     putBoolean("android.media.browse.SEARCH_SUPPORTED", true)
                     putInt(STYLE_BROWSABLE, 1); putInt(STYLE_PLAYABLE, 1)
