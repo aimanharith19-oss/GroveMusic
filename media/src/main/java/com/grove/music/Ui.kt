@@ -732,7 +732,7 @@ fun HomeScreen(
             else -> {
         // panorama title: huge, light, lowercase, slides slower than the content (parallax)
         Box(Modifier.fillMaxWidth().clipToBounds()) {
-            Text("grovemedia", color = White, fontSize = 84.sp, fontWeight = FontWeight.Light, letterSpacing = (-3).sp,
+            Text("grovemedia", color = nowColor(conn) ?: White, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
                     .graphicsLayer { translationX = -pos() * 70.dp.toPx() }
@@ -3591,4 +3591,31 @@ fun CinemaHero(vm: MusicViewModel, accent: Color) {
             }
         }
     }
+}
+
+
+/** the strongest colour of the playing song's cover (for the Windows Phone title), or null with nothing playing */
+@Composable
+fun nowColor(conn: PlayerConnection): Color? {
+    val ctx = LocalContext.current
+    val art = conn.current.value?.mediaMetadata?.artworkUri
+    val c by produceState<Color?>(null, art) {
+        value = if (art == null) null else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val o = android.graphics.BitmapFactory.Options().apply { inSampleSize = 8 }
+                val b = ctx.contentResolver.openInputStream(art)?.use { android.graphics.BitmapFactory.decodeStream(it, null, o) } ?: return@runCatching null
+                // most colourful bright pixel group: score = saturation × brightness
+                val hsv = FloatArray(3); var best = 0f; var pick = 0
+                val step = (b.width / 24).coerceAtLeast(1)
+                for (y in 0 until b.height step step) for (x in 0 until b.width step step) {
+                    val px = b.getPixel(x, y); android.graphics.Color.colorToHSV(px, hsv)
+                    val sc = hsv[1] * hsv[2] * (if (hsv[2] > 0.35f) 1f else 0.3f)
+                    if (sc > best) { best = sc; pick = px }
+                }
+                if (best < 0.12f) null else { android.graphics.Color.colorToHSV(pick, hsv); hsv[2] = hsv[2].coerceAtLeast(0.8f); Color(android.graphics.Color.HSVToColor(hsv)) }
+            }.getOrNull()
+        }
+    }
+    val anim by animateColorAsState(c ?: White, tween(700), label = "nowColor")
+    return if (c == null) null else anim
 }
