@@ -659,6 +659,7 @@ class VideoActivity : ComponentActivity() {
         // zoom to fill is on by default; your last choice is remembered
         var fill by remember { mutableStateOf(getSharedPreferences("grove", MODE_PRIVATE).getBoolean("video_fill", true)) }
         LaunchedEffect(fill) { getSharedPreferences("grove", MODE_PRIVATE).edit().putBoolean("video_fill", fill).apply() }
+        val fillNow = rememberUpdatedState(fill)
         val pip by inPip
         LaunchedEffect(Unit) {
             while (true) {
@@ -750,15 +751,14 @@ class VideoActivity : ComponentActivity() {
                     player.attachViews(l, null, true, false)
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.fillMaxSize().onSizeChanged { sz ->
-                    // the box changed size (portrait list ⇄ full screen): make VLC fill the new box, not keep the old picture size
+                } }, Modifier.fillMaxSize().onSizeChanged {
+                    // the box changed size (portrait list ⇄ full screen): make VLC scale to the new box (never "original size")
+                    val want = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
                     handler.postDelayed({ vlc(Unit) {
-                        if (sz.width > 0 && sz.height > 0) runCatching { player.vlcVout.setWindowSize(sz.width, sz.height) }
-                        val sc = player.videoScale
-                        player.videoScale = MediaPlayer.ScaleType.SURFACE_ORIGINAL
-                        player.videoScale = if (sc == MediaPlayer.ScaleType.SURFACE_ORIGINAL) MediaPlayer.ScaleType.SURFACE_BEST_FIT else sc
+                        player.videoScale = if (want == MediaPlayer.ScaleType.SURFACE_BEST_FIT) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
                         runCatching { player.updateVideoSurfaces() }
-                    } }, 60)
+                    } }, 40)
+                    handler.postDelayed({ vlc(Unit) { player.videoScale = want; runCatching { player.updateVideoSurfaces() } } }, 120)
                 })
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
