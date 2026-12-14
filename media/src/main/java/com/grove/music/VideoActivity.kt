@@ -271,7 +271,12 @@ class VideoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // every way in (GroveMedia, "open with" from other apps, links) now goes to VLC's own player
-        if (handToVlc(intent)) { finish(); return }
+        // (this screen stays as a black loading screen until VLC's player is up: VLC loads with this screen's lifetime)
+        if (handToVlc(intent)) {
+            VlcPlay.whenShown { finish() }
+            android.os.Handler(mainLooper).postDelayed({ if (!isFinishing) finish() }, 12_000)
+            return
+        }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = leave() })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)

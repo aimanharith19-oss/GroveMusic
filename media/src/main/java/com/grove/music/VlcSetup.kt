@@ -69,6 +69,7 @@ class VlcSetup : ContentProvider() {
             override fun onActivityPaused(activity: Activity) { AppContextProvider.currentActivity = null }
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
                 if (activity.javaClass.name.startsWith("org.videolan.")) VlcLook.follow(activity)
+                if (activity is org.videolan.vlc.gui.video.VideoPlayerActivity) VlcPlay.shown()
             }
             override fun onActivityStarted(activity: Activity) {}
             override fun onActivityStopped(activity: Activity) {}
@@ -86,6 +87,10 @@ class VlcSetup : ContentProvider() {
 
 /** GroveMedia → VLC's real player. A TV episode plays with the rest of its show queued (VLC plays the next one). */
 object VlcPlay {
+    private val waiting = mutableListOf<() -> Unit>()
+    fun whenShown(f: () -> Unit) = synchronized(waiting) { waiting += f }
+    fun shown() = synchronized(waiting) { waiting.toList().also { waiting.clear() } }.forEach { runCatching { it() } }
+
     private fun wrap(v: Video, title: String?): MediaWrapper {
         val uri = v.path?.takeIf { java.io.File(it).canRead() }?.let { Uri.fromFile(java.io.File(it)) } ?: v.uri
         return MLServiceLocator.getAbstractMediaWrapper(uri).apply {
