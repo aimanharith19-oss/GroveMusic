@@ -51,6 +51,8 @@ class VlcSetup : ContentProvider() {
         FactoryManager.registerFactory(ILibVLCFactory.factoryId, LibVLCFactory())
         val settings = Settings.getInstance(app)
         settings.putSingle(org.videolan.tools.PREF_TIPS_SHOWN, true) // no VLC tips overlay over the video
+        // leaving the app goes to picture-in-picture by default (still changeable in VLC's player settings)
+        if (!settings.contains(org.videolan.tools.KEY_VIDEO_APP_SWITCH)) settings.putSingle(org.videolan.tools.KEY_VIDEO_APP_SWITCH, "2")
         if (!settings.getBoolean(KEY_PERSISTENT_INCOGNITO, true)) settings.putSingle(KEY_INCOGNITO, false)
         AppContextProvider.setLocale(settings.getString(KEY_SET_LOCALE, ""))
         AppScope.launch {
