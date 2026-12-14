@@ -22,6 +22,8 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
+          profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: bash .github/check.sh
       - if: always()
         run: mkdir -p out && cp *.png log.txt out/ 2>/dev/null; true

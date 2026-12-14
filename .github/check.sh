@@ -9,7 +9,7 @@ adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 shot() { adb shell screencap -p /sdcard/s.png; adb pull /sdcard/s.png "$1.png"; }
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; sleep 25; shot home
-adb shell am start -n $P/org.videolan.vlc.gui.video.VideoPlayerActivity -a org.videolan.vlc.gui.video.PLAY_FROM_VIDEOGRID -d file:///sdcard/Movies/test43.mp4 --es item_title test; sleep 12; shot vlc1
+adb shell am start -n $P/org.videolan.vlc.gui.video.VideoPlayerActivity -a android.intent.action.VIEW -d file:///storage/emulated/0/Movies/test43.mp4 -t video/mp4; sleep 4; sleep 1; adb shell dumpsys window | grep -i 'not responding' && adb shell input keyevent 4; sleep 10; shot vlc1
 adb shell wm size; adb shell input tap 300 900; sleep 1; shot vlc2; sleep 6; shot vlc3
 adb shell am force-stop $P
 adb logcat -d > full.txt; grep -E "AndroidRuntime|FATAL|VLC|grove" full.txt | grep -v medialibrary | tail -150 > log.txt
