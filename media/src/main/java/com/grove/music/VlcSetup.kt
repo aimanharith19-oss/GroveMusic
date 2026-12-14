@@ -114,9 +114,6 @@ object VlcPlay {
     private fun open(ctx: Context, l: List<MediaWrapper>, pos: Int) {
         android.util.Log.i("GroveVlc", "open ${l.size} at $pos: ${l.getOrNull(pos)?.uri} cpuOk=${runCatching { org.videolan.libvlc.util.VLCUtil.hasCompatibleCPU(ctx) }.getOrNull()}")
         MediaUtils.openList(ctx, l, pos)
-        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-            android.util.Log.i("GroveVlc", "service=${org.videolan.vlc.PlaybackService.instance} playing=${org.videolan.vlc.PlaybackService.instance?.isPlaying} err=${org.videolan.libvlc.util.VLCUtil.getErrorMsg()}")
-        }, 4000)
     }
 
     /** a file or link from another app: our own library entry when we know the file, otherwise just that one */
