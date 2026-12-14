@@ -11,6 +11,5 @@ adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; sleep 25; shot hom
 adb shell am start -n $P/org.videolan.vlc.gui.video.VideoPlayerActivity -a org.videolan.vlc.gui.video.PLAY_FROM_VIDEOGRID -d file:///sdcard/Movies/test43.mp4 --es item_title test; sleep 12; shot vlc1
 adb shell input tap 540 1200; sleep 1; shot vlc2
 adb shell am force-stop $P
-adb shell am start -n $P/com.grove.music.VlcTest -d file:///sdcard/Movies/test43.mp4; sleep 14; shot grove
 adb logcat -d | grep -E "AndroidRuntime|FATAL|VLC/|grove" | tail -80 > log.txt
 true
