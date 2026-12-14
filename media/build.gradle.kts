@@ -14,7 +14,7 @@ android {
 dependencies {
     implementation("org.videolan.android:libvlc-all:3.7.7")
     // VLC's real video player (VideoLAN source, unchanged)
-    implementation("org.videolan.grove:vlc-android:3.7.2")
+    api("org.videolan.grove:vlc-android:3.7.2") // api: the app's data binding must see VLC's layouts
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)
