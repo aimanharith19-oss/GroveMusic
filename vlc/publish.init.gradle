@@ -1,0 +1,17 @@
+// Publishes VLC's own (unchanged) library modules to a local maven repo so GroveMedia can use them.
+def mods = [':application:tools', ':application:resources', ':application:mediadb', ':application:live-plot-graph', ':application:vlc-android']
+allprojects { p ->
+    if (!(p.path in mods)) return
+    p.group = 'org.videolan.grove'
+    p.version = '3.7.2'
+    p.plugins.withId('com.android.library') {
+        p.android.publishing { singleVariant('release') }
+        p.apply plugin: 'maven-publish'
+        p.afterEvaluate {
+            p.publishing {
+                publications { create('release', MavenPublication) { from p.components.release; artifactId = p.name } }
+                repositories { maven { url = "file://${System.getenv('VLC_REPO')}" } }
+            }
+        }
+    }
+}
