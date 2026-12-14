@@ -244,14 +244,11 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
-        <!-- VLC player inside GroveMedia: no second app icon, no VLC widgets / TV parts / Android Auto browser
+        <!-- VLC player inside GroveMedia: no second app icon, no VLC widgets / TV parts
              (GroveMedia music keeps Android Auto and the media buttons) -->
         <activity android:name="org.videolan.vlc.StartActivity" android:exported="false" tools:replace="android:exported">
             <intent-filter tools:node="removeAll" />
         </activity>
-        <service android:name="org.videolan.vlc.PlaybackService" android:exported="false" tools:replace="android:exported">
-            <intent-filter tools:node="removeAll" />
-        </service>
         <receiver android:name="org.videolan.vlc.widget.VLCAppWidgetProviderWhite" tools:node="remove" />
         <receiver android:name="org.videolan.vlc.widget.VLCAppWidgetProviderBlack" tools:node="remove" />
         <receiver android:name="org.videolan.vlc.widget.MiniPlayerAppWidgetProvider" tools:node="remove" />
