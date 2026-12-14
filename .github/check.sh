@@ -5,11 +5,12 @@ P=com.grove.music
 for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_IMAGES POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$p; done
 adb push test43.mp4 /sdcard/Movies/test43.mp4
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Movies/test43.mp4
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 shot() { adb shell screencap -p /sdcard/s.png; adb pull /sdcard/s.png "$1.png"; }
 adb shell monkey -p $P -c android.intent.category.LAUNCHER 1; sleep 25; shot home
 adb shell am start -n $P/org.videolan.vlc.gui.video.VideoPlayerActivity -a org.videolan.vlc.gui.video.PLAY_FROM_VIDEOGRID -d file:///sdcard/Movies/test43.mp4 --es item_title test; sleep 12; shot vlc1
-adb shell input tap 540 1200; sleep 1; shot vlc2
+adb shell wm size; adb shell input tap 300 900; sleep 1; shot vlc2; sleep 6; shot vlc3
 adb shell am force-stop $P
-adb logcat -d | grep -E "AndroidRuntime|FATAL|VLC/|grove" | tail -80 > log.txt
+adb logcat -d > full.txt; grep -E "AndroidRuntime|FATAL|VLC|grove" full.txt | grep -v medialibrary | tail -150 > log.txt
 true
