@@ -5,8 +5,6 @@ pluginManagement {
         mavenCentral()
         gradlePluginPortal()
         maven(url = "https://www.jitpack.io")
-        // VLC for Android 3.7.2, built from VideoLAN's own unchanged source (vlc/build-vlc.sh)
-        maven(url = uri((System.getenv("VLC_REPO") ?: (System.getProperty("user.home") + "/vlc-repo"))))
     }
 }
 
@@ -28,6 +26,8 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven(url = "https://www.jitpack.io")
+        // VLC for Android 3.7.2, built from VideoLAN's own unchanged source (vlc/build-vlc.sh)
+        maven(url = uri((System.getenv("VLC_REPO") ?: (System.getProperty("user.home") + "/vlc-repo"))))
     }
 }
 
