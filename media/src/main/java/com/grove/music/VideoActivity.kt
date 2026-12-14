@@ -64,7 +64,7 @@ class VideoActivity : ComponentActivity() {
     // a late timer asking "is it playing?" crashed the app ("can't get VLCObject instance")
     @Volatile private var dead = false
     /** the player was handed to the mini window: don't release it when this screen closes */
-    private var handedOff = false
+    @Volatile private var handedOff = false
     /** this screen took over a player from the mini window */
     private var adopted = false
     private var openJob: kotlinx.coroutines.Job? = null
@@ -101,7 +101,8 @@ class VideoActivity : ComponentActivity() {
     private var pfd: ParcelFileDescriptor? = null
     // a Compose state, so the episode list under the video follows what is playing
     private var videoId by mutableLongStateOf(0L)
-    private var vw = 16; private var vh = 9
+    @Volatile private var vw = 16
+    @Volatile private var vh = 9
     private val inPip = mutableStateOf(false)
     /** the playing picture's shape, so the portrait box fits it (tall videos aren't squeezed into a 16:9 strip) */
     private val videoRatio = androidx.compose.runtime.mutableFloatStateOf(16f / 9f)
@@ -691,6 +692,8 @@ class VideoActivity : ComponentActivity() {
         LaunchedEffect(show, playing, scrub) { if (show && playing && scrub == null) { delay(3500); show = false } }
         val swipeMini = true // swipe down always shrinks to picture-in-picture (like YouTube)
         var downY by remember { mutableFloatStateOf(0f) }
+        // never leave the player shrunk after a swipe-down → PiP → back
+        LaunchedEffect(inPip.value) { downY = 0f }
         val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
         val cur = remember(title.value) { VideoQueue.all.firstOrNull { it.id == videoId } }
         // TV show: its episodes; a movie / other video: all your movies (music videos left out)
