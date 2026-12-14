@@ -181,9 +181,12 @@ class VlcOpen : android.app.Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
+        // the very first play also prepares subtitles fonts, which can take a little while
+        setContentView(android.widget.TextView(this).apply {
+            text = "opening…"; setTextColor(0x99FFFFFF.toInt()); textSize = 16f; gravity = android.view.Gravity.CENTER })
         if (savedInstanceState == null && !open(intent)) { finish(); return }
         VlcPlay.whenShown { finish() }
-        android.os.Handler(mainLooper).postDelayed({ if (!isFinishing) finish() }, 12_000)
+        android.os.Handler(mainLooper).postDelayed({ if (!isFinishing) finish() }, 90_000)
     }
 
     private fun open(i: Intent): Boolean = runCatching {
