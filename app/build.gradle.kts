@@ -136,6 +136,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        dataBinding = true // VLC's player screens use data binding
         buildConfig = true
         aidl = true
     }

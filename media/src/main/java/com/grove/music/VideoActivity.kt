@@ -250,11 +250,11 @@ class VideoActivity : ComponentActivity() {
         const val ACT_NEXT = "grove.video.NEXT"
         var current: VideoActivity? = null
         /** play anything VLC can open from the internet: http(s) files, HLS (.m3u8), DASH, RTSP, RTMP, IPTV… */
-        fun openUrl(ctx: Context, url: String) = ctx.startActivity(Intent(ctx, VideoActivity::class.java)
-            .putExtra("url", url).putExtra("title", Uri.parse(url).let { (it.lastPathSegment ?: it.host ?: url) })
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        fun openUrl(ctx: Context, url: String) = VlcPlay.playUrl(ctx, url)
         /** 4K and bigger go to the hardware ExoPlayer engine (setting: auto / VLC / ExoPlayer) */
-        fun open(ctx: Context, v: Video, title: String) {
+        /** every video now plays in VLC's own player */
+        fun open(ctx: Context, v: Video, title: String) = VlcPlay.play(ctx, v, title)
+        fun openOld(ctx: Context, v: Video, title: String) {
             val eng = Prefs(ctx).videoEngine
             val hw = eng == "exo" || (eng == "auto" && maxOf(v.w, v.h) >= 3000)
             if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
@@ -262,7 +262,8 @@ class VideoActivity : ComponentActivity() {
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("id", v.id).putExtra("title", title)
                 .putExtra("w", v.w).putExtra("h", v.h).putExtra("hw", hw).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        fun openVlc(ctx: Context, v: Video, title: String) = if (v.id < 0) open(ctx, v, title) else ctx.startActivity(Intent(ctx, VideoActivity::class.java)
+        fun openVlc(ctx: Context, v: Video, title: String) = open(ctx, v, title)
+        fun openVlcOld(ctx: Context, v: Video, title: String) = if (v.id < 0) openOld(ctx, v, title) else ctx.startActivity(Intent(ctx, VideoActivity::class.java)
             .putExtra("id", v.id).putExtra("title", title).putExtra("w", v.w).putExtra("h", v.h)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
