@@ -270,6 +270,8 @@ class VideoActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // every way in (GroveMedia, "open with" from other apps, links) now goes to VLC's own player
+        if (handToVlc(intent)) { finish(); return }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = leave() })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)
@@ -320,6 +322,18 @@ class VideoActivity : ComponentActivity() {
         setContent { Screen() }
         pipParams(true)
     }
+
+    private fun handToVlc(i: Intent): Boolean = runCatching {
+        val id = i.getLongExtra("id", 0L)
+        val title = i.getStringExtra("title")
+        when {
+            id != 0L -> VideoQueue.all.firstOrNull { it.id == id }?.let { VlcPlay.play(this, it, title ?: it.name) } ?: return@runCatching false
+            i.getStringExtra("url") != null -> VlcPlay.playUrl(this, i.getStringExtra("url")!!)
+            i.data != null -> VlcPlay.playUri(this, i.data!!, title)
+            else -> return@runCatching false
+        }
+        true
+    }.getOrDefault(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)

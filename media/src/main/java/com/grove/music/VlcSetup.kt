@@ -106,6 +106,17 @@ object VlcPlay {
         MediaUtils.openList(ctx, list.map { wrap(it, if (it.id == v.id) title else null) }, pos)
     }
 
+    /** a file or link from another app: our own library entry when we know the file, otherwise just that one */
+    fun playUri(ctx: Context, uri: Uri, title: String?) {
+        val path = if (uri.scheme == "file") uri.path else null
+        val known = path?.let { p -> VideoQueue.all.firstOrNull { it.path == p } }
+        if (known != null) return play(ctx, known, title ?: known.name)
+        runCatching { PlaybackService.pauseMusic() }
+        val mw = MLServiceLocator.getAbstractMediaWrapper(uri).apply {
+            setType(MediaWrapper.TYPE_VIDEO); title?.let { setTitle(it) } }
+        MediaUtils.openList(ctx, listOf(mw), 0)
+    }
+
     fun playUrl(ctx: Context, url: String) {
         runCatching { PlaybackService.pauseMusic() }
         org.videolan.vlc.gui.video.VideoPlayerActivity.start(ctx, Uri.parse(url))
