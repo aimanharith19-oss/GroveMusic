@@ -26,7 +26,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: bash .github/check.sh
       - if: always()
-        run: mkdir -p out && cp *.png log.txt out/ 2>/dev/null; true
+        run: mkdir -p out && cp *.png log.txt full.txt out/ 2>/dev/null; true
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: out }
