@@ -104,6 +104,7 @@ android {
 
     packaging {
         jniLibs {
+            pickFirsts += listOf("lib/*/libc++_shared.so") // VLC's libs and GroveMedia's own both carry it
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",
