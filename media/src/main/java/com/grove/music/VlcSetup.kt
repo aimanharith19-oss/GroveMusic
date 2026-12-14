@@ -167,3 +167,26 @@ object VlcLook {
         if (v is android.view.ViewGroup) for (i in 0 until v.childCount) paint(v.getChildAt(i), accent)
     }
 }
+
+/** A black screen that hands a video to VLC's player and stays until the player is up (VLC needs an app window to open it). */
+class VlcOpen : android.app.Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.decorView.setBackgroundColor(android.graphics.Color.BLACK)
+        if (savedInstanceState == null && !open(intent)) { finish(); return }
+        VlcPlay.whenShown { finish() }
+        android.os.Handler(mainLooper).postDelayed({ if (!isFinishing) finish() }, 12_000)
+    }
+
+    private fun open(i: Intent): Boolean = runCatching {
+        val id = i.getLongExtra("id", 0L)
+        val title = i.getStringExtra("title")
+        when {
+            id != 0L -> (VideoQueue.all.firstOrNull { it.id == id } ?: return@runCatching false).let { VlcPlay.play(this, it, title ?: it.name) }
+            i.getStringExtra("url") != null -> VlcPlay.playUrl(this, i.getStringExtra("url")!!)
+            i.data != null -> VlcPlay.playUri(this, i.data!!, title)
+            else -> return@runCatching false
+        }
+        true
+    }.getOrDefault(false)
+}

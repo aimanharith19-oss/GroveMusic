@@ -209,6 +209,9 @@
         <activity android:name=".PhotoActivity" android:exported="false"
             android:theme="@android:style/Theme.Black.NoTitleBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <!-- video player: its own task so picture-in-picture can float over Grove's home -->
+        <activity android:name=".VlcOpen" android:exported="false" android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden" />
         <activity android:name=".VideoActivity" android:exported="true"
             android:taskAffinity="com.grove.music.video" android:launchMode="singleTask"
             android:supportsPictureInPicture="true" android:resizeableActivity="true" android:excludeFromRecents="true"

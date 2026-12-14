@@ -272,10 +272,9 @@ class VideoActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // every way in (GroveMedia, "open with" from other apps, links) now goes to VLC's own player
         // (this screen stays as a black loading screen until VLC's player is up: VLC loads with this screen's lifetime)
-        if (handToVlc(intent)) {
-            VlcPlay.whenShown { finish() }
-            android.os.Handler(mainLooper).postDelayed({ if (!isFinishing) finish() }, 12_000)
-            return
+        if (!intent.getBooleanExtra("old", false)) {
+            startActivity(Intent(intent).setClass(this, VlcOpen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            finish(); return
         }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = leave() })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -327,18 +326,6 @@ class VideoActivity : ComponentActivity() {
         setContent { Screen() }
         pipParams(true)
     }
-
-    private fun handToVlc(i: Intent): Boolean = runCatching {
-        val id = i.getLongExtra("id", 0L)
-        val title = i.getStringExtra("title")
-        when {
-            id != 0L -> VideoQueue.all.firstOrNull { it.id == id }?.let { VlcPlay.play(this, it, title ?: it.name) } ?: return@runCatching false
-            i.getStringExtra("url") != null -> VlcPlay.playUrl(this, i.getStringExtra("url")!!)
-            i.data != null -> VlcPlay.playUri(this, i.data!!, title)
-            else -> return@runCatching false
-        }
-        true
-    }.getOrDefault(false)
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
