@@ -50,6 +50,7 @@ class VlcSetup : ContentProvider() {
         FactoryManager.registerFactory(IMediaFactory.factoryId, MediaFactory())
         FactoryManager.registerFactory(ILibVLCFactory.factoryId, LibVLCFactory())
         val settings = Settings.getInstance(app)
+        settings.putSingle(org.videolan.tools.PREF_TIPS_SHOWN, true) // no VLC tips overlay over the video
         if (!settings.getBoolean(KEY_PERSISTENT_INCOGNITO, true)) settings.putSingle(KEY_INCOGNITO, false)
         AppContextProvider.setLocale(settings.getString(KEY_SET_LOCALE, ""))
         AppScope.launch {
@@ -66,7 +67,9 @@ class VlcSetup : ContentProvider() {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) { AppContextProvider.currentActivity = activity }
             override fun onActivityPaused(activity: Activity) { AppContextProvider.currentActivity = null }
-            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity.javaClass.name.startsWith("org.videolan.")) VlcLook.follow(activity)
+            }
             override fun onActivityStarted(activity: Activity) {}
             override fun onActivityStopped(activity: Activity) {}
             override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
@@ -106,5 +109,45 @@ object VlcPlay {
     fun playUrl(ctx: Context, url: String) {
         runCatching { PlaybackService.pauseMusic() }
         org.videolan.vlc.gui.video.VideoPlayerActivity.start(ctx, Uri.parse(url))
+    }
+}
+
+/**
+ * GroveMedia's look on VLC's screens, without touching VLC's code: VLC's orange becomes
+ * the GroveMedia accent colour (whatever accent is chosen in GroveMedia), on every view VLC shows.
+ */
+object VlcLook {
+    private val orange = intArrayOf(0xFFFF8800.toInt(), 0xFFFF7D00.toInt(), 0xFFFF7200.toInt(), 0xFFFF610A.toInt(),
+        0xFFFFA11A.toInt(), 0xFFFF5014.toInt(), 0xFFFFB54C.toInt(), 0xFF9B14E8.toInt(), 0xFF7C0CC6.toInt(), 0xFF880FD2.toInt(), 0xFFA936FF.toInt())
+    private fun isOrange(c: Int) = orange.any { (it and 0xFFFFFF) == (c and 0xFFFFFF) }
+
+    fun follow(a: Activity) {
+        val accent = Prefs(a).accent
+        val root = a.window.decorView
+        var last = 0L
+        root.viewTreeObserver.addOnGlobalLayoutListener {
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - last > 300) { last = now; runCatching { paint(root, accent) } }
+        }
+    }
+
+    private fun fix(l: android.content.res.ColorStateList?, accent: Int): android.content.res.ColorStateList? {
+        l ?: return null
+        val d = l.defaultColor
+        return if (isOrange(d)) android.content.res.ColorStateList.valueOf((d and 0xFF000000.toInt()) or (accent and 0xFFFFFF)) else null
+    }
+
+    private fun paint(v: android.view.View, accent: Int) {
+        fix(v.backgroundTintList, accent)?.let { v.backgroundTintList = it }
+        when (v) {
+            is android.widget.SeekBar -> {
+                val al = android.content.res.ColorStateList.valueOf(accent)
+                if (v.progressTintList != al) { v.progressTintList = al; v.thumbTintList = al }
+            }
+            is android.widget.TextView -> fix(v.textColors, accent)?.let { v.setTextColor(it) }
+            is android.widget.ImageView -> fix(v.imageTintList, accent)?.let { v.imageTintList = it }
+        }
+        if (v is android.widget.ProgressBar && v !is android.widget.SeekBar) fix(v.indeterminateTintList, accent)?.let { v.indeterminateTintList = it }
+        if (v is android.view.ViewGroup) for (i in 0 until v.childCount) paint(v.getChildAt(i), accent)
     }
 }

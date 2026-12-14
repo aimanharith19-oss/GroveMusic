@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- GroveMedia look for VLC's player: VLC's orange replaced by GroveMedia violet
+     (the accent you pick in GroveMedia is also applied live on the player) -->
+<resources>
+    <color name="orange50">#F3E5FF</color>
+    <color name="orange100">#E1BEFF</color>
+    <color name="orange200">#CC8FFF</color>
+    <color name="orange300">#B85CFF</color>
+    <color name="orange400">#A936FF</color>
+    <color name="orange500">#9B14E8</color>
+    <color name="orange600">#9312DD</color>
+    <color name="orange700">#880FD2</color>
+    <color name="orange800">#7C0CC6</color>
+    <color name="orange900">#6A08B2</color>
+    <color name="orange500transparent">#B49B14E8</color>
+    <color name="orange500focus">#869B14E8</color>
+    <color name="orange200transparent">#64CC8FFF</color>
+    <color name="playerbackground">#CC000000</color>
+</resources>
