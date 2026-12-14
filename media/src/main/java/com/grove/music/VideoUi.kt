@@ -340,10 +340,10 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
         // first: videos that are really TV shows (searched online), so they never land in movies
         withContext(Dispatchers.IO) {
             val artists = MvPick.artists(vm.songs.value) // once, not once per video (that froze the app)
-            runCatching { TvAuto.run(ctx, (all + vm.videos.value.filter { it.parsed.isEpisode }).distinctBy { it.id }.filter { !isMusicVideo(ctx, it, artists) }) }
+            runCatching { TvAuto.run(ctx, (all + vm.videos.value.filter { it.parsed.isEpisode }).distinctBy { it.id }.filter { GroveFolders.kindOf(it) == null && !isMusicVideo(ctx, it, artists) }) }
         }
         val m = HashMap(found)
-        all.filter { !it.parsed.isEpisode && it.id !in m }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
+        all.filter { !it.parsed.isEpisode && it.id !in m && GroveFolders.kindOf(it).let { k -> k == null || k == "movie" } }.forEach { v -> VideoMeta.movieFor(ctx, v)?.let { m[v.id] = it } ; if (m.size % 6 == 0) found = m.toMap() }
         m.keys.retainAll(all.mapTo(HashSet()) { it.id })
         found = m.toMap(); checked = true; VideoTabCache.sig = sig
         VideoTabCache.save(ctx, m.keys, sig)
@@ -354,8 +354,8 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val mtv = remember(all, artists, mvVer) { all.filter { isMusicVideo(ctx, it, artists) } }
     val mtvIds = remember(mtv) { mtv.mapTo(HashSet()) { it.id } }
     // until this run's lookups finish, last time's movies stay in movies (no jumping between rows)
-    val kinds = remember(all, mvVer) { all.associate { it.id to KindPick.of(ctx, it.id) } }
-    fun isMovie(v: Video) = v.id !in mtvIds && kinds[v.id] != "other" &&
+    val kinds = remember(all, mvVer) { all.associate { it.id to (GroveFolders.kindOf(it) ?: KindPick.of(ctx, it.id)) } }
+    fun isMovie(v: Video) = v.id !in mtvIds && kinds[v.id].let { it == null || it == "movie" } &&
         (kinds[v.id] == "movie" || v.id in found || (!checked && v.id in savedMovies))
     val movies = all.filter { isMovie(it) }
     val others = all.filter { it.id !in mtvIds && !isMovie(it) }
@@ -478,6 +478,7 @@ object MvPick {
 
 /** a music video: your choice first; otherwise it says so in its name or folder, or is "Artist - Song" by an artist in your music */
 fun isMusicVideo(ctx: android.content.Context, v: Video, artists: Set<String>): Boolean {
+    GroveFolders.kindOf(v)?.let { return it == "mtv" }
     MvPick.of(ctx, v.id)?.let { return it }
     if (v.parsed.isEpisode) return false
     val name = v.name.substringBeforeLast('.')
@@ -686,18 +687,8 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
                     else if (t != null) Text("rename file", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W)
                         .tilt { rename(listOf(v to safe("${t!!.name}${t!!.year?.let { " ($it)" } ?: ""}") + ".${v.ext}")) }
                         .padding(horizontal = 16.dp, vertical = 9.dp))
-                    val artistsSet = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
-                    val isMv = MvPick.version.intValue.let { isMusicVideo(ctx, v, artistsSet) }
-                    var tvOpen by remember { mutableStateOf(false) }
-                    if (tvOpen) TvDialog(v, vm, accent) { tvOpen = false }
-                    MoreMenu(accent, listOf((if (v.parsed.isEpisode) "TV show options" else "this is a TV show") to { tvOpen = true },
-                        "this is a movie" to { markMovie(ctx, v); android.widget.Toast.makeText(ctx, "moved to movies", android.widget.Toast.LENGTH_SHORT).show() },
-                        "other video (not movie / TV / MTV)" to { markOther(ctx, v); android.widget.Toast.makeText(ctx, "moved to other videos", android.widget.Toast.LENGTH_SHORT).show() },
-                        "let the file name decide" to { KindPick.set(ctx, v.id, null); MvPick.clearPick(ctx, v.id); android.widget.Toast.makeText(ctx, "back to automatic", android.widget.Toast.LENGTH_SHORT).show() }, "hide video" to {
+                    MoreMenu(accent, listOf("hide video" to {
                         vm.hideVideo("v:${v.id}"); android.widget.Toast.makeText(ctx, "moved to hidden — find it in videos → hidden", android.widget.Toast.LENGTH_SHORT).show()
-                    }, (if (isMv) "not a music video" else "this is a music video (MTV)") to {
-                        MvPick.set(ctx, v.id, !isMv)
-                        android.widget.Toast.makeText(ctx, if (isMv) "moved out of MTV" else "moved to MTV", android.widget.Toast.LENGTH_SHORT).show()
                     }))
                 }
                 Text(v.name, color = D, fontSize = 11.sp)

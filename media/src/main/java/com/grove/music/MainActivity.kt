@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
         conn = PlayerConnection(this)
         val prefs = Prefs(this)
         Look.init(this)
+        GroveFolders.ensure(this)
         setContent { GroveApp(vm, conn, prefs) }
         if (savedInstanceState == null) handle(intent)
         Thread { runCatching { addShortcuts() } }.start()

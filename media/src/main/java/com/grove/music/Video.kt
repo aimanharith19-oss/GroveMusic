@@ -14,7 +14,12 @@ data class Video(
     val folder: String get() = path?.substringBeforeLast('/', "")?.ifEmpty { null } ?: "unknown folder"
     private val fromName: ParsedName by lazy { ParsedName.of(name) }
     /** your TV show choice first (always current), otherwise what the file name says */
-    val parsed: ParsedName get() = TvPick.override(id, name) ?: fromName
+    private val fromFolder: ParsedName? by lazy { GroveFolders.tvParsed(this, fromName) }
+    /** the GroveMedia TV Shows folder first, then an older choice, otherwise what the file name says */
+    val parsed: ParsedName get() = fromFolder ?: when (GroveFolders.kindOf(this)) {
+        null -> TvPick.override(id, name) ?: fromName
+        else -> fromName.copy(season = null, episode = null) // in Movies / MTV / Shorts / Others: never an episode
+    }
 }
 
 /**

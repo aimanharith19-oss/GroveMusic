@@ -47,7 +47,7 @@ fun toggleVideoFav(ctx: Context, key: String): Boolean {
 
 object VideoKinds {
     /** "tv", "mtv", "movie" or "other" */
-    fun of(ctx: Context, v: Video, artists: Set<String>, movies: Set<Long>): String = when {
+    fun of(ctx: Context, v: Video, artists: Set<String>, movies: Set<Long>): String = GroveFolders.kindOf(v)?.let { if (it == "short") "other" else it } ?: when {
         KindPick.of(ctx, v.id) == "other" -> "other"
         KindPick.of(ctx, v.id) == "movie" -> "movie"
         v.parsed.isEpisode -> "tv"
@@ -62,7 +62,7 @@ object VideoKinds {
 
 /** title / channel line for a card, like YouTube */
 fun videoLines(v: Video, kind: String): Pair<String, String> = when (kind) {
-    "mtv" -> mvNames(v).let { (a, s) -> s to a.ifBlank { "music video" } }
+    "mtv" -> mvNames(v).let { (a, s) -> GroveFolders.artistOf(v)?.let { fa -> (if (a.equals(fa, true)) s else v.name.substringBeforeLast('.')) to fa } ?: (s to a.ifBlank { "music video" }) }
     "tv" -> "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0) to v.parsed.title
     "movie" -> (v.parsed.title.ifBlank { v.name.substringBeforeLast('.') } + (v.parsed.year?.let { " ($it)" } ?: "")) to "movie"
     else -> v.name.substringBeforeLast('.') to v.folder.substringAfterLast('/')
@@ -424,7 +424,8 @@ object Recommender {
     }
 
     /** short or portrait clips for the shorts row */
-    fun isShort(v: Video) = v.duration in 1..75_000 || (v.h > v.w && v.duration in 1..240_000)
+    fun isShort(v: Video) = GroveFolders.kindOf(v)?.let { it == "short" } ?: false || GroveFolders.kindOf(v) == null && isShortLen(v)
+    private fun isShortLen(v: Video) = v.duration in 1..75_000 || (v.h > v.w && v.duration in 1..240_000)
 }
 
 /** episode names: from the file name ("Show S05E16 Dark Side of the Moon"), otherwise looked up online once per show */
