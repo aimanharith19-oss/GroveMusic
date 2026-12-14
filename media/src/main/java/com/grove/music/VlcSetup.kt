@@ -108,7 +108,15 @@ object VlcPlay {
             else -> listOf(v)
         }.ifEmpty { listOf(v) }
         val pos = list.indexOfFirst { it.id == v.id }.coerceAtLeast(0)
-        MediaUtils.openList(ctx, list.map { wrap(it, if (it.id == v.id) title else null) }, pos)
+        open(ctx, list.map { wrap(it, if (it.id == v.id) title else null) }, pos)
+    }
+
+    private fun open(ctx: Context, l: List<MediaWrapper>, pos: Int) {
+        android.util.Log.i("GroveVlc", "open ${l.size} at $pos: ${l.getOrNull(pos)?.uri} cpuOk=${runCatching { org.videolan.libvlc.util.VLCUtil.hasCompatibleCPU(ctx) }.getOrNull()}")
+        MediaUtils.openList(ctx, l, pos)
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            android.util.Log.i("GroveVlc", "service=${org.videolan.vlc.PlaybackService.instance} playing=${org.videolan.vlc.PlaybackService.instance?.isPlaying} err=${org.videolan.libvlc.util.VLCUtil.getErrorMsg()}")
+        }, 4000)
     }
 
     /** a file or link from another app: our own library entry when we know the file, otherwise just that one */
@@ -119,7 +127,7 @@ object VlcPlay {
         runCatching { PlaybackService.pauseMusic() }
         val mw = MLServiceLocator.getAbstractMediaWrapper(uri).apply {
             setType(MediaWrapper.TYPE_VIDEO); title?.let { setTitle(it) } }
-        MediaUtils.openList(ctx, listOf(mw), 0)
+        open(ctx, listOf(mw), 0)
     }
 
     fun playUrl(ctx: Context, url: String) {
