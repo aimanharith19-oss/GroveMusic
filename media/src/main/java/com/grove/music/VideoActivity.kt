@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -104,6 +105,8 @@ class VideoActivity : ComponentActivity() {
     private val inPip = mutableStateOf(false)
     /** the playing picture's shape, so the portrait box fits it (tall videos aren't squeezed into a 16:9 strip) */
     private val videoRatio = androidx.compose.runtime.mutableFloatStateOf(16f / 9f)
+    /** the picture's real shape, for sizing VLC's view ourselves */
+    private val rawRatio = androidx.compose.runtime.mutableFloatStateOf(16f / 9f)
 
     // ── shared with the notification service ──
     private var session: android.media.session.MediaSession? = null
@@ -526,6 +529,7 @@ class VideoActivity : ComponentActivity() {
         if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
         vw = w; vh = h
         videoRatio.floatValue = (w.toFloat() / h).coerceIn(0.75f, 2.4f)
+        rawRatio.floatValue = (w.toFloat() / h).coerceIn(0.2f, 5f)
         if (Build.VERSION.SDK_INT >= 26) runCatching { pipParams(true)?.let { setPictureInPictureParams(it) } }
     }
     private fun vlcSize() = vlc(Unit) {
@@ -747,19 +751,22 @@ class VideoActivity : ComponentActivity() {
             if (hw.value) AndroidView({ c -> androidx.media3.ui.PlayerView(c).also { v ->
                     v.useController = false; v.player = exo; v.setBackgroundColor(android.graphics.Color.BLACK); exoView = v } },
                 Modifier.fillMaxSize(), update = { v -> v.player = exo })
-            else AndroidView({ c -> VLCVideoLayout(c).also { l ->
+            // VLC's own scaling sometimes kept the picture small; so the view is sized here to the video's exact shape
+            // (fit inside the box, or cover it when zoomed to fill) and VLC just stretches into that view
+            else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
+                val r = rawRatio.floatValue
+                val boxR = if (maxHeight.value > 0) maxWidth.value / maxHeight.value else r
+                val cover = fill
+                val (vw2, vh2) = if ((r > boxR) != cover) maxWidth to maxWidth / r else maxHeight * r to maxHeight
+                AndroidView({ c -> VLCVideoLayout(c).also { l ->
                     player.attachViews(l, null, true, false)
+                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_FILL } }, 50)
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.fillMaxSize().onSizeChanged {
-                    // the box changed size (portrait list ⇄ full screen): make VLC scale to the new box (never "original size")
-                    val want = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
-                    handler.postDelayed({ vlc(Unit) {
-                        player.videoScale = if (want == MediaPlayer.ScaleType.SURFACE_BEST_FIT) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
-                        runCatching { player.updateVideoSurfaces() }
-                    } }, 40)
-                    handler.postDelayed({ vlc(Unit) { player.videoScale = want; runCatching { player.updateVideoSurfaces() } } }, 120)
+                } }, Modifier.requiredSize(vw2, vh2).onSizeChanged {
+                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_FILL; runCatching { player.updateVideoSurfaces() } } }, 60)
                 })
+            }
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -782,7 +789,7 @@ class VideoActivity : ComponentActivity() {
                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp)) }
             LaunchedEffect(fill, exoView) {
                 if (hw.value) exoView?.resizeMode = if (fill) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                else player.videoScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
+                else player.videoScale = MediaPlayer.ScaleType.SURFACE_FILL // sizing is done by the view around it
             }
             val accent = Color(Prefs(this@VideoActivity).accent)
             val posS = remember { mutableLongStateOf(0L) }; val durS = remember { mutableLongStateOf(0L) }
