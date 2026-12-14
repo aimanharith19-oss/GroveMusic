@@ -302,6 +302,9 @@ class VideoActivity : ComponentActivity() {
         }
         player.setEventListener { e ->
             if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) vlcSize() }
+            // the track's real size (and pixel shape) is often known only a moment later: ask again
+            if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.ESSelected || e.type == MediaPlayer.Event.Vout) {
+                vlcSize(); handler.postDelayed({ vlcSize() }, 400); handler.postDelayed({ vlcSize() }, 1500) }
             if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 1800)
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
@@ -527,7 +530,7 @@ class VideoActivity : ComponentActivity() {
     }
 
     private fun setVideoSize(w: Int, h: Int) {
-        if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
+        if (w <= 0 || h <= 0 || (w == vw && h == vh && rawRatio.floatValue == w.toFloat() / h)) return
         vw = w; vh = h
         videoRatio.floatValue = (w.toFloat() / h).coerceIn(0.75f, 2.4f)
         rawRatio.floatValue = (w.toFloat() / h).coerceIn(0.2f, 5f)
@@ -763,11 +766,11 @@ class VideoActivity : ComponentActivity() {
                 val (vw2, vh2) = if ((r > boxR) != cover) maxWidth to maxWidth / r else maxHeight * r to maxHeight
                 AndroidView({ c -> VLCVideoLayout(c).also { l ->
                     player.attachViews(l, null, true, false)
-                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_FILL } }, 50)
+                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT } }, 50)
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
                 } }, Modifier.requiredSize(vw2, vh2).onSizeChanged {
-                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_FILL; runCatching { player.updateVideoSurfaces() } } }, 60)
+                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; runCatching { player.updateVideoSurfaces() } } }, 60)
                 })
             }
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
@@ -792,7 +795,7 @@ class VideoActivity : ComponentActivity() {
                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp)) }
             LaunchedEffect(fill, exoView) {
                 if (hw.value) exoView?.resizeMode = if (fill) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                else player.videoScale = MediaPlayer.ScaleType.SURFACE_FILL // sizing is done by the view around it
+                else player.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT // sizing is done by the view around it
             }
             val accent = Color(Prefs(this@VideoActivity).accent)
             val posS = remember { mutableLongStateOf(0L) }; val durS = remember { mutableLongStateOf(0L) }
