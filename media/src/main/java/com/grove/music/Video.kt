@@ -195,6 +195,16 @@ object VideoQueue {
         return autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }
     }
 
+    /** what you watched, in order (this session): "previous" goes back through it */
+    val history = ArrayList<Long>()
+    fun watched(id: Long) { if (id != 0L && history.lastOrNull() != id) { history.remove(id); history += id; if (history.size > 200) history.removeAt(0) } }
+    /** the video before [id] in what you watched */
+    fun previous(id: Long): Video? {
+        val i = history.lastIndexOf(id)
+        val before = if (i > 0) history[i - 1] else if (i < 0) history.lastOrNull() else null
+        return before?.let { b -> all.firstOrNull { it.id == b } }
+    }
+
     /** video → what "up next" plays after it */
     @Volatile var autoNext: Map<Long, Long> = emptyMap()
 

@@ -97,15 +97,24 @@ fun upNextFor(ctx: Context, cur: Video): List<Video> {
     val all = VideoQueue.all.filter { it.id != cur.id }
     val movies = VideoKinds.movieIds(ctx)
     val kind = VideoKinds.of(ctx, cur, emptySet(), movies)
-    val rnd = java.util.Random(cur.id * 31 + System.currentTimeMillis() / 3_600_000L)
-    val same = all.filter { VideoKinds.of(ctx, it, emptySet(), movies) == kind && !it.parsed.isEpisode }.shuffled(rnd)
-    val first = when (kind) {
-        "mtv" -> { val a = mvNames(cur).first.lowercase(); same.filter { a.isNotBlank() && mvNames(it).first.lowercase() == a } }
-        "other" -> same.filter { it.folder == cur.folder }
-        else -> emptyList()
-    }
-    val others = forYouMix(ctx, all, rnd.nextLong())
-    return (first + same + others).distinctBy { it.id }.take(30)
+    // a TV episode: the next two episodes first
+    val nextEps = if (cur.parsed.isEpisode) VideoQueue.episodes(cur).let { eps ->
+        val i = eps.indexOfFirst { it.id == cur.id }; if (i >= 0) eps.drop(i + 1).take(2) else emptyList() } else emptyList()
+    // a music video: one more by the same singer
+    val sameArtist = if (kind == "mtv") mvNames(cur).first.lowercase().takeIf { it.isNotBlank() }?.let { a ->
+        all.filter { mvNames(it).first.lowercase() == a }.shuffled().take(1) } ?: emptyList() else emptyList()
+    // then from your whole collection, mixed by what you like to watch (learned from what you finish or skip)
+    return (nextEps + sameArtist + habitMix(ctx, all, System.nanoTime())).distinctBy { it.id }.take(40)
+}
+
+/** a random mix of your videos tilted to your habits; a show gives at most 2 episodes so it stays varied */
+fun habitMix(ctx: Context, all: List<Video>, seed: Long, size: Int = 40): List<Video> {
+    val movies = VideoKinds.movieIds(ctx)
+    val kinds = all.associate { it.id to VideoKinds.of(ctx, it, emptySet(), movies) }
+    val perShow = HashMap<String, Int>()
+    return Recommender.rank(ctx, all, kinds, seed).map { it.v }
+        .filter { v -> !Recommender.isShort(v) && (!v.parsed.isEpisode || (perShow.merge(v.parsed.title.lowercase(), 1, Int::plus) ?: 0) <= 2) }
+        .take(size)
 }
 
 /** the round picture by a video: the singer's photo for MTV, the poster for movies and TV shows, otherwise a letter */
@@ -245,6 +254,20 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
                             modifier = Modifier.padding(top = 4.dp))
                     }
                 }
+            }
+        }
+        if (chip == "all" && videos.size > 3) item {
+            // a whole playlist from your habits: plays one after another, new mix each shuffle
+            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(accent.copy(alpha = 0.25f)).tilt {
+                val mix = habitMix(ctx, videos, seed)
+                mix.firstOrNull()?.let { first -> VideoQueue.playlist = mix.map { it.id }; VideoActivity.open(ctx, first, VideoQueue.label(first)) }
+            }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Rounded.Shuffle, null, tint = W, modifier = Modifier.size(26.dp))
+                Column(Modifier.padding(start = 12.dp).weight(1f)) {
+                    Text("your mix", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light)
+                    Text("a random playlist learned from what you watch", color = D, fontSize = 12.sp)
+                }
+                Text("play", color = W, fontSize = 15.sp, modifier = Modifier.background(accent).padding(horizontal = 14.dp, vertical = 6.dp))
             }
         }
         if (chip == "all" && cont.isNotEmpty()) item { Shelf("continue watching", cont) }

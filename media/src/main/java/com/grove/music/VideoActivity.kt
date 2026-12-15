@@ -381,6 +381,7 @@ class VideoActivity : ComponentActivity() {
         loading.value = true
         savePos()
         videoId = i.getLongExtra("id", 0)
+        if (!i.getBooleanExtra("back", false)) VideoQueue.watched(videoId)
         vw = i.getIntExtra("w", 16).coerceAtLeast(1); vh = i.getIntExtra("h", 9).coerceAtLeast(1)
         title.value = i.getStringExtra("title").orEmpty()
         if (i.getBooleanExtra("hw", false) && videoId != 0L &&
@@ -487,6 +488,17 @@ class VideoActivity : ComponentActivity() {
             android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
             open(this, next, VideoQueue.label(next))
         }
+    }
+
+    /** back to the video you watched before this one (like YouTube's back) */
+    private fun playPrevious() {
+        val prev = VideoQueue.previous(videoId) ?: run { pTime = 0; return }
+        // step the history back so pressing again keeps going back
+        VideoQueue.history.removeAll { it == videoId }
+        savePos()
+        if (prev.id < 0) { open(this, prev, VideoQueue.label(prev)); return }
+        load(Intent().putExtra("id", prev.id).putExtra("title", VideoQueue.label(prev)).putExtra("w", prev.w).putExtra("h", prev.h).putExtra("back", true))
+        pipKey = ""; handler.postDelayed({ pipActions() }, 800)
     }
 
     private fun fallbackToVlc() {
@@ -829,7 +841,8 @@ class VideoActivity : ComponentActivity() {
                         Btn(Icons.Rounded.PictureInPictureAlt, 40, outline = false) { enterPip() }
                     }
                     Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (landscape) 64.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Btn(Icons.Rounded.SkipPrevious, 46, outline = false) { pTime = 0 }
+                        // previous: back to the start, or (in the first seconds) back to what you watched before
+                        Btn(Icons.Rounded.SkipPrevious, 46, outline = false) { if (pTime > 5000) pTime = 0 else playPrevious() }
                         Box(Modifier.size(64.dp).clip(CircleShape).background(Color.Black.copy(alpha = 0.35f))
                             .pointerInput(Unit) { detectTapGestures { toggle() } }, contentAlignment = Alignment.Center) {
                             Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(46.dp))
@@ -872,7 +885,7 @@ class VideoActivity : ComponentActivity() {
     @Composable
     private fun EpisodeList(curV: Video, epsIn: List<Video>, accent: Color, modifier: Modifier) {
         val ctx = this@VideoActivity
-        val showList = epsIn.size > 1 && (curV.parsed.isEpisode || curV.id in VideoQueue.playlist)
+        val showList = epsIn.size > 1 && curV.id in VideoQueue.playlist
         val recs = remember(curV.id) { if (showList) emptyList() else upNextFor(ctx, curV) }
         LaunchedEffect(recs) { recs.firstOrNull()?.let { VideoQueue.autoNext = VideoQueue.autoNext + (curV.id to it.id) } }
         val eps = if (showList) epsIn else recs
