@@ -129,10 +129,11 @@ fun PhotosPage(accent: Color) {
                 "albums" -> PhotoAlbums(accent)
                 "memories" -> PhotoMemories(accent)
                 "more" -> PhotoMore(accent)
+                "clean up" -> PhotoCleanUp(accent)
                 else -> PhotoTimeline(PhotoRepo.all.value, accent)
             }
         }
-        SubPivot(listOf("photos", "albums", "memories", "more"), sub, accent, compact = true) { sub = it }
+        SubPivot(listOf("photos", "albums", "memories", "clean up", "more"), sub, accent, compact = true) { sub = it }
     }
 }
 
@@ -235,7 +236,9 @@ private fun PhotoAlbums(accent: Color) {
 private fun PhotoMemories(accent: Color) {
     val ctx = LocalContext.current
     val photos = PhotoRepo.all.value
-    val mem = remember(photos) {
+    // random memories change every day, or straight away with the shuffle button
+    var seed by rememberSaveable { mutableLongStateOf(PhotoRepo.dayKey(System.currentTimeMillis())) }
+    val mem = remember(photos, seed) {
         val now = Calendar.getInstance()
         val out = ArrayList<Pair<String, List<Photo>>>()
         val cal = Calendar.getInstance()
@@ -248,10 +251,17 @@ private fun PhotoMemories(accent: Color) {
         // busy days (12+ photos, not screenshots): trips, weddings, outings
         photos.filterNot { it.isScreenshot }.groupBy { PhotoRepo.dayKey(it.taken) }.filter { it.value.size >= 12 }.toList().sortedByDescending { it.first }.take(10).forEach { (d, l) ->
             out += PhotoRepo.dayLabel(d) to l }
-        out
+        out.addAll(0, randomMemories(photos, seed))
+        out.distinctBy { it.first }
     }
     if (mem.isEmpty()) { Text("memories show up here as your photos grow", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("new memories every day", color = Dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("shuffle", color = White, fontSize = 15.sp, modifier = Modifier.background(accent).tilt { seed = System.nanoTime() }.padding(horizontal = 14.dp, vertical = 7.dp))
+            }
+        }
         items(mem, key = { it.first + it.second.size }) { (title, list) ->
             Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).clip(Look.shape).tilt { PhotoActivity.open(ctx, list, 0, slideshow = true) }) {
                 AsyncImage(list[list.size / 2].uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color(0xFF1A1F24)))
@@ -339,4 +349,103 @@ private fun PhotoMore(accent: Color) {
         items(rows) { (k, l) -> Text(l, color = White, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { view = k }.padding(vertical = 10.dp)) }
         item { Text("edited photos are saved as copies in Pictures/GroveMedia Edits", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
+}
+
+/** memories made at random from your photos: a month, a day, a season, a year's best, a mix of favourites */
+fun randomMemories(photos: List<Photo>, seed: Long): List<Pair<String, List<Photo>>> {
+    val real = photos.filterNot { it.isScreenshot }
+    if (real.size < 8) return emptyList()
+    val rnd = java.util.Random(seed)
+    val cal = Calendar.getInstance()
+    val out = ArrayList<Pair<String, List<Photo>>>()
+    val monthFmt = java.text.SimpleDateFormat("MMMM yyyy", java.util.Locale.getDefault())
+    // a random month
+    real.groupBy { cal.timeInMillis = it.taken; cal.get(Calendar.YEAR) * 12 + cal.get(Calendar.MONTH) }.filter { it.value.size >= 8 }.values
+        .shuffled(rnd).take(2).forEach { l -> out += "remember ${monthFmt.format(l.first().taken).lowercase()}" to l.sortedBy { it.taken } }
+    // a random day with a few photos
+    real.groupBy { PhotoRepo.dayKey(it.taken) }.filter { it.value.size in 4..60 }.toList().shuffled(rnd).firstOrNull()?.let { (d, l) ->
+        out += "a day to remember · ${PhotoRepo.dayLabel(d)}" to l.sortedBy { it.taken } }
+    // a season of a random year
+    val seasons = listOf("winter" to listOf(11, 0, 1), "spring" to listOf(2, 3, 4), "summer" to listOf(5, 6, 7), "autumn" to listOf(8, 9, 10))
+    real.groupBy { cal.timeInMillis = it.taken; val m = cal.get(Calendar.MONTH)
+        val y = if (m == 11) cal.get(Calendar.YEAR) + 1 else cal.get(Calendar.YEAR); y to seasons.first { m in it.second }.first }
+        .filter { it.value.size >= 12 }.toList().shuffled(rnd).firstOrNull()?.let { (k, l) -> out += "${k.second} ${k.first}" to l.sortedBy { it.taken } }
+    // a random year's highlights (a spread across the year)
+    real.groupBy { cal.timeInMillis = it.taken; cal.get(Calendar.YEAR) }.filter { it.value.size >= 20 }.toList().shuffled(rnd).firstOrNull()?.let { (y, l) ->
+        out += "best of $y" to l.sortedBy { it.taken }.let { s -> s.indices.step(maxOf(1, s.size / 40)).map { s[it] } } }
+    // favourites mixed up
+    real.filter { it.fav }.takeIf { it.size >= 5 }?.let { out += "your favourites, mixed" to it.shuffled(rnd).take(60) }
+    // a random handful from everything
+    out += "throwback mix" to real.shuffled(rnd).take(40).sortedBy { it.taken }
+    return out.shuffled(rnd)
+}
+
+/** clean up: suggestions to delete — extra copies of the same photo and screenshots (older ones ticked for you) */
+@Composable
+private fun PhotoCleanUp(accent: Color) {
+    val ctx = LocalContext.current
+    val photos = PhotoRepo.all.value
+    val dupes = remember(photos) { photos.groupBy { "${it.size}:${it.w}x${it.h}" }.values.filter { it.size > 1 }.map { g -> g.sortedBy { it.taken } } }
+    val shots = remember(photos) { photos.filter { it.isScreenshot }.sortedBy { it.taken } }
+    val monthAgo = System.currentTimeMillis() - 30L * 86_400_000L
+    // ticked to start with: every copy after the first, and screenshots older than a month
+    var sel by remember(photos) { mutableStateOf(dupes.flatMap { it.drop(1) }.map { it.id }.toSet() + shots.filter { it.taken < monthAgo }.map { it.id }) }
+    var warn by remember { mutableStateOf(false) }
+    val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { kotlinx.coroutines.MainScope().launchLoad(ctx) }
+    val byId = remember(photos) { photos.associateBy { it.id } }
+    val bytes = sel.sumOf { byId[it]?.size ?: 0L }
+    if (dupes.isEmpty() && shots.isEmpty()) { Text("nothing to clean up — no duplicates or screenshots", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    @Composable fun Tile(p: Photo, all: List<Photo>, modifier: Modifier = Modifier) {
+        val on = p.id in sel
+        Box(modifier.aspectRatio(1f).tilt(onLongClick = { PhotoActivity.open(ctx, all, all.indexOf(p)) }) { sel = if (on) sel - p.id else sel + p.id }) {
+            AsyncImage(p.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().background(Color(0xFF1A1F24)))
+            if (on) Box(Modifier.fillMaxSize().border(3.dp, Color(0xFFFF6B6B)).background(Color.Black.copy(alpha = 0.35f))) {
+                Icon(Icons.Rounded.CheckCircle, null, tint = Color(0xFFFF6B6B), modifier = Modifier.align(Alignment.TopEnd).padding(4.dp).size(20.dp))
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f), contentPadding = PaddingValues(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                Text("tap to tick or untick · hold to look closer", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
+            }
+            if (dupes.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text("duplicates · ${dupes.sumOf { it.size - 1 }} extra copies", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(4.dp, 12.dp, 4.dp, 4.dp))
+                }
+                dupes.forEach { g ->
+                    // each group on its own row(s): the first one is the one to keep
+                    item(span = { GridItemSpan(maxLineSpan) }, key = "g${g.first().id}") {
+                        Text("${g.size} copies · keep the first", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(4.dp, 8.dp, 4.dp, 2.dp))
+                    }
+                    items(g, key = { "d${it.id}" }) { p -> Tile(p, g) }
+                }
+            }
+            if (shots.isNotEmpty()) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Row(Modifier.padding(4.dp, 16.dp, 4.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("screenshots · ${shots.size}", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+                        val allOn = shots.all { it.id in sel }
+                        Text(if (allOn) "untick all" else "tick all", color = White, fontSize = 14.sp, modifier = Modifier.background(White.copy(alpha = 0.12f))
+                            .tilt { sel = if (allOn) sel - shots.map { it.id }.toSet() else sel + shots.map { it.id } }.padding(horizontal = 10.dp, vertical = 5.dp))
+                    }
+                }
+                item(span = { GridItemSpan(maxLineSpan) }) { Text("older than a month are ticked for you", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
+                items(shots.reversed(), key = { "s${it.id}" }) { p -> Tile(p, shots) }
+            }
+        }
+        if (sel.isNotEmpty()) Row(Modifier.fillMaxWidth().background(Color(0xFF8A2020)).tilt { warn = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("delete ${sel.size} · free ${android.text.format.Formatter.formatShortFileSize(ctx, bytes)}", color = White, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Text("✕", color = White, fontSize = 17.sp, modifier = Modifier.tilt { sel = emptySet() })
+        }
+    }
+    if (warn) androidx.compose.material3.AlertDialog(onDismissRequest = { warn = false }, containerColor = Color(0xFF1E2228),
+        title = { Text("delete ${sel.size} photo${if (sel.size > 1) "s" else ""}?", color = White) },
+        text = { Text("They go to recently deleted (in more) for 30 days, then they're gone for good.", color = Dim) },
+        confirmButton = { Text("delete", color = Color(0xFFFF6B6B), modifier = Modifier.tilt { warn = false
+            val uris = sel.mapNotNull { byId[it]?.uri }
+            runCatching { trash.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, uris, true).intentSender).build()) }
+                .onFailure { android.widget.Toast.makeText(ctx, "couldn't delete: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } }.padding(10.dp)) },
+        dismissButton = { Text("cancel", color = White, modifier = Modifier.tilt { warn = false }.padding(10.dp)) })
 }

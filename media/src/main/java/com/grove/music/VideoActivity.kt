@@ -60,6 +60,7 @@ class VideoActivity : ComponentActivity() {
     /** hardware engine (ExoPlayer) for 4K / 8K — same screen and controls, only the decoder changes */
     private var exo: androidx.media3.exoplayer.ExoPlayer? = null
     private val hw = mutableStateOf(false)
+    private val loading = mutableStateOf(true)
     // once the player is released (closing, or jumping to the next episode) nothing may touch VLC again:
     // a late timer asking "is it playing?" crashed the app ("can't get VLCObject instance")
     @Volatile private var dead = false
@@ -250,32 +251,25 @@ class VideoActivity : ComponentActivity() {
         const val ACT_NEXT = "grove.video.NEXT"
         var current: VideoActivity? = null
         /** play anything VLC can open from the internet: http(s) files, HLS (.m3u8), DASH, RTSP, RTMP, IPTV… */
-        fun openUrl(ctx: Context, url: String) = VlcPlay.playUrl(ctx, url)
-        /** 4K and bigger go to the hardware ExoPlayer engine (setting: auto / VLC / ExoPlayer) */
-        /** every video now plays in VLC's own player */
-        fun open(ctx: Context, v: Video, title: String) = VlcPlay.play(ctx, v, title)
-        fun openOld(ctx: Context, v: Video, title: String) {
-            val eng = Prefs(ctx).videoEngine
-            val hw = eng == "exo" || (eng == "auto" && maxOf(v.w, v.h) >= 3000)
+        fun openUrl(ctx: Context, url: String) = ctx.startActivity(Intent(ctx, VideoActivity::class.java)
+            .putExtra("url", url).putExtra("title", Uri.parse(url).let { (it.lastPathSegment ?: it.host ?: url) })
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        /** GroveMedia's own portrait player, always on the VLC engine */
+        fun open(ctx: Context, v: Video, title: String) {
+            runCatching { PlaybackService.pauseMusic() }
+            val hw = false
             if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
                 .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("id", v.id).putExtra("title", title)
                 .putExtra("w", v.w).putExtra("h", v.h).putExtra("hw", hw).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
-        fun openVlc(ctx: Context, v: Video, title: String) = open(ctx, v, title)
-        fun openVlcOld(ctx: Context, v: Video, title: String) = if (v.id < 0) openOld(ctx, v, title) else ctx.startActivity(Intent(ctx, VideoActivity::class.java)
+        fun openVlc(ctx: Context, v: Video, title: String) = if (v.id < 0) open(ctx, v, title) else ctx.startActivity(Intent(ctx, VideoActivity::class.java)
             .putExtra("id", v.id).putExtra("title", title).putExtra("w", v.w).putExtra("h", v.h)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // every way in (GroveMedia, "open with" from other apps, links) now goes to VLC's own player
-        // (this screen stays as a black loading screen until VLC's player is up: VLC loads with this screen's lifetime)
-        if (!intent.getBooleanExtra("old", false)) {
-            startActivity(Intent(intent).setClass(this, VlcOpen::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            finish(); return
-        }
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = leave() })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)
@@ -308,7 +302,12 @@ class VideoActivity : ComponentActivity() {
             isActive = true
         }
         player.setEventListener { e ->
-            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) vlcSize() }
+            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) { vlcSize(); loading.value = false } }
+            // VLC's spinning cone while the video opens or buffers
+            if (e.type == MediaPlayer.Event.Opening) loading.value = true
+            if (e.type == MediaPlayer.Event.Buffering) loading.value = e.buffering < 100f && !(player.isPlaying && vouts > 0)
+            if (e.type == MediaPlayer.Event.Playing && vouts > 0) loading.value = false
+            if (e.type == MediaPlayer.Event.EndReached || e.type == MediaPlayer.Event.EncounteredError || e.type == MediaPlayer.Event.Stopped) loading.value = false
             // the track's real size (and pixel shape) is often known only a moment later: ask again
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.ESSelected || e.type == MediaPlayer.Event.Vout) {
                 vlcSize(); handler.postDelayed({ vlcSize() }, 400); handler.postDelayed({ vlcSize() }, 1500) }
@@ -378,6 +377,7 @@ class VideoActivity : ComponentActivity() {
     }
 
     private fun load(i: Intent) {
+        loading.value = true
         savePos()
         videoId = i.getLongExtra("id", 0)
         vw = i.getIntExtra("w", 16).coerceAtLeast(1); vh = i.getIntExtra("h", 9).coerceAtLeast(1)
@@ -737,11 +737,7 @@ class VideoActivity : ComponentActivity() {
             }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
         Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black).graphicsLayer {
-            val sc = 1f - f * 0.55f
-            scaleX = sc; scaleY = sc
-            transformOrigin = androidx.compose.ui.graphics.TransformOrigin(1f, 0f)
-        }.pointerInput(Unit) {
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black).pointerInput(Unit) {
             // slide sideways across the picture to seek (full width ≈ 2 minutes, or the whole video if shorter)
             var acc = 0f
             detectHorizontalDragGestures(
@@ -764,22 +760,17 @@ class VideoActivity : ComponentActivity() {
             if (hw.value) AndroidView({ c -> androidx.media3.ui.PlayerView(c).also { v ->
                     v.useController = false; v.player = exo; v.setBackgroundColor(android.graphics.Color.BLACK); exoView = v } },
                 Modifier.fillMaxSize(), update = { v -> v.player = exo })
-            // VLC's own scaling sometimes kept the picture small; so the view is sized here to the video's exact shape
-            // (fit inside the box, or cover it when zoomed to fill) and VLC just stretches into that view
-            else androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().clipToBounds(), contentAlignment = Alignment.Center) {
-                val r = rawRatio.floatValue
-                val boxR = if (maxHeight.value > 0) maxWidth.value / maxHeight.value else r
-                val cover = fill
-                val (vw2, vh2) = if ((r > boxR) != cover) maxWidth to maxWidth / r else maxHeight * r to maxHeight
-                AndroidView({ c -> VLCVideoLayout(c).also { l ->
-                    player.attachViews(l, null, true, false)
-                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT } }, 50)
+            // the picture: VLC's own view, drawn the same way VLC's player does (VLC keeps the video's shape inside it);
+            // a TextureView so it moves and resizes exactly with the page
+            else AndroidView({ c -> VLCVideoLayout(c).also { l ->
+                    player.attachViews(l, null, true, true)
+                    player.videoScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.requiredSize(vw2, vh2).onSizeChanged {
-                    handler.postDelayed({ vlc(Unit) { player.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT; runCatching { player.updateVideoSurfaces() } } }, 60)
+                } }, Modifier.fillMaxSize().onSizeChanged {
+                    handler.post { vlc(Unit) { runCatching { player.updateVideoSurfaces() } } }
                 })
-            }
+            if (loading.value) VlcCone(Modifier.align(Alignment.Center))
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
             Box(Modifier.fillMaxSize().pointerInput(Unit) {
@@ -802,7 +793,7 @@ class VideoActivity : ComponentActivity() {
                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp)) }
             LaunchedEffect(fill, exoView) {
                 if (hw.value) exoView?.resizeMode = if (fill) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                else player.videoScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT // sizing is done by the view around it
+                else vlc(Unit) { player.videoScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT }
             }
             val accent = Color(Prefs(this@VideoActivity).accent)
             val posS = remember { mutableLongStateOf(0L) }; val durS = remember { mutableLongStateOf(0L) }
@@ -975,4 +966,14 @@ object VideoNow {
     val playing = androidx.compose.runtime.mutableStateOf(false)
     val audio = androidx.compose.runtime.mutableStateOf(false)
     fun send(ctx: Context, action: String) = ctx.sendBroadcast(Intent(action).setPackage(ctx.packageName))
+}
+
+/** VLC's loading cone (from VLC's own artwork), spinning like in VLC's player */
+@Composable
+fun VlcCone(modifier: Modifier = Modifier) {
+    val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "cone")
+    val a by spin.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(
+        androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "a")
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(org.videolan.resources.R.drawable.ic_cone_o), null,
+        modifier.size(72.dp).graphicsLayer { rotationZ = a })
 }

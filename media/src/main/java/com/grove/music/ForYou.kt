@@ -210,14 +210,14 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 item {
-                    Box(Modifier.background(W.copy(alpha = 0.1f)).tilt { seed = System.nanoTime() }
-                        .padding(horizontal = 10.dp, vertical = 7.dp)) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
+                    Box(Modifier.height(34.dp).background(W.copy(alpha = 0.1f)).tilt { seed = System.nanoTime() }
+                        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
                 }
                 items(listOf("all" to "all", "mtv" to "mtv", "movie" to "movies", "tv" to "tv shows", "other" to "other")) { (k, l) ->
                     val on = chip == k
-                    Text(l, color = if (on) W else D, fontSize = 15.sp, fontWeight = FontWeight.Light,
-                        modifier = Modifier.background(if (on) accent else W.copy(alpha = 0.06f))
-                            .tilt { chip = k }.padding(horizontal = 12.dp, vertical = 6.dp))
+                    Box(Modifier.height(34.dp).background(if (on) accent else W.copy(alpha = 0.06f))
+                        .tilt { chip = k }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
+                        Text(l, color = if (on) W else D, fontSize = 15.sp, fontWeight = FontWeight.Light) }
                 }
             }
         }
@@ -402,11 +402,12 @@ object Recommender {
         return all.map { v ->
             val k = kinds[v.id] ?: "other"
             val e = log[v.id]
-            var s = rnd.nextDouble() * 1.2
-            s += (kindW[k] ?: 0.0).coerceIn(-6.0, 12.0) * 0.25
-            if (k == "mtv") s += (artistW[mvNames(v).first.lowercase()] ?: 0.0).coerceIn(-6.0, 10.0) * 0.4
-            if (v.parsed.isEpisode) s += (showW[v.parsed.title.lowercase()] ?: 0.0).coerceIn(-6.0, 10.0) * 0.4
-            s += (folderW[v.folder] ?: 0.0).coerceIn(-4.0, 6.0) * 0.15
+            // chance leads (a real shuffle each time), your taste only tilts it
+            var s = rnd.nextDouble() * 5.0
+            s += (kindW[k] ?: 0.0).coerceIn(-6.0, 12.0) * 0.08
+            if (k == "mtv") s += (artistW[mvNames(v).first.lowercase()] ?: 0.0).coerceIn(-6.0, 10.0) * 0.12
+            if (v.parsed.isEpisode) s += (showW[v.parsed.title.lowercase()] ?: 0.0).coerceIn(-6.0, 10.0) * 0.12
+            s += (folderW[v.folder] ?: 0.0).coerceIn(-4.0, 6.0) * 0.05
             if (e != null) {
                 if (e.best in 0.05f..0.9f) s += 1.5                      // half-watched: carry on
                 if (e.best > 0.9f) s -= if (k == "mtv") 0.8 else 3.0         // finished (music videos are fine to replay)
