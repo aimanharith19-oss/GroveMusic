@@ -277,6 +277,8 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
     }
     vm.editTags = { id -> forward = true; stack = stack + Screen.EditTags(id) }
     BackHandler(addTarget != null) { addTarget = null }
+    val wanted = HomeNav.screen.value
+    LaunchedEffect(wanted) { if (wanted != null) { HomeNav.screen.value = null; if (stack.lastOrNull() != wanted) open(wanted) } }
     MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color.Black, surface = Color.Black)) {
         CompositionLocalProvider(LocalAddToPlaylist provides { addTarget = it }, LocalVm provides vm) {
         Box(Modifier.fillMaxSize().background(Color.Black)) {
@@ -1034,6 +1036,8 @@ object HomeNav {
     val action = mutableStateOf<String?>(null)
     val videoSub = mutableStateOf<String?>(null)
     val comic = mutableStateOf<OManga?>(null)
+    /** a page to open, from Canopy's Media tab (a TV show, a movie, the player) */
+    val screen = mutableStateOf<Screen?>(null)
 }
 
 /** a tab choice that survives leaving and reopening the app */

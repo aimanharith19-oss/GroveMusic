@@ -79,6 +79,16 @@ class MainActivity : ComponentActivity() {
         i?.getStringExtra("tab")?.let { HomeNav.goto.value = it }
         i?.getStringExtra("comicsSub")?.let { UiMemory.tabs["comics"] = it; BookBridge.comicsSub.value = it }
         i?.getLongExtra("mangaId", -1L)?.takeIf { it > 0 }?.let { BookBridge.openManga.value = it }
+        // from Canopy's Media tab: a TV show's page, a movie's page, play a video, or the music player
+        i?.getStringExtra("openShow")?.takeIf { it.isNotBlank() }?.let { HomeNav.screen.value = Screen.Show(it) }
+        i?.getLongExtra("openVideo", 0L)?.takeIf { it != 0L }?.let { HomeNav.screen.value = Screen.VideoInfo(it) }
+        if (i?.getBooleanExtra("openPlaying", false) == true) HomeNav.screen.value = Screen.Playing
+        i?.getLongExtra("playVideo", 0L)?.takeIf { it != 0L }?.let { id ->
+            Thread {
+                val v = runCatching { VideoRepository.query(this).firstOrNull { it.id == id } }.getOrNull()
+                runOnUiThread { if (v != null) VideoActivity.open(this, v, v.parsed.title) else HomeNav.goto.value = "videos" }
+            }.start()
+        }
         // app shortcuts (long-press the icon)
         when (i?.getStringExtra("shortcut")) {
             "foryou" -> { UiMemory.tabs["videos"] = "for you"; HomeNav.videoSub.value = "for you"; HomeNav.goto.value = "videos" }
