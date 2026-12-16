@@ -347,7 +347,7 @@ private fun PhotoMore(accent: Color) {
         val rows = listOf("folders" to "choose folders", "search" to "search", "favourites" to "favourites · ${photos.count { it.fav }}", "screenshots" to "screenshots · ${photos.count { it.isScreenshot }}",
             "duplicates" to "duplicates · ${dupes.size}", "big" to "biggest photos", "bin" to "recently deleted · ${PhotoRepo.bin.value.size}")
         items(rows) { (k, l) -> Text(l, color = White, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { view = k }.padding(vertical = 10.dp)) }
-        item { Text("edited photos are saved as copies in Pictures/GroveMedia Edits", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
+        item { Text("edited photos are saved as copies in Pictures/Mosaic Edits", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
 }
 

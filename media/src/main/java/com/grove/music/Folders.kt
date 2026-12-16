@@ -6,17 +6,24 @@ import android.os.storage.StorageManager
 import java.io.File
 
 /**
- * One "GroveMedia" folder on the phone storage and on the SD card, with a sub-folder per kind:
+ * One "Mosaic" folder on the phone storage and on the SD card, with a sub-folder per kind:
  *   Movies/GroveMedia/TV Shows/<show>/Season N/…, Movies, MTV/<artist>/…, Shorts, Others
  * A video inside one of these folders IS that kind; nothing to choose in the app.
  */
 object GroveFolders {
-    const val ROOT = "Movies/GroveMedia"
+    const val ROOT = "Movies/Mosaic"
+    /** the folder's name before the app was renamed: still understood, and renamed to Mosaic when possible */
+    private const val OLD = "Movies/GroveMedia"
     private val subs = listOf("TV Shows", "Movies", "MTV", "Shorts", "Others")
 
     /** make the folders on every storage (phone + SD card); safe to call at every start */
     fun ensure(ctx: Context) = Thread {
-        roots(ctx).forEach { r -> subs.forEach { s -> runCatching { File(r, "$ROOT/$s").mkdirs() } } }
+        roots(ctx).forEach { r ->
+            val old = File(r, OLD); val new = File(r, ROOT)
+            if (old.isDirectory && !new.exists() && old.renameTo(new))
+                android.media.MediaScannerConnection.scanFile(ctx, new.walkTopDown().filter { it.isFile }.map { it.absolutePath }.toList().toTypedArray(), null, null)
+            subs.forEach { s -> runCatching { File(r, "$ROOT/$s").mkdirs() } }
+        }
     }.start()
 
     private fun roots(ctx: Context): List<File> {
@@ -34,8 +41,9 @@ object GroveFolders {
     /** the path parts after ".../Movies/GroveMedia/", or null when the video is somewhere else */
     private fun parts(v: Video): List<String>? {
         val p = v.path ?: return null
-        val i = p.indexOf("/$ROOT/", ignoreCase = true).takeIf { it >= 0 } ?: return null
-        return p.substring(i + ROOT.length + 2).split('/').filter { it.isNotBlank() }
+        val root = listOf(ROOT, OLD).firstOrNull { p.contains("/$it/", ignoreCase = true) } ?: return null
+        val i = p.indexOf("/$root/", ignoreCase = true)
+        return p.substring(i + root.length + 2).split('/').filter { it.isNotBlank() }
     }
 
     /** "tv", "movie", "mtv", "short", "other" from the folder, or null */

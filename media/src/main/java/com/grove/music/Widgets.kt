@@ -53,7 +53,7 @@ object Widgets {
             art = loadArt(ctx, Uri.parse(artKey))
         }
         return RemoteViews(ctx.packageName, layout).apply {
-            setTextViewText(R.id.w_title, p.getString("t", null) ?: "GroveMedia")
+            setTextViewText(R.id.w_title, p.getString("t", null) ?: "Mosaic")
             if (layout != R.layout.gm_widget_pill) setTextViewText(R.id.w_artist, p.getString("a", null) ?: "tap play to start")
             art?.let { setImageViewBitmap(R.id.w_art, it) } ?: setImageViewResource(R.id.w_art, R.drawable.gm_fg)
             setImageViewResource(R.id.w_play, if (p.getBoolean("p", false)) R.drawable.ic_n_pause else R.drawable.ic_n_play)
@@ -97,7 +97,7 @@ class PlayTile : TileService() {
         val t = qsTile ?: return
         val on = Widgets.playing(this)
         t.state = if (on) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        t.label = if (on) "playing" else "GroveMedia"
+        t.label = if (on) "playing" else "Mosaic"
         t.subtitle = Widgets.title(this) ?: "music"
         t.icon = Icon.createWithResource(this, if (on) R.drawable.ic_n_pause else R.drawable.ic_n_play)
         t.updateTile()

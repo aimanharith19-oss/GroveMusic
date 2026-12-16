@@ -70,9 +70,9 @@ class SetupActivity : Activity() {
         super.onCreate(b)
         setContentView(TextView(this).apply {
             setPadding(60, 160, 60, 60); textSize = 17f; setTextColor(0xFFFFFFFF.toInt()); setBackgroundColor(0xFF10261C.toInt())
-            text = "GroveMedia Car\n\nPlays the videos on this phone in Android Auto. The picture shows only while the car is parked; " +
+            text = "Mosaic Car\n\nPlays the videos on this phone in Android Auto. The picture shows only while the car is parked; " +
                 "while driving you hear the sound.\n\nIn Android Auto: Settings → tap Version 10 times → ⋮ → Developer settings → Unknown sources ON. " +
-                "Then in Android Auto settings → Customise launcher, make sure \"GroveMedia video\" is ticked, and reconnect the car."
+                "Then in Android Auto settings → Customise launcher, make sure \"Mosaic video\" is ticked, and reconnect the car."
         })
         if (checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED)
             requestPermissions(arrayOf(Manifest.permission.READ_MEDIA_VIDEO), 1)
@@ -91,8 +91,8 @@ class VideoList(ctx: CarContext) : Screen(ctx) {
     override fun onGetTemplate(): Template {
         val items = ItemList.Builder()
         if (carContext.checkSelfPermission(Manifest.permission.READ_MEDIA_VIDEO) != PackageManager.PERMISSION_GRANTED) {
-            items.setNoItemsMessage("open GroveMedia Car on your phone once and allow access to videos")
-            return ListTemplate.Builder().setTitle("GroveMedia video").setHeaderAction(Action.APP_ICON).setSingleList(items.build()).build()
+            items.setNoItemsMessage("open Mosaic Car on your phone once and allow access to videos")
+            return ListTemplate.Builder().setTitle("Mosaic video").setHeaderAction(Action.APP_ICON).setSingleList(items.build()).build()
         }
         val all = Vids.all(carContext)
         val started = all.filter { Vids.pos(carContext, it.id) > 5000 }
@@ -103,7 +103,7 @@ class VideoList(ctx: CarContext) : Screen(ctx) {
                 .setOnClickListener { screenManager.push(VideoPlayer(carContext, list, list.indexOf(v))) }.build())
         }
         if (list.isEmpty()) items.setNoItemsMessage("no videos found on your phone")
-        return ListTemplate.Builder().setTitle("GroveMedia video").setHeaderAction(Action.APP_ICON).setSingleList(items.build()).build()
+        return ListTemplate.Builder().setTitle("Mosaic video").setHeaderAction(Action.APP_ICON).setSingleList(items.build()).build()
     }
 }
 

@@ -200,7 +200,7 @@ class VideoActivity : ComponentActivity() {
         session?.setPlaybackState(st)
         session?.setMetadata(android.media.MediaMetadata.Builder()
             .putString(android.media.MediaMetadata.METADATA_KEY_TITLE, title.value)
-            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Grove Media")
+            .putString(android.media.MediaMetadata.METADATA_KEY_ARTIST, "Mosaic")
             .putLong(android.media.MediaMetadata.METADATA_KEY_DURATION, pLen)
             .putBitmap(android.media.MediaMetadata.METADATA_KEY_ART, thumb).build())
         VideoService.update(this)
@@ -291,7 +291,7 @@ class VideoActivity : ComponentActivity() {
             lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all"))
             player = MediaPlayer(lib)
         }
-        session = android.media.session.MediaSession(this, "GroveVideo").apply {
+        session = android.media.session.MediaSession(this, "Mosaic Video").apply {
             setCallback(object : android.media.session.MediaSession.Callback() {
                 override fun onPlay() { if (!playingNow()) toggle() }
                 override fun onPause() { if (playingNow()) toggle() }

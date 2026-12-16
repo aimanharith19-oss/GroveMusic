@@ -39,7 +39,7 @@ class VideoService : Service() {
             PendingIntent.FLAG_IMMUTABLE)
         return Notification.Builder(this, CH)
             .setSmallIcon(R.drawable.ic_n_video)
-            .setContentTitle(a.titleText()).setContentText("Grove Media · video")
+            .setContentTitle(a.titleText()).setContentText("Mosaic · video")
             .setLargeIcon(a.thumb)
             .setContentIntent(open).setOngoing(a.isPlaying())
             .addAction(act(R.drawable.ic_n_replay10, "Back 10s", ACT_BACK))

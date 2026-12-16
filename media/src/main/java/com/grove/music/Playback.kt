@@ -441,7 +441,7 @@ class PlaybackService : MediaLibraryService() {
             putExtra("track", m.title?.toString()); putExtra("artist", m.artist?.toString()); putExtra("album", m.albumTitle?.toString())
             putExtra("playing", player.playWhenReady); putExtra("isplaying", player.playWhenReady)
             putExtra("duration", player.duration.coerceAtLeast(0)); putExtra("position", player.currentPosition)
-            putExtra("package", packageName); putExtra("player", "GroveMedia"); putExtra("scrobbling_source", packageName)
+            putExtra("package", packageName); putExtra("player", "Mosaic"); putExtra("scrobbling_source", packageName)
         }
         runCatching { sendBroadcast(i) }
         runCatching { sendBroadcast(android.content.Intent(i).setAction(action.replace("com.android.music", "com.android.music.ext"))) }
@@ -539,7 +539,7 @@ class PlaybackService : MediaLibraryService() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         val root = MediaItem.Builder().setMediaId(ROOT).setMediaMetadata(
-            MediaMetadata.Builder().setTitle("GroveMedia").setIsBrowsable(true).setIsPlayable(false)
+            MediaMetadata.Builder().setTitle("Mosaic").setIsBrowsable(true).setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED).build()
         ).build()
 

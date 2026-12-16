@@ -807,8 +807,8 @@
     <string name="supportUsScreen.donationPlatform.patreon">Patreon (föredragen)</string>
     <string name="supportUsScreen.donationPlatform.opencollective">OpenCollective</string>
     <string name="supportUsScreen.contactPlatform">Discord</string>
-    <string name="donationCampaign.paragraph1">Hej! Jag är den huvudsakliga utvecklaren på GroveMedia och jag skulle vilja be dig överväga att stödja utvecklingen ekonomiskt. Med nog med stöd skulle jag kunna jobba heltid på GroveMedia och fokusera på långvariga problem så väl som synnerligen efterfrågade funktioner.</string>
-    <string name="donationCampaign.paragraph3">Oavsett vad så kommer GroveMedia fortsättas att underhållas av mig och volontärerna, och kommer förbli öppen källkod.</string>
+    <string name="donationCampaign.paragraph1">Hej! Jag är den huvudsakliga utvecklaren på Mosaic och jag skulle vilja be dig överväga att stödja utvecklingen ekonomiskt. Med nog med stöd skulle jag kunna jobba heltid på Mosaic och fokusera på långvariga problem så väl som synnerligen efterfrågade funktioner.</string>
+    <string name="donationCampaign.paragraph3">Oavsett vad så kommer Mosaic fortsättas att underhållas av mig och volontärerna, och kommer förbli öppen källkod.</string>
     <string name="donationCampaign.contactPlatform">Discord</string>
     <string name="donationCampaign.dismiss">Avfärda</string>
     <string name="label_support_us">Stöd oss</string>
@@ -877,7 +877,7 @@
     <string name="migrationListScreen.migrateDialog.migrateLabel">Migrera</string>
     <string name="migrationListScreen.matchWithoutChapterToast">Inga kapitel fanns, den här artikeln kan inte användas för migrering</string>
     <string name="supportUsScreen.perks">Stödjare på Patreon får tillgång till exklusiva kanaler, med fler förmåner i framtiden.</string>
-    <string name="supportUsScreen.currentlySupportedBy">GroveMedia stöds för närvarande av %d+ personer på Patreon. Vi vill tacka var och en av er. Låt oss göra GroveMedia ännu bättre tillsammans.</string>
+    <string name="supportUsScreen.currentlySupportedBy">Mosaic stöds för närvarande av %d+ personer på Patreon. Vi vill tacka var och en av er. Låt oss göra Mosaic ännu bättre tillsammans.</string>
     <string name="supportUsScreen.contactForDetailsMessage">För alternativa alternativ eller andra relaterade frågor, gå med i vår Discord-server.</string>
     <string name="donationCampaign.title">Tycker du om appen?</string>
     <string name="donationCampaign.paragraph2">Du kan donera antingen via Patreon (föredraget) eller OpenCollective. Om du har frågor eller skulle vilja ge stöd via alternativa metoder, tveka inte att kontakta mig genom GroveMedias Discord-server.</string>

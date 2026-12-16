@@ -17,7 +17,7 @@ object Subs {
 
     private fun get(url: String): HttpURLConnection = (URL(url).openConnection() as HttpURLConnection).apply {
         connectTimeout = 10_000; readTimeout = 20_000; instanceFollowRedirects = true
-        setRequestProperty("User-Agent", "GroveMedia/1.0")
+        setRequestProperty("User-Agent", "Mosaic/1.0")
     }
 
     private class Hit(val pid: String, val release: String)

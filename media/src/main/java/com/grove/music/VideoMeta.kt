@@ -37,7 +37,7 @@ object VideoMeta {
         val body = runCatching {
             (URL(url).openConnection() as HttpURLConnection).run {
                 connectTimeout = 10000; readTimeout = 10000
-                setRequestProperty("User-Agent", if (url.contains("youtube.com")) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" else "GroveMedia/1.0 (Android)")
+                setRequestProperty("User-Agent", if (url.contains("youtube.com")) "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36" else "Mosaic/1.0 (Android)")
                 setRequestProperty("Accept-Language", "en")
                 try { if (responseCode == 200) inputStream.bufferedReader().readText() else null } finally { disconnect() }
             }

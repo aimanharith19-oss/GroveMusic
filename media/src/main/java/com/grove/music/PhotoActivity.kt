@@ -272,7 +272,7 @@ object PhotoFx {
         val values = ContentValues().apply {
             put(MediaStore.Images.Media.DISPLAY_NAME, name.substringBeforeLast('.') + "_edit_" + System.currentTimeMillis() / 1000 + ".jpg")
             put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
-            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/GroveMedia Edits")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "Pictures/Mosaic Edits")
         }
         val uri = ctx.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: return false
         ctx.contentResolver.openOutputStream(uri)?.use { b.compress(Bitmap.CompressFormat.JPEG, 95, it) }
@@ -320,7 +320,7 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
                         PhotoFx.save(ctx, PhotoFx.apply(big, edit), p.name)
                     }
                     saving = false
-                    android.widget.Toast.makeText(ctx, if (ok) "saved to Pictures/GroveMedia Edits (original kept)" else "couldn't save", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(ctx, if (ok) "saved to Pictures/Mosaic Edits (original kept)" else "couldn't save", android.widget.Toast.LENGTH_LONG).show()
                     if (ok) close()
                 }
             }.padding(horizontal = 14.dp, vertical = 8.dp))

@@ -73,7 +73,7 @@ object Fingerprint {
         val body = "client=${enc(key)}&format=json&meta=recordings+releasegroups&duration=$dur&fingerprint=${enc(fp)}"
         val c = (URL("https://api.acoustid.org/v2/lookup").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"; doOutput = true; connectTimeout = 10_000; readTimeout = 20_000
-            setRequestProperty("Content-Type", "application/x-www-form-urlencoded"); setRequestProperty("User-Agent", "GroveMedia/1.0")
+            setRequestProperty("Content-Type", "application/x-www-form-urlencoded"); setRequestProperty("User-Agent", "Mosaic/1.0")
         }
         return runCatching {
             c.outputStream.use { it.write(body.toByteArray()) }

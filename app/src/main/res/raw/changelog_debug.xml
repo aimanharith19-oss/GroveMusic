@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <changelog bulletedList="true">
-    <changelogversion versionName="GroveMedia" changeDate="November 25,2026">
-        <changelogtext>[b]GroveMedia: music, videos, comics and books in one app[/b]</changelogtext>
-        <changelogtext>Comics and books now use GroveMedia's own library, reader, updates and history</changelogtext>
+    <changelogversion versionName="Mosaic" changeDate="November 25,2026">
+        <changelogtext>[b]Mosaic: music, videos, comics and books in one app[/b]</changelogtext>
+        <changelogtext>Comics and books now use Mosaic's own library, reader, updates and history</changelogtext>
         <changelogtext>Adult content is hidden everywhere</changelogtext>
     </changelogversion>
 </changelog>

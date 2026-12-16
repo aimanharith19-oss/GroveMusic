@@ -659,7 +659,7 @@ fun HomeScreen(
     LaunchedEffect(Unit) { crash = withContext(Dispatchers.IO) { CrashReport.pending(cctx) } }
     crash?.let { c ->
         AlertDialog(onDismissRequest = { crash = null }, containerColor = lerp(accent, Color.Black, 0.6f),
-            title = { Text("GroveMedia closed unexpectedly", color = White, fontSize = 20.sp) },
+            title = { Text("Mosaic closed unexpectedly", color = White, fontSize = 20.sp) },
             text = { LazyColumn(Modifier.heightIn(max = 360.dp)) { item { Text(c, color = White, fontSize = 11.sp) } } },
             confirmButton = {
                 Text("share", color = White, modifier = Modifier.tilt {
@@ -703,7 +703,7 @@ fun HomeScreen(
         when (look) {
             "fluent" -> {
                 // Fluent: small title, rounded segmented tabs
-                Text("GroveMedia", color = White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 8.dp))
+                Text("Mosaic", color = White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 18.dp, top = 10.dp, bottom = 8.dp))
                 androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.padding(bottom = 6.dp)) {
                     items(pages.size) { i ->
@@ -735,7 +735,7 @@ fun HomeScreen(
             else -> {
         // panorama title: huge, light, lowercase, slides slower than the content (parallax)
         Box(Modifier.fillMaxWidth().clipToBounds()) {
-            Text("grovemedia", color = nowColor(conn) ?: White, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
+            Text("mosaic", color = nowColor(conn) ?: White, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
                     .onSizeChanged { titleW = it.width }
@@ -1004,8 +1004,8 @@ fun BackupBox(accent: Color, modifier: Modifier = Modifier) {
     Column(modifier) {
         SectionLabel("backup & restore", accent)
         val items = listOf(
-            Triple("back up books", "library, history, sources & their settings", { bookOut.launch("GroveMedia_comics_$stamp.gmbk") }),
-            Triple("restore books", "from a GroveMedia (.gmbk) or older Grove Book (.tachibk) backup", { bookIn.launch(arrayOf("*/*")) }),
+            Triple("back up books", "library, history, sources & their settings", { bookOut.launch("Mosaic_comics_$stamp.gmbk") }),
+            Triple("restore books", "from a Mosaic / GroveMedia (.gmbk) or older (.tachibk) backup", { bookIn.launch(arrayOf("*/*")) }),
         )
         items.chunked(2).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
@@ -1130,7 +1130,7 @@ fun BooksPage(accent: Color) {
                 Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = White, modifier = Modifier.align(Alignment.TopEnd).padding(14.dp).size(40.dp))
                 Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
                     Text("library", color = White, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                    Text("your full Grove Book — racks, manga sources, offline books", color = White.copy(alpha = 0.85f), fontSize = 12.sp)
+                    Text("your full Mosaic comics — racks, manga sources, offline books", color = White.copy(alpha = 0.85f), fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.height(10.dp))
@@ -2415,7 +2415,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
         }
         Toggle("bit-perfect USB DAC", "send music untouched to a USB DAC at the song's own sample rate (Android 14+). Volume is then set on the DAC; crossfade pauses",
             prefs.bitPerfect) { prefs.bitPerfect = it }
-        Toggle("hi-res audio path", "keep 24-bit and high sample rates all the way to USB DACs and LDAC / aptX Lossless / LE Audio earbuds instead of cutting to 16-bit. Applies after reopening GroveMedia",
+        Toggle("hi-res audio path", "keep 24-bit and high sample rates all the way to USB DACs and LDAC / aptX Lossless / LE Audio earbuds instead of cutting to 16-bit. Applies after reopening Mosaic",
             prefs.hiRes) { prefs.hiRes = it }
         Toggle("gapless albums", "songs from the same album play straight into each other without a fade", prefs.gaplessAlbums) { prefs.gaplessAlbums = it }
         var dsdDirs by remember { mutableStateOf(Dsd.folders(ctx)) }
@@ -2440,7 +2440,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
         }
         val allFiles = remember { mutableStateOf(android.os.Environment.isExternalStorageManager()) }
         SettingItem("find every video (like VLC)", if (allFiles.value) "on — videos Android doesn't list (rmvb, vob, iso, mxf…) are found too · rescan to refresh"
-            else "allow all-files access so GroveMedia can find every format VLC plays, not only the ones Android lists") {
+            else "allow all-files access so Mosaic can find every format VLC plays, not only the ones Android lists") {
             runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                 Uri.parse("package:${ctx.packageName}"))) }
         }
@@ -2526,7 +2526,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
         }
         var about by remember { mutableStateOf(false) }
         val ver = remember { runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "" }
-        SettingItem("about", "GroveMedia $ver · tap to see what's new") { about = true }
+        SettingItem("about", "Mosaic $ver · tap to see what's new") { about = true }
         if (about) AboutDialog(ver, accent) { about = false }
         Spacer(Modifier.height(24.dp))
     }
@@ -2534,8 +2534,8 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
 }
 
 private val CHANGES = listOf(
-    "one app" to "music, videos, comics and books together — Grove Music and Grove Book joined as GroveMedia",
-    "comics" to "Grove Book's library, updates, history, browse and more as tabs inside GroveMedia",
+    "one app" to "music, videos, comics and books together in one app",
+    "comics" to "the comics library, updates, history, browse and more as tabs inside Mosaic",
     "book" to "offline books (epub, pdf, cbz…) from your folders in their own tab",
     "stats" to "all · music · videos · comics · book, with total time split by media",
     "videos" to "VLC player, picture-in-picture, audio-only, pinch zoom-to-fill, immersive full screen",
@@ -2543,7 +2543,7 @@ private val CHANGES = listOf(
     "hidden" to "hide videos or shows — they move to videos → hidden, with undo",
     "favourites" to "heart videos and shows for a favourites tab",
     "network stream" to "play any video link from the ••• menu",
-    "open with" to "set GroveMedia as default player for music and video files",
+    "open with" to "set Mosaic as default player for music and video files",
     "music" to "songs · artists · albums · playlists, album covers on every song, genres in albums",
     "lyrics" to "synced lyrics from LRCLIB, NetEase, Kugou and QQ Music, plus .lrc files and lyrics tags in any song file — the line being sung glows",
     "radio & mixes" to "endless radio from any song, daily mixes, rediscover",
@@ -2552,7 +2552,7 @@ private val CHANGES = listOf(
     "speed dial" to "pin songs, albums, artists and playlists to home",
     "android auto" to "browse playlists, mixes and songs in the car",
     "backup" to "back up and restore your comics library, sources and settings",
-    "new look" to "new GroveMedia icon and name everywhere — installer, app info, notifications",
+    "new look" to "new Mosaic icon and name everywhere — installer, app info, notifications",
     "sound" to "bit-perfect USB DAC output, hi-res 24-bit path for USB DACs and lossless earbuds, gapless albums",
     "DSD" to "plays .dsf / .dff (DSD64–DSD512) as 24-bit PCM, from your music or picked folders",
     "A-B loop" to "repeat any part of a song from the now playing screen",
@@ -2561,21 +2561,21 @@ private val CHANGES = listOf(
     "now playing" to "heart stays on the right, title uses the full width",
     "rescan" to "rescan library now covers music, videos, books and new comic chapters",
     "picture-in-picture" to "play / pause button in the floating video updates right away",
-    "4K / 8K video" to "4K / 8K videos use the phone's hardware decoder inside the same GroveMedia player — all controls stay",
+    "4K / 8K video" to "4K / 8K videos use the phone's hardware decoder inside the same Mosaic player — all controls stay",
     "hide" to "hide a video or show from its ••• menu, next to rename file",
     "every format" to "plays everything VLC plays (mkv, avi, rmvb, vob, iso, ts, webm, wmv…); optional all-files access finds unlisted videos",
     "car lyrics" to "Android Auto shows the line being sung big, with the next line under it",
     "mini player" to "swipe now playing or a video down to shrink it, like YouTube",
-    "stays put" to "reopening GroveMedia keeps your tab and sub-tab, until the app is force-closed",
+    "stays put" to "reopening Mosaic keeps your tab and sub-tab, until the app is force-closed",
     "watch progress" to "videos show a progress line of how far you've watched",
-    "stability" to "fixed random crashes — comics data is now read through Grove Book's own connection",
-    "crash report" to "if GroveMedia closes unexpectedly, the reason shows next time you open it",
+    "stability" to "fixed random crashes — comics data is now read through the comics own connection",
+    "crash report" to "if Mosaic closes unexpectedly, the reason shows next time you open it",
 )
 
 @Composable
 fun AboutDialog(ver: String, accent: Color, onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, containerColor = lerp(accent, Color.Black, 0.6f),
-        title = { Column { Text("GroveMedia", color = White, fontSize = 30.sp, fontWeight = FontWeight.Light); Text("version $ver", color = Dim, fontSize = 13.sp) } },
+        title = { Column { Text("Mosaic", color = White, fontSize = 30.sp, fontWeight = FontWeight.Light); Text("version $ver", color = Dim, fontSize = 13.sp) } },
         text = {
             LazyColumn(Modifier.heightIn(max = 420.dp)) {
                 item {
@@ -3549,7 +3549,7 @@ fun coverRequest(ctx: android.content.Context, uri: android.net.Uri) = coil.requ
 
 
 /**
- * Android's "allow GroveMedia to change these files" prompt, or null when none is needed (older Android, or "all files" access).
+ * Android's "allow Mosaic to change these files" prompt, or null when none is needed (older Android, or "all files" access).
  * Files that are gone from Android's media list (moved, renamed, deleted) are left out instead of crashing the app.
  */
 fun writeRequest(ctx: Context, uris: List<android.net.Uri>): android.content.IntentSender? {

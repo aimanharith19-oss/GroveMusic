@@ -51,7 +51,7 @@ fun DeleteHost(vm: MusicViewModel, accent: Color) {
     Deleter.ask.value?.let { req ->
         AlertDialog(onDismissRequest = { Deleter.ask.value = null }, containerColor = lerp(accent, Color.Black, 0.6f),
             title = { Text("delete ${req.uris.size} ${req.what}?", color = Color.White, fontWeight = FontWeight.Light) },
-            text = { Text("${if (req.uris.size == 1) "This file is" else "These files are"} removed from your phone for good — not just hidden in GroveMedia. This can't be undone.",
+            text = { Text("${if (req.uris.size == 1) "This file is" else "These files are"} removed from your phone for good — not just hidden in Mosaic. This can't be undone.",
                 color = Color.White.copy(alpha = 0.8f)) },
             confirmButton = { Text("delete", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold, modifier = Modifier.tilt {
                 Deleter.ask.value = null; running = req

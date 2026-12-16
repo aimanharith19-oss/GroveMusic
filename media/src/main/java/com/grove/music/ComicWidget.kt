@@ -64,7 +64,7 @@ object ComicWidget {
         val v = RemoteViews(ctx.packageName, R.layout.gm_widget_comics)
         v.setTextViewText(R.id.c_sub, when {
             newTotal > 0 -> "$newTotal unread"
-            tiles.isEmpty() -> "add comics in GroveMedia"
+            tiles.isEmpty() -> "add comics in Mosaic"
             else -> "keep reading"
         })
         val slots = listOf(

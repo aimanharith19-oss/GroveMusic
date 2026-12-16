@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.sp
 object Organizer {
     private fun safe(s: String) = s.replace(Regex("""[\\/:*?"<>|]"""), " ").replace(Regex("\\s+"), " ").trim().take(80).ifBlank { "Unknown" }
 
-    fun destFor(v: Video, kind: String): String = "Movies/GroveMedia/" + when (kind) {
+    fun destFor(v: Video, kind: String): String = GroveFolders.ROOT + "/" + when (kind) {
         "tv" -> "TV Shows/${safe(v.parsed.title)}/Season ${v.parsed.season ?: 1}/"
         "movie" -> "Movies/"
         "mtv" -> "MTV/${safe(mvNames(v).first.ifBlank { "Various" })}/"
@@ -91,7 +91,7 @@ fun OrganizeVideos(vm: MusicViewModel, accent: Color) {
             main.post {
                 if (rm.isNotEmpty()) runCatching { del.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(ctx.contentResolver, rm).intentSender).build()) }
                     .onFailure { busy = null }
-                else { busy = null; vm.loadVideos(); Toast.makeText(ctx, "moved $n videos into GroveMedia folders", Toast.LENGTH_LONG).show() }
+                else { busy = null; vm.loadVideos(); Toast.makeText(ctx, "moved $n videos into Mosaic folders", Toast.LENGTH_LONG).show() }
             }
         }.start()
     }
@@ -101,7 +101,7 @@ fun OrganizeVideos(vm: MusicViewModel, accent: Color) {
     }
     Column(Modifier.padding(vertical = 10.dp)) {
         Text("organise videos into folders", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
-        Text("everything goes into one GroveMedia folder: TV Shows / show / season, Movies, MTV / artist, Shorts and Others", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+        Text("everything goes into one Mosaic folder: TV Shows / show / season, Movies, MTV / artist, Shorts and Others", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
         if (busy != null) Text("working… $busy", color = accent, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
         else Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Organizer.volumes(ctx).forEach { (vol, label) ->

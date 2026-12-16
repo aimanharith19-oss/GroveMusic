@@ -54,7 +54,7 @@ class MangaBakaApi(
             .header(
                 "User-Agent",
                 buildString {
-                    append(/* SY --> */ "GroveMedia/v${BuildConfig.VERSION_NAME} " /* SY <-- */)
+                    append(/* SY --> */ "Mosaic/v${BuildConfig.VERSION_NAME} " /* SY <-- */)
                     append("(${BuildConfig.APPLICATION_ID} ${BuildConfig.COMMIT_SHA}) ")
                     append("(Android) (https://github.com/mihonapp/mihon)")
                 },

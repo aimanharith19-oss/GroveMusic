@@ -22,7 +22,7 @@ object BookInfo {
 
     private fun get(url: String): String? = runCatching {
         (URL(url).openConnection() as HttpURLConnection).run {
-            connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "GroveMedia")
+            connectTimeout = 8000; readTimeout = 8000; setRequestProperty("User-Agent", "Mosaic")
             if (responseCode != 200) null else inputStream.bufferedReader().use { it.readText() }
         }
     }.getOrNull()
