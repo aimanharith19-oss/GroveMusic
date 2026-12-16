@@ -38,15 +38,23 @@ import org.videolan.vlc.util.VersionMigration
  * (VLCApplication / AppSetupDelegate), without its TV, remote access and widget parts.
  */
 class VlcSetup : ContentProvider() {
+    companion object {
+        @Volatile private var started = false
+        private var self: VlcSetup? = null
+        /** VLC's full start before using VLC's own player or service */
+        fun ensure(ctx: Context) { (ctx.applicationContext as? Application)?.let { app -> self?.full(app) } }
+    }
     override fun onCreate(): Boolean {
+        self = this
         val app = context?.applicationContext as? Application ?: return true
         runCatching { setup(app) }
         return true
     }
 
     private fun setup(app: Application) {
+        // light part only at start: Mosaic's process is also started in the background (Canopy's Media tab, widgets),
+        // and VLC's full start (VLC engine, font scan, network watch) there made Android flag it for too much work
         AppContextProvider.init(app)
-        NotificationHelper.createNotificationChannels(app)
         FactoryManager.registerFactory(IMediaFactory.factoryId, MediaFactory())
         FactoryManager.registerFactory(ILibVLCFactory.factoryId, LibVLCFactory())
         val settings = Settings.getInstance(app)
@@ -55,6 +63,26 @@ class VlcSetup : ContentProvider() {
         if (!settings.contains(org.videolan.tools.KEY_VIDEO_APP_SWITCH)) settings.putSingle(org.videolan.tools.KEY_VIDEO_APP_SWITCH, "2")
         if (!settings.getBoolean(KEY_PERSISTENT_INCOGNITO, true)) settings.putSingle(KEY_INCOGNITO, false)
         AppContextProvider.setLocale(settings.getString(KEY_SET_LOCALE, ""))
+        app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
+            override fun onActivityPreCreated(activity: Activity, savedInstanceState: Bundle?) {
+                if (activity.javaClass.name.startsWith("org.videolan.")) full(app)
+            }
+            override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+            override fun onActivityStarted(activity: Activity) {}
+            override fun onActivityResumed(activity: Activity) {}
+            override fun onActivityPaused(activity: Activity) {}
+            override fun onActivityStopped(activity: Activity) {}
+            override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+            override fun onActivityDestroyed(activity: Activity) {}
+        })
+        lifecycle(app)
+    }
+
+    /** VLC's full start, the first time one of VLC's own screens is used */
+    @Synchronized private fun full(app: Application) {
+        if (started) return
+        started = true
+        NotificationHelper.createNotificationChannels(app)
         AppScope.launch {
             VersionMigration.migrateVersion(app)
             Settings.initPostMigration(app)
@@ -66,6 +94,9 @@ class VlcSetup : ContentProvider() {
             }
             NetworkConnectionManager.start(AppContextProvider.appContext)
         }
+    }
+
+    private fun lifecycle(app: Application) {
         app.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
             override fun onActivityResumed(activity: Activity) { AppContextProvider.currentActivity = activity }
             override fun onActivityPaused(activity: Activity) { AppContextProvider.currentActivity = null }
@@ -115,6 +146,7 @@ object VlcPlay {
 
     private fun open(ctx: Context, l: List<MediaWrapper>, pos: Int) {
         android.util.Log.i("GroveVlc", "open ${l.size} at $pos: ${l.getOrNull(pos)?.uri} cpuOk=${runCatching { org.videolan.libvlc.util.VLCUtil.hasCompatibleCPU(ctx) }.getOrNull()}")
+        VlcSetup.ensure(ctx)
         MediaUtils.openList(ctx, l, pos)
     }
 
@@ -130,6 +162,7 @@ object VlcPlay {
     }
 
     fun playUrl(ctx: Context, url: String) {
+        VlcSetup.ensure(ctx)
         runCatching { PlaybackService.pauseMusic() }
         org.videolan.vlc.gui.video.VideoPlayerActivity.start(ctx, Uri.parse(url))
     }

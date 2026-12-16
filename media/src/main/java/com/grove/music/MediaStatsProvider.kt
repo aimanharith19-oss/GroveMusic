@@ -137,7 +137,8 @@ class MediaStatsProvider : ContentProvider() {
         return c
     }
 
-    private fun title(ctx: android.content.Context, base: Uri, id: Long): String? = runCatching {
+    private fun title(ctx: android.content.Context, base: Uri, id: Long): String? = titles.getOrPut("$base/$id") { titleNow(ctx, base, id) ?: "" }.ifEmpty { null }
+    private fun titleNow(ctx: android.content.Context, base: Uri, id: Long): String? = runCatching {
         ctx.contentResolver.query(android.content.ContentUris.withAppendedId(base, id), arrayOf(MediaStore.MediaColumns.TITLE, MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use {
             if (it.moveToFirst()) it.getString(0) ?: it.getString(1) else null
         }
@@ -146,16 +147,21 @@ class MediaStatsProvider : ContentProvider() {
     /** song id → (artist, album id), in one query */
     private fun songInfo(ctx: android.content.Context, ids: List<Long>): Map<Long, Pair<String?, Long>> {
         if (ids.isEmpty()) return emptyMap()
+        // remembered: the launcher asks often (now playing), and each ask to Android's media store is a system call
         val out = HashMap<Long, Pair<String?, Long>>()
+        ids.forEach { id -> infoCache[id]?.let { out[id] = it } }
+        val missing = ids.filter { it !in out }
+        if (missing.isEmpty()) return out
         runCatching {
-            ids.chunked(500).forEach { part ->
+            missing.chunked(500).forEach { part ->
                 ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                     arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.ARTIST, MediaStore.Audio.Media.ALBUM_ID),
                     MediaStore.Audio.Media._ID + " IN (" + part.joinToString(",") + ")", null, null)?.use {
-                    while (it.moveToNext()) out[it.getLong(0)] = it.getString(1) to it.getLong(2)
+                    while (it.moveToNext()) (it.getString(1) to it.getLong(2)).let { p -> out[it.getLong(0)] = p; infoCache[it.getLong(0)] = p }
                 }
             }
         }
+        if (infoCache.size > 20_000) infoCache.clear()
         return out
     }
 
@@ -167,8 +173,10 @@ class MediaStatsProvider : ContentProvider() {
     companion object {
         /** the phone's videos, kept a minute so the Media tab's many poster lookups don't each rescan */
         @Volatile private var vids: Pair<Long, List<Video>>? = null
+        private val infoCache = java.util.concurrent.ConcurrentHashMap<Long, Pair<String?, Long>>()
+        private val titles = java.util.concurrent.ConcurrentHashMap<String, String>()
         fun videos(ctx: android.content.Context): List<Video> {
-            vids?.takeIf { System.currentTimeMillis() - it.first < 60_000 }?.let { return it.second }
+            vids?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
             return VideoRepository.query(ctx).also { vids = System.currentTimeMillis() to it }
         }
         val NOW_COLUMNS = arrayOf("kind", "title", "subtitle", "art", "playing", "position", "duration", "id")

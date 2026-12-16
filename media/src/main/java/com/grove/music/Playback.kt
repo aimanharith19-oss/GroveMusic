@@ -137,6 +137,9 @@ class PlaybackService : MediaLibraryService() {
         carWatch?.cancel()
         carWatch = scope.launch {
             while (true) {
+                // nothing playing: no checks at all (asking Android about car mode costs a system call; Android stops
+                // apps that keep making them in the background)
+                if (!player.isPlaying && lyricJob == null) { kotlinx.coroutines.delay(5000); continue }
                 // Android Auto, or (setting) everywhere: Bluetooth car stereos, lock screen, notification
                 if (cars > 0 || inCarMode() || Prefs(this@PlaybackService).lyricsEverywhere) startCarLyrics(player) else if (lyricJob != null) stopCarLyrics(player)
                 kotlinx.coroutines.delay(2000)
@@ -356,7 +359,7 @@ class PlaybackService : MediaLibraryService() {
         // automatic: near the end of a song
         scope.launch {
             while (true) {
-                kotlinx.coroutines.delay(100)
+                kotlinx.coroutines.delay(if (player.isPlaying) 100 else 1000)
                 val ms = prefs.crossfade * 1000L
                 if (ms <= 0 || perfectNow || !player.isPlaying || blendJob?.isActive == true || player.repeatMode == Player.REPEAT_MODE_ONE || !player.hasNextMediaItem()) continue
                 // gapless albums: songs of the same album flow straight into each other, no fade
@@ -489,6 +492,7 @@ class PlaybackService : MediaLibraryService() {
             var id: Long? = null; var start = 0L; var heard = 0L
             while (true) {
                 kotlinx.coroutines.delay(5000)
+                if (!player.isPlaying && id == player.currentMediaItem?.mediaId?.substringAfterLast("::")?.toLongOrNull()) continue
                 val cur = player.currentMediaItem?.mediaId?.substringAfterLast("::")?.toLongOrNull()
                 if (cur != id) {
                     id?.let { StatsLog.record(this@PlaybackService, start, it, heard) }
