@@ -36,6 +36,8 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -564,13 +566,23 @@ class VideoActivity : ComponentActivity() {
             t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.RightBottom) setVideoSize(h, w) else setVideoSize(w, h)
     }
 
+    /** the video's box on screen (set by the layout) */
+    private var videoBox: android.graphics.Rect? = null
+
     private fun pipParams(auto: Boolean): PictureInPictureParams? {
         if (Build.VERSION.SDK_INT < 26) return null
         val r = (vw.toFloat() / vh).coerceIn(0.42f, 2.38f)
         val b = PictureInPictureParams.Builder().setAspectRatio(Rational((r * 1000).toInt(), 1000))
         // where the picture is on screen, so the shrink animation starts from the video itself (no stretch / jump)
         val dv = window.decorView
-        if (dv.width > 0 && dv.height > 0) {
+        val box = videoBox
+        if (box != null && !box.isEmpty) {
+            // the video's own shape inside its box on screen
+            val W = box.width().toFloat(); val H = box.height().toFloat()
+            val (w, h) = if (W / H > r) H * r to H else W to W / r
+            val l = box.left + ((W - w) / 2).toInt(); val t = box.top + ((H - h) / 2).toInt()
+            b.setSourceRectHint(android.graphics.Rect(l, t, l + w.toInt(), t + h.toInt()))
+        } else if (dv.width > 0 && dv.height > 0) {
             val W = dv.width.toFloat(); val H = dv.height.toFloat()
             val (w, h) = if (W / H > r) H * r to H else W to W / r
             val l = ((W - w) / 2).toInt(); val t = ((H - h) / 2).toInt()
@@ -741,16 +753,23 @@ class VideoActivity : ComponentActivity() {
             // swipe down = GroveMedia's own mini player, like YouTube. Measured here, outside the moving layer,
             // so the drag follows your finger; a scroll in the episode list wins over it.
             detectVerticalDragGestures(onDragEnd = {
-                val go = downY > screenH * 0.15f
-                scope.launch {
-                    androidx.compose.animation.core.animate(downY, if (go) screenH * 0.7f else 0f,
-                        animationSpec = androidx.compose.animation.core.tween(if (go) 160 else 220)) { v, _ -> downY = v }
-                    if (go) { toMini(); downY = 0f } else downY = 0f
+                val go = downY > screenH * 0.12f
+                // far enough: straight into picture-in-picture from where the video is now (Android animates it from
+                // that spot, so it shrinks smoothly instead of sliding away first and jumping)
+                if (go) { pipParams(true); toMini() }
+                else scope.launch {
+                    androidx.compose.animation.core.animate(downY, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 600f)) { v, _ -> downY = v }
                 }
             }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
         Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black).pointerInput(Unit) {
+                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black)
+            .onGloballyPositioned { c ->
+                // where the video really is on screen: picture-in-picture (swipe home or swipe down) grows from here
+                val b = c.boundsInWindow()
+                val nr = android.graphics.Rect(b.left.toInt(), b.top.toInt(), b.right.toInt(), b.bottom.toInt())
+                if (nr != videoBox && nr.width() > 0 && nr.height() > 0) { videoBox = nr; if (!inPip.value && downY == 0f) pipParams(true) }
+            }.pointerInput(Unit) {
             // slide sideways across the picture to seek (full width ≈ 2 minutes, or the whole video if shorter)
             var acc = 0f
             detectHorizontalDragGestures(
