@@ -98,7 +98,7 @@ fun upNextFor(ctx: Context, cur: Video): List<Video> {
     val movies = VideoKinds.movieIds(ctx)
     val kind = VideoKinds.of(ctx, cur, emptySet(), movies)
     // a TV episode: the next two episodes first
-    val nextEps = if (cur.parsed.isEpisode) VideoQueue.episodes(cur).let { eps ->
+    val nextEps = if (cur.parsed.isEpisode && VideoQueue.mode != "feed") VideoQueue.episodes(cur).let { eps ->
         val i = eps.indexOfFirst { it.id == cur.id }; if (i >= 0) eps.drop(i + 1).take(2) else emptyList() } else emptyList()
     // a music video: one more by the same singer
     val sameArtist = if (kind == "mtv") mvNames(cur).first.lowercase().takeIf { it.isNotBlank() }?.let { a ->
