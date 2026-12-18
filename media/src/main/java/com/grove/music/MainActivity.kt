@@ -83,6 +83,13 @@ class MainActivity : ComponentActivity() {
         i?.getStringExtra("openShow")?.takeIf { it.isNotBlank() }?.let { HomeNav.screen.value = Screen.Show(it) }
         i?.getLongExtra("openVideo", 0L)?.takeIf { it != 0L }?.let { HomeNav.screen.value = Screen.VideoInfo(it) }
         if (i?.getBooleanExtra("openPlaying", false) == true) HomeNav.screen.value = Screen.Playing
+        // comics from Canopy's Mosaic page: continue a chapter, or open a comic
+        i?.getLongExtra("readManga", 0L)?.takeIf { it != 0L }?.let { m ->
+            Books.openReader(this, BookRead(m, "", null, i?.getLongExtra("readChapter", 0L) ?: 0L, "", 0, 0))
+        }
+        i?.getLongExtra("openManga", 0L)?.takeIf { it != 0L }?.let { Books.openBook(this, it) }
+        i?.getStringExtra("openBooks")?.let { Books.open(this, it.ifBlank { null }) }
+        i?.getStringExtra("openTab")?.let { HomeNav.goto.value = it }
         i?.getLongExtra("playVideo", 0L)?.takeIf { it != 0L }?.let { id ->
             Thread {
                 val v = runCatching { VideoRepository.query(this).firstOrNull { it.id == id } }.getOrNull()

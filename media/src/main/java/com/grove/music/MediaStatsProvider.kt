@@ -28,6 +28,11 @@ class MediaStatsProvider : ContentProvider() {
             "now" -> return runCatching { now(ctx) }.getOrElse { throw IllegalStateException("Mosaic now playing: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
             "library" -> return runCatching { library(ctx) }.getOrElse { throw IllegalStateException("Mosaic library: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
             "poster" -> return poster(ctx, uri)
+            // Canopy's Mosaic page (home, videos, photos, comics); music comes from the media browser
+            "home" -> return runCatching { CanopyData.home(ctx) }.getOrElse { throw IllegalStateException("Mosaic home: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
+            "videos" -> return runCatching { CanopyData.videos(ctx) }.getOrElse { throw IllegalStateException("Mosaic videos: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
+            "photos" -> return runCatching { CanopyData.photos(ctx) }.getOrElse { throw IllegalStateException("Mosaic photos: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
+            "comics" -> return runCatching { CanopyData.comics(ctx) }.getOrElse { throw IllegalStateException("Mosaic comics: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
         }
         val period = selection?.takeIf { it in setOf("today", "month", "year", "all") } ?: "month"
         // any failure goes back to the launcher with its reason (shown on the card), instead of a silent nothing
@@ -168,7 +173,15 @@ class MediaStatsProvider : ContentProvider() {
     override fun getType(uri: Uri): String? = null
     override fun insert(uri: Uri, values: ContentValues?): Uri? = null
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
-    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    /** Canopy's video player saving where you stopped (content://…/position with id and position). */
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
+        val ctx = context ?: return 0
+        if (callingPackage != "org.canopy.launcher" && callingPackage != ctx.packageName) throw SecurityException("only Canopy")
+        if (uri.lastPathSegment != "position" || values == null) return 0
+        val id = values.getAsLong("id") ?: return 0
+        CanopyData.savePosition(ctx, id, values.getAsLong("position") ?: 0L)
+        return 1
+    }
 
     companion object {
         /** the phone's videos, kept a minute so the Media tab's many poster lookups don't each rescan */

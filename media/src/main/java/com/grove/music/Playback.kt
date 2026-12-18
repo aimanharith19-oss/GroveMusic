@@ -93,6 +93,7 @@ class PlaybackService : MediaLibraryService() {
                 val m = byId(); ids.mapNotNull { m[it.toString()] }
             } ?: emptyList()
             parent == "search" -> lastSearch
+            parent.startsWith("canopy:") -> CanopyData.songList(this, parent.drop(7)) // a list on Canopy's Mosaic page
             parent.startsWith("mix:") -> mixes().getOrNull(parent.drop(4).toIntOrNull() ?: -1)?.second ?: emptyList()
             else -> emptyList()
         }
