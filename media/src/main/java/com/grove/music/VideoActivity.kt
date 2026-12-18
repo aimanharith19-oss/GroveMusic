@@ -1007,12 +1007,12 @@ object VideoNow {
     fun send(ctx: Context, action: String) = ctx.sendBroadcast(Intent(action).setPackage(ctx.packageName))
 }
 
-/** VLC's loading cone (from VLC's own artwork), spinning like in VLC's player */
+/** loading: Mosaic's own logo spinning (no VLC cone) */
 @Composable
 fun VlcCone(modifier: Modifier = Modifier) {
     val spin = androidx.compose.animation.core.rememberInfiniteTransition(label = "cone")
     val a by spin.animateFloat(0f, 360f, androidx.compose.animation.core.infiniteRepeatable(
         androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing)), label = "a")
-    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(org.videolan.resources.R.drawable.ic_cone_o), null,
-        modifier.size(72.dp).graphicsLayer { rotationZ = a })
+    androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(R.drawable.gm_fg), null,
+        modifier.size(110.dp).graphicsLayer { rotationZ = a })
 }
