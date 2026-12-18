@@ -29,7 +29,7 @@ class MediaStatsProvider : ContentProvider() {
             "library" -> return runCatching { library(ctx) }.getOrElse { throw IllegalStateException("Mosaic library: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
             "poster" -> return poster(ctx, uri)
             // Canopy's Mosaic page (home, videos, photos, comics); music comes from the media browser
-            "home" -> return runCatching { CanopyData.home(ctx) }.getOrElse { throw IllegalStateException("Mosaic home: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
+            "home" -> return runCatching { CanopyData.home(ctx, uri.getQueryParameter("part")) }.getOrElse { throw IllegalStateException("Mosaic home: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
             "videos" -> return runCatching { CanopyData.videos(ctx) }.getOrElse { throw IllegalStateException("Mosaic videos: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
             "photos" -> return runCatching { CanopyData.photos(ctx) }.getOrElse { throw IllegalStateException("Mosaic photos: " + it.javaClass.simpleName + " " + (it.message ?: "")) }
             "comics" -> return runCatching { CanopyData.comics(ctx) }.getOrElse { throw IllegalStateException("Mosaic comics: " + it.javaClass.simpleName + " " + (it.message ?: "")) }

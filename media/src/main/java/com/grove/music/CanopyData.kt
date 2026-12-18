@@ -18,9 +18,26 @@ object CanopyData {
 
     @Volatile private var songCache: Pair<Long, List<Song>>? = null
     fun songs(ctx: Context): List<Song> {
-        songCache?.takeIf { System.currentTimeMillis() - it.first < 60_000 }?.let { return it.second }
+        songCache?.takeIf { System.currentTimeMillis() - it.first < 10 * 60_000 }?.let { return it.second }
         return MusicRepository.query(ctx).also { songCache = System.currentTimeMillis() to it }
     }
+
+    @Volatile private var playCache: Pair<Long, List<Play>>? = null
+    private fun plays(ctx: Context): List<Play> {
+        playCache?.takeIf { System.currentTimeMillis() - it.first < 2 * 60_000 }?.let { return it.second }
+        return runCatching { StatsLog.read(ctx) }.getOrDefault(emptyList()).also { playCache = System.currentTimeMillis() to it }
+    }
+
+    /** Answers kept a short while, so flipping tabs on Canopy's page is instant (rows, rebuilt into a fresh cursor). */
+    private val memo = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, List<Array<Any?>>>>()
+    private fun cached(key: String, cols: Array<String>, ttl: Long, make: () -> List<Array<Any?>>): Cursor {
+        val rows = memo[key]?.takeIf { System.currentTimeMillis() - it.first < ttl }?.second ?: make().also { memo[key] = System.currentTimeMillis() to it }
+        return MatrixCursor(cols, rows.size).apply { rows.forEach { addRow(it) } }
+    }
+
+    /** Comics live in another database that may still be starting: never wait long for it. */
+    private fun <T> quick(ms: Long, def: T, f: suspend () -> T): T =
+        runCatching { kotlinx.coroutines.runBlocking { kotlinx.coroutines.withTimeoutOrNull(ms) { f() } } }.getOrNull() ?: def
 
     private fun dayNo(): Int = java.util.Calendar.getInstance().run { get(java.util.Calendar.YEAR) * 1000 + get(java.util.Calendar.DAY_OF_YEAR) }
 
@@ -28,7 +45,7 @@ object CanopyData {
     fun songList(ctx: Context, name: String): List<Song> {
         val songs = songs(ctx)
         val byId = songs.associateBy { it.id }
-        val plays = runCatching { StatsLog.read(ctx) }.getOrDefault(emptyList())
+        val plays = plays(ctx)
         return when (name) {
             "dial" -> {
                 val pinned = Prefs(ctx).pins.filter { it.startsWith("song:") }.mapNotNull { byId[it.substringAfter(':').toLongOrNull()] }
@@ -50,59 +67,59 @@ object CanopyData {
         }
     }
 
-    fun home(ctx: Context): Cursor {
-        val c = MatrixCursor(HOME_COLUMNS)
-        for (sec in listOf("dial", "recent", "fresh", "rediscover")) for (s in songList(ctx, sec))
-            c.addRow(arrayOf<Any?>(sec, "song", s.title, s.artist, ArtProvider.album(s.albumId).toString(), s.id, null))
-        val vids = runCatching { MediaStatsProvider.videos(ctx) }.getOrDefault(emptyList())
-        runCatching { resumeList(ctx, vids) }.getOrDefault(emptyList()).forEach { r ->
-            val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE).getLong(r.v.id.toString(), 0)
-            c.addRow(arrayOf<Any?>("continue", "video", r.label, r.sub, ArtProvider.video(r.v.id).toString(), r.v.id, pos))
+    /** The home page in parts ("music", "video", "reading"), so Canopy shows each as soon as it's ready; null = all. */
+    fun home(ctx: Context, part: String?): Cursor = cached("home:$part", HOME_COLUMNS, 90_000) {
+        val out = ArrayList<Array<Any?>>()
+        if (part == null || part == "music") for (sec in listOf("dial", "recent", "fresh", "rediscover")) for (s in songList(ctx, sec))
+            out += arrayOf<Any?>(sec, "song", s.title, s.artist, ArtProvider.album(s.albumId).toString(), s.id, null)
+        if (part == null || part == "video") {
+            val vids = runCatching { MediaStatsProvider.videos(ctx) }.getOrDefault(emptyList())
+            val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE)
+            runCatching { resumeList(ctx, vids) }.getOrDefault(emptyList()).forEach { r ->
+                out += arrayOf<Any?>("continue", "video", r.label, r.sub, ArtProvider.video(r.v.id).toString(), r.v.id, pos.getLong(r.v.id.toString(), 0))
+            }
+            vids.sortedByDescending { it.added }.take(15).forEach { v ->
+                out += arrayOf<Any?>("added", "video", v.parsed.title.ifBlank { v.name },
+                    if (v.parsed.isEpisode) "S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0) else v.parsed.year?.toString(),
+                    ArtProvider.video(v.id).toString(), v.id, 0L)
+            }
         }
-        vids.sortedByDescending { it.added }.take(15).forEach { v ->
-            c.addRow(arrayOf<Any?>("added", "video", v.parsed.title.ifBlank { v.name },
-                if (v.parsed.isEpisode) "S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0) else v.parsed.year?.toString(),
-                ArtProvider.video(v.id).toString(), v.id, 0L))
+        if (part == null || part == "reading") quick(3000, emptyList<BookRead>()) { Books.recent(ctx, 10) }.forEach { b ->
+            out += arrayOf<Any?>("reading", "comic", b.title, b.chapter, coverUri(b.cover), b.mangaId, b.chapterId)
         }
-        runCatching { kotlinx.coroutines.runBlocking { Books.recent(ctx, 10) } }.getOrDefault(emptyList()).forEach { b ->
-            c.addRow(arrayOf<Any?>("reading", "comic", b.title, b.chapter, coverUri(b.cover), b.mangaId, b.chapterId))
-        }
-        return c
+        out
     }
 
-    fun videos(ctx: Context): Cursor {
-        val c = MatrixCursor(VIDEO_COLUMNS)
+    fun videos(ctx: Context): Cursor = cached("videos", VIDEO_COLUMNS, 90_000) {
         val pos = ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE)
         val saved = VideoTabCache.saved(ctx)
-        for (v in MediaStatsProvider.videos(ctx)) {
+        MediaStatsProvider.videos(ctx).map { v ->
             val k = if (v.parsed.isEpisode) "tv" else GroveFolders.kindOf(v) ?: if (v.id in saved) "movie" else "other"
-            c.addRow(arrayOf<Any?>(v.id, k, v.parsed.title.ifBlank { v.name }, if (v.parsed.isEpisode) v.parsed.title else null,
-                v.parsed.season, v.parsed.episode, v.parsed.year, v.duration, pos.getLong(v.id.toString(), 0), v.added, v.name))
+            arrayOf<Any?>(v.id, k, v.parsed.title.ifBlank { v.name }, if (v.parsed.isEpisode) v.parsed.title else null,
+                v.parsed.season, v.parsed.episode, v.parsed.year, v.duration, pos.getLong(v.id.toString(), 0), v.added, v.name)
         }
-        return c
     }
 
-    fun photos(ctx: Context): Cursor {
+    fun photos(ctx: Context): Cursor = cached("photos", PHOTO_COLUMNS, 5 * 60_000) {
         val hidden = PhotoRepo.hidden(ctx)
-        val c = MatrixCursor(PHOTO_COLUMNS)
-        for (p in PhotoRepo.query(ctx)) if (PhotoRepo.folderOf(p) !in hidden)
-            c.addRow(arrayOf<Any?>(p.id, p.taken, p.w, p.h, PhotoRepo.folderOf(p), if (p.fav) 1 else 0))
-        return c
+        PhotoRepo.query(ctx).filter { PhotoRepo.folderOf(it) !in hidden }
+            .map { p -> arrayOf<Any?>(p.id, p.taken, p.w, p.h, PhotoRepo.folderOf(p), if (p.fav) 1 else 0) }
     }
 
-    fun comics(ctx: Context): Cursor {
-        val c = MatrixCursor(COMIC_COLUMNS)
-        kotlinx.coroutines.runBlocking {
-            runCatching { Books.recent(ctx, 15) }.getOrDefault(emptyList()).forEach { b ->
-                c.addRow(arrayOf<Any?>("reading", b.mangaId, b.title, coverUri(b.cover), 0, b.chapter, b.chapterId, b.lastRead))
-            }
-            runCatching { Books.library(ctx) }.getOrDefault(emptyList()).forEach { l ->
-                c.addRow(arrayOf<Any?>("library", l.id, l.title, coverUri(l.cover), l.unread, null, 0L, 0L))
-            }
+    fun comics(ctx: Context): Cursor = cached("comics", COMIC_COLUMNS, 90_000) {
+        val out = ArrayList<Array<Any?>>()
+        quick(4000, emptyList<BookRead>()) { Books.recent(ctx, 15) }.forEach { b ->
+            out += arrayOf<Any?>("reading", b.mangaId, b.title, coverUri(b.cover), 0, b.chapter, b.chapterId, b.lastRead)
         }
-        BookBridge.lastError?.let { c.addRow(arrayOf<Any?>("error", 0L, it, null, 0, null, 0L, 0L)) }
-        return c
+        quick(4000, emptyList<Books.Lib>()) { Books.library(ctx) }.forEach { l ->
+            out += arrayOf<Any?>("library", l.id, l.title, coverUri(l.cover), l.unread, null, 0L, 0L)
+        }
+        BookBridge.lastError?.let { out += arrayOf<Any?>("error", 0L, it, null, 0, null, 0L, 0L) }
+        out
     }
+
+    /** A video's place changed (Canopy's player): the lists showing it are read again next time. */
+    fun forgetVideos() { memo.remove("videos"); memo.remove("home:video"); memo.remove("home:null") }
 
     /** a comic cover: a file Mosaic saved, or a web address */
     private fun coverUri(cover: Any?): String? = when (cover) {
@@ -113,6 +130,7 @@ object CanopyData {
 
     /** Canopy's player saves where you stopped, so Mosaic continues from there too. */
     fun savePosition(ctx: Context, id: Long, pos: Long) {
+        forgetVideos()
         ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE).edit().putLong(id.toString(), pos).apply()
         ctx.getSharedPreferences("video_last", Context.MODE_PRIVATE).edit().putLong(id.toString(), System.currentTimeMillis()).apply()
     }
