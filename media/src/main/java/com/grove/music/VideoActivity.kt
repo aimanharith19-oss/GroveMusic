@@ -260,6 +260,12 @@ class VideoActivity : ComponentActivity() {
         /** GroveMedia's own portrait player, always on the VLC engine */
         fun open(ctx: Context, v: Video, title: String) {
             runCatching { PlaybackService.pauseMusic() }
+            // from a TV show (its page, the videos tab, anywhere but the YouTube-style tab): play the whole show in order;
+            // the YouTube-style tab plays a random mix next
+            val feed = VideoQueue.feed; VideoQueue.feed = false
+            VideoQueue.mode = if (feed) "feed" else "show"
+            if (!feed && v.parsed.isEpisode && v.id !in VideoQueue.playlist)
+                VideoQueue.playlist = VideoQueue.episodes(v).map { it.id }
             val hw = false
             if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
                 .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
@@ -958,7 +964,7 @@ class VideoActivity : ComponentActivity() {
                 val ek = if (isShow) "tv" else VideoKinds.of(ctx, e, emptySet(), movies)
                 val (et, ech) = videoLines(e, ek)
                 Row(Modifier.fillMaxWidth().background(if (now) accent.copy(alpha = 0.25f) else Color.Transparent)
-                    .pointerInput(e.id) { detectTapGestures { if (!now) { if (!showList) VideoQueue.playlist = emptyList(); open(ctx, e, VideoQueue.label(e)) } } }
+                    .pointerInput(e.id) { detectTapGestures { if (!now) { if (!showList) { VideoQueue.playlist = emptyList(); VideoQueue.feed = VideoQueue.mode == "feed" }; open(ctx, e, VideoQueue.label(e)) } } }
                     .padding(horizontal = 14.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
                         VideoThumb(e, Modifier.fillMaxSize(), mv = ek == "mtv")

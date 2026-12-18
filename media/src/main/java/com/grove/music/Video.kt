@@ -187,6 +187,8 @@ object VideoQueue {
     fun next(id: Long): Video? {
         val q = playlist.indexOf(id)
         if (q >= 0) return playlist.getOrNull(q + 1)?.let { n -> all.firstOrNull { it.id == n } }
+        // started from the YouTube-style tab: keep going with its random up next
+        if (mode == "feed") autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }?.let { return it }
         val v = all.firstOrNull { it.id == id } ?: return null
         val eps = episodes(v)
         val i = eps.indexOfFirst { it.parsed.season == v.parsed.season && it.parsed.episode == v.parsed.episode }
@@ -194,6 +196,11 @@ object VideoQueue {
         // not a show or a queue: the first video of "up next" under the player (like YouTube's autoplay)
         return autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }
     }
+
+    /** set by the YouTube-style tab: the next open plays a random mix; anywhere else a TV episode plays its whole show */
+    @Volatile var feed = false
+    /** how the current video was started: "feed" (random up next) or "show" */
+    @Volatile var mode = "show"
 
     /** what you watched, in order (this session): "previous" goes back through it */
     val history = ArrayList<Long>()

@@ -246,7 +246,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
             Text(title, color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
                 items(list.size) { i -> val v = list[i]
-                    Column(Modifier.width(170.dp).tilt { VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }) {
+                    Column(Modifier.width(170.dp).tilt { VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Look.shape)) {
                             VideoThumb(v, Modifier.matchParentSize(), mv = kinds[v.id] == "mtv"); WatchBar(v, Modifier.align(Alignment.BottomStart))
                         }
@@ -260,7 +260,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
             // a whole playlist from your habits: plays one after another, new mix each shuffle
             Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(accent.copy(alpha = 0.25f)).tilt {
                 val mix = habitMix(ctx, videos, seed)
-                mix.firstOrNull()?.let { first -> VideoQueue.playlist = mix.map { it.id }; VideoActivity.open(ctx, first, VideoQueue.label(first)) }
+                mix.firstOrNull()?.let { first -> VideoQueue.feed = true; VideoQueue.playlist = mix.map { it.id }; VideoActivity.open(ctx, first, VideoQueue.label(first)) }
             }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Shuffle, null, tint = W, modifier = Modifier.size(26.dp))
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
@@ -277,7 +277,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
         items(shown, key = { it.id }) { v ->
             val k = kinds[v.id] ?: "other"
             YtCard(v, k, onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }, why = why[v.id]) {
-                VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
+                VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
             }
         }
     }
@@ -326,7 +326,7 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
             val kind = if (show) "tv" else VideoKinds.of(ctx, v, emptySet(), movies)
             val (t, ch) = if (show) v.parsed.title to "TV show" else videoLines(v, kind)
             Row(Modifier.fillMaxWidth().tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
-                if (show) open(Screen.Show(v.parsed.title)) else { VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }
+                if (show) open(Screen.Show(v.parsed.title)) else { VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }
             }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
                     VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
@@ -358,7 +358,7 @@ fun OtherVideos(vm: MusicViewModel, accent: Color) {
     LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
         items(list, key = { it.id }) { v ->
             YtCard(v, "other", onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
-                VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
+                VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
             }
         }
     }
