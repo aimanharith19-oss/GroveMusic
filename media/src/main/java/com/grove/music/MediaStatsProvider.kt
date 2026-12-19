@@ -88,8 +88,10 @@ class MediaStatsProvider : ContentProvider() {
                     }
                 } finally { done.countDown() }
             }
-            done.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
-            if (row[0] != null) {
+            // no answer in time: report nothing rather than read a row the player thread may still be filling
+            val answered = done.await(1500, java.util.concurrent.TimeUnit.MILLISECONDS)
+            if (!answered) android.util.Log.w("Mosaic", "now playing: player did not answer in time")
+            if (answered && row[0] != null) {
                 val id = row[7] as Long
                 songInfo(ctx, listOf(id))[id]?.second?.let { row[3] = ArtProvider.album(it).toString() }
                 c.addRow(row)

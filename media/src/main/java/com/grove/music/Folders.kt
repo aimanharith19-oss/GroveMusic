@@ -22,7 +22,7 @@ object GroveFolders {
             val old = File(r, OLD); val new = File(r, ROOT)
             if (old.isDirectory && !new.exists() && old.renameTo(new))
                 android.media.MediaScannerConnection.scanFile(ctx, new.walkTopDown().filter { it.isFile }.map { it.absolutePath }.toList().toTypedArray(), null, null)
-            subs.forEach { s -> runCatching { File(r, "$ROOT/$s").mkdirs() } }
+            subs.forEach { s -> File(r, "$ROOT/$s").let { d -> if (!d.isDirectory && !d.mkdirs()) android.util.Log.w("Mosaic", "couldn't create folder $d") } }
         }
     }.start()
 

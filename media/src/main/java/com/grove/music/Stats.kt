@@ -33,7 +33,7 @@ object StatsLog {
         }
     }.getOrNull() ?: emptyList()
 
-    fun clear(ctx: Context) { file(ctx).delete() }
+    fun clear(ctx: Context) { file(ctx).let { f -> if (f.exists() && !f.delete()) android.util.Log.w("Mosaic", "couldn't clear stats file $f") } }
 }
 
 /** Everything the stats tab shows, worked out from the log. */

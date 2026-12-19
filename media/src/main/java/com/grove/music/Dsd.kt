@@ -194,10 +194,10 @@ object Dsd {
 class DsdDataSource(private val ctx: Context) : BaseDataSource(false) {
     private var reader: Dsd.Reader? = null
     private var uri: Uri? = null
-    private var pos = 0L
-    private var total = 0L
+    @Volatile private var pos = 0L
+    @Volatile private var total = 0L
     private var header = ByteArray(0)
-    private var buf = ByteArray(0); private var bufStart = 0L; private var bufLen = 0
+    private var buf = ByteArray(0); @Volatile private var bufStart = 0L; @Volatile private var bufLen = 0
     private lateinit var table: Array<FloatArray>
     private val gain = 1.6f
 
