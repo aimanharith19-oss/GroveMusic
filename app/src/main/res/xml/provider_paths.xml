@@ -16,8 +16,4 @@
     <root-path
         name="ext_storage"
         path="/storage/" />
-    <!-- VLC player (sharing snapshots / logs) -->
-    <files-path
-        name="files"
-        path="." />
 </paths>

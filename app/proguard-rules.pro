@@ -316,7 +316,6 @@
 # Grovebook: softer page-turn scroller (reflection)
 -keepclassmembers class androidx.viewpager.widget.DirectionalViewPager { android.widget.Scroller mScroller; }
 
-# VLC for Android (built unminified by VideoLAN): keep it whole — JNI, data binding and reflection
--keep class org.videolan.** { *; }
--keep interface org.videolan.** { *; }
+# VLC engine (libvlc): native code calls back into these classes
+-keep class org.videolan.libvlc.** { *; }
 -dontwarn org.videolan.**

@@ -27,6 +27,9 @@ plugins {
 android {
     namespace = "eu.kanade.tachiyomi"
 
+    // only English (and Malay) text is shipped: the other 100+ languages made the app much bigger
+    androidResources { localeFilters += listOf("en", "ms") }
+
     defaultConfig {
         // GroveMedia (music + video + Grove Book) — same id & key as GroveMedia so it installs as an update
         applicationId = "com.grove.music"
@@ -104,7 +107,9 @@ android {
 
     packaging {
         jniLibs {
-            pickFirsts += listOf("lib/*/libc++_shared.so") // VLC's libs and GroveMedia's own both carry it
+            pickFirsts += listOf("lib/*/libc++_shared.so")
+            // native libraries compressed inside the APK (the VLC engine alone is 46 MB uncompressed)
+            useLegacyPackaging = true
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
                 "libarchive-jni",
@@ -137,7 +142,6 @@ android {
 
     buildFeatures {
         viewBinding = true
-        dataBinding = true // VLC's player screens use data binding
         buildConfig = true
         aidl = true
     }

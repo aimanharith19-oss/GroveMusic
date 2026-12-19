@@ -244,21 +244,6 @@
             android:foregroundServiceType="dataSync"
             tools:node="merge" />
 
-        <!-- VLC player inside GroveMedia: no second app icon, no VLC widgets / TV parts
-             (GroveMedia music keeps Android Auto and the media buttons) -->
-        <activity android:name="org.videolan.vlc.StartActivity" android:exported="false" tools:replace="android:exported">
-            <intent-filter tools:node="removeAll" />
-        </activity>
-        <receiver android:name="org.videolan.vlc.widget.VLCAppWidgetProviderWhite" tools:node="remove" />
-        <receiver android:name="org.videolan.vlc.widget.VLCAppWidgetProviderBlack" tools:node="remove" />
-        <receiver android:name="org.videolan.vlc.widget.MiniPlayerAppWidgetProvider" tools:node="remove" />
-        <receiver android:name="org.videolan.vlc.TvReceiver" tools:node="remove" />
-        <service android:name="org.videolan.vlc.RecommendationsService" tools:node="remove" />
-        <service android:name="org.videolan.vlc.PreviewVideoInputService" tools:node="remove" />
-        <receiver android:name="androidx.media.session.MediaButtonReceiver" tools:node="remove" />
-        <provider android:name="com.grove.music.VlcSetup" android:authorities="${applicationId}.vlcsetup"
-            android:exported="false" android:initOrder="1000" />
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.provider"
