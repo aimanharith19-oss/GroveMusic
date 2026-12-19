@@ -52,7 +52,7 @@ object Subs {
                 val e = z.nextEntry ?: break
                 val n = e.name.lowercase()
                 if (!e.isDirectory && (n.endsWith(".srt") || n.endsWith(".ass") || n.endsWith(".ssa") || n.endsWith(".sub"))) {
-                    to.parentFile?.mkdirs()
+                    to.parentFile?.ensureDir()
                     to.outputStream().use { z.copyTo(it) }
                     return to.length() > 0
                 }

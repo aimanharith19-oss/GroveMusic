@@ -78,7 +78,7 @@ fun WatchBar(v: Video, modifier: Modifier = Modifier) {
  * first frame), picked the same way each time and saved. Music videos first try their official artwork online.
  */
 object Thumbs {
-    private fun file(ctx: Context, v: Video) = java.io.File(java.io.File(ctx.cacheDir, "vthumbs").apply { mkdirs() }, "${v.id}_${v.size}.jpg")
+    private fun file(ctx: Context, v: Video) = java.io.File(java.io.File(ctx.cacheDir, "vthumbs").ensureDir(), "${v.id}_${v.size}.jpg")
 
     fun get(ctx: Context, v: Video, mv: Boolean): Bitmap? {
         val f = file(ctx, v)

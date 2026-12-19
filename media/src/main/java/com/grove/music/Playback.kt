@@ -124,7 +124,7 @@ class PlaybackService : MediaLibraryService() {
     // The car can't show custom screens, so while Auto is connected the line being sung
     // replaces the artist line under the song title (restored when the car disconnects).
     private val scope = kotlinx.coroutines.MainScope()
-    private var cars = 0
+    @Volatile private var cars = 0
     private var lyricJob: kotlinx.coroutines.Job? = null
 
     private fun isCar(c: MediaSession.ControllerInfo) =

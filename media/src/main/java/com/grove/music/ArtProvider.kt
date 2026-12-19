@@ -33,7 +33,7 @@ class ArtProvider : ContentProvider() {
                 if (!url.startsWith("https://") || !canopy()) return null
                 val f = java.io.File(ctx.cacheDir, "art/" + Integer.toHexString(url.hashCode()) + "_" + url.length)
                 if (!f.exists()) runCatching {
-                    f.parentFile?.mkdirs()
+                    f.parentFile?.ensureDir()
                     val con = java.net.URL(url).openConnection() as java.net.HttpURLConnection
                     con.connectTimeout = 10000; con.readTimeout = 15000
                     try { if (con.responseCode == 200) con.inputStream.use { i -> java.io.File(f.path + ".part").outputStream().use { o -> i.copyTo(o) } } } finally { con.disconnect() }
@@ -46,7 +46,7 @@ class ArtProvider : ContentProvider() {
                 val id = seg.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0 } ?: return null
                 val f = java.io.File(ctx.cacheDir, "art/v$id.jpg")
                 if (!f.exists()) runCatching {
-                    f.parentFile?.mkdirs()
+                    f.parentFile?.ensureDir()
                     val bmp = ctx.contentResolver.loadThumbnail(ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id), android.util.Size(512, 288), null)
                     f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 85, it) }
                 }.onFailure { android.util.Log.w("MosaicArt", "video thumbnail failed: $id", it) }

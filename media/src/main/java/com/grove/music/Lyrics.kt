@@ -224,7 +224,8 @@ object LyricsRepository {
     private var indexFor: String? = null
     private var index: Map<String, Uri> = emptyMap()
 
-    @Synchronized fun invalidateFolder() { indexFor = null }
+    private val lock = Any()
+    fun invalidateFolder() = synchronized(lock) { indexFor = null }
 
     suspend fun load(ctx: Context, k: TrackKey): Lyrics? = withContext(Dispatchers.IO) { runCatching { find(ctx, k) }.getOrNull() }
 
@@ -273,17 +274,17 @@ object LyricsRepository {
             if (parsed.synced) { best = t to name; break }
         }
         val (text, name) = best ?: return null
-        runCatching { cache.parentFile?.mkdirs(); cache.writeText(text) }
+        runCatching { cache.parentFile?.ensureDir(); cache.writeText(text) }
         return LrcParser.parse(text, name)
     }
 
-    @Synchronized private fun folderIndex(ctx: Context, tree: String): Map<String, Uri> {
+    private fun folderIndex(ctx: Context, tree: String): Map<String, Uri> { synchronized(lock) {
         if (indexFor == tree) return index
         val m = HashMap<String, Uri>()
         DocumentFile.fromTreeUri(ctx, Uri.parse(tree))?.let { walk(it, m, 0) }
         index = m; indexFor = tree
         return m
-    }
+    } }
 
     private fun walk(dir: DocumentFile, m: MutableMap<String, Uri>, depth: Int) {
         for (f in dir.listFiles()) {

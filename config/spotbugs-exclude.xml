@@ -30,4 +30,12 @@
     <Match><Bug pattern="BC_BAD_CAST_TO_ABSTRACT_COLLECTION"/></Match>
     <!-- intentional endless player/watch loops (they wait with delay() inside a coroutine that is cancelled) -->
     <Match><Bug pattern="IL_INFINITE_LOOP"/></Match>
+    <!-- Kotlin "!!", lateinit and smart casts compile to explicit null checks that throw; SpotBugs reads them as possible nulls -->
+    <Match><Bug pattern="NP_NULL_ON_SOME_PATH,NP_NULL_PARAM_DEREF,NP_LOAD_OF_KNOWN_NULL_VALUE,NP_NONNULL_PARAM_VIOLATION,NP_PARAMETER_MUST_BE_NONNULL_BUT_MARKED_AS_NULLABLE"/></Match>
+    <!-- Kotlin collection builders (toHashSet, mapTo) and runCatching / use { } (closes the stream itself) -->
+    <Match><Bug pattern="BC_BAD_CAST_TO_CONCRETE_COLLECTION,REC_CATCH_EXCEPTION,OBL_UNSATISFIED_OBLIGATION,OS_OPEN_STREAM"/></Match>
+    <!-- Kotlin codegen: "when" without else, helper locals, file-level class names, very large Compose screens -->
+    <Match><Bug pattern="SF_SWITCH_NO_DEFAULT,SA_LOCAL_SELF_ASSIGNMENT,UCF_USELESS_CONTROL_FLOW_NEXT_LINE,UCF_USELESS_CONTROL_FLOW,NM_CLASS_NAMING_CONVENTION,NM_FIELD_NAMING_CONVENTION,SKIPPED_CLASS_TOO_BIG,DLS_DEAD_LOCAL_STORE"/></Match>
+    <!-- a list handed to a screen on purpose (open this list of photos / shorts / playlists) -->
+    <Match><Bug pattern="EI_EXPOSE_STATIC_REP2"/></Match>
 </FindBugsFilter>

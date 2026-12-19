@@ -79,9 +79,8 @@ class VlcSetup : ContentProvider() {
     }
 
     /** VLC's full start, the first time one of VLC's own screens is used */
-    @Synchronized private fun full(app: Application) {
-        if (started) return
-        started = true
+    private fun full(app: Application) {
+        synchronized(VlcSetup::class.java) { if (started) return; started = true }
         NotificationHelper.createNotificationChannels(app)
         AppScope.launch {
             VersionMigration.migrateVersion(app)

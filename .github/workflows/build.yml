@@ -26,11 +26,12 @@ jobs:
         continue-on-error: true
         run: |
           curl -sL -o /tmp/sb.tgz https://github.com/spotbugs/spotbugs/releases/download/4.9.8/spotbugs-4.9.8.tgz && tar xzf /tmp/sb.tgz -C /tmp
-          CLS=$(find media/build -type d -path "*kotlin-classes/*release*" -o -type d -path "*kotlin-classes/release" | head -1)
+          # the folder holding Mosaic's own compiled classes (com/grove/music/...), before shrinking
+          CLS=$(dirname $(dirname $(dirname $(dirname $(find media/build -name VideoActivity.class -path "*com/grove/music/*" | grep -iv "debug\|test" | head -1)))))
           echo "classes: $CLS"
           java -jar /tmp/spotbugs-4.9.8/lib/spotbugs.jar -textui -effort:max -medium -exclude config/spotbugs-exclude.xml \
             -auxclasspath "$ANDROID_HOME/platforms/$(ls $ANDROID_HOME/platforms | sort -V | tail -1)/android.jar" \
-            -xml:withMessages -output spotbugs.xml "$CLS" || true
+            -onlyAnalyze com.grove.music.- -xml:withMessages -output spotbugs.xml "$CLS" || true
           python3 -c "
           import xml.etree.ElementTree as E
           r=E.parse('spotbugs.xml').getroot(); b=r.findall('BugInstance'); print('SPOTBUGS', len(b), 'findings')

@@ -45,7 +45,7 @@ object CrashReport {
             }
         }
         val f = file(ctx)
-        if (f.exists()) { sb.append("\n").append(f.readText().take(8000)); f.delete() }
+        if (f.exists()) { sb.append("\n").append(f.readText().take(8000)); f.deleteOrLog() }
         p.edit().putLong("crash_seen", maxOf(newest, System.currentTimeMillis())).apply()
         sb.toString().trim().ifEmpty { null }
     }.getOrNull()

@@ -104,7 +104,7 @@ object TagEditor {
     suspend fun write(ctx: Context, song: Song, t: Tags, cover: ByteArray?): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val ext = song.displayName.substringAfterLast('.', "mp3").lowercase()
-            val dir = File(ctx.cacheDir, "tagedit").apply { deleteRecursively(); mkdirs() }
+            val dir = File(ctx.cacheDir, "tagedit").apply { deleteRecursively(); ensureDir() }
             val tmp = File(dir, "song.$ext")
             ctx.contentResolver.openInputStream(song.uri)!!.use { i -> tmp.outputStream().use { i.copyTo(it) } }
 

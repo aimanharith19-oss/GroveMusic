@@ -537,7 +537,7 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
-    private var watched = 0L
+    @Volatile private var watched = 0L
     private var watchStart = System.currentTimeMillis()
 
     private fun savePos() {
@@ -558,7 +558,7 @@ class VideoActivity : ComponentActivity() {
     }
 
     private fun setVideoSize(w: Int, h: Int) {
-        if (w <= 0 || h <= 0 || (w == vw && h == vh && rawRatio.floatValue == w.toFloat() / h)) return
+        if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
         vw = w; vh = h
         videoRatio.floatValue = (w.toFloat() / h).coerceIn(0.75f, 2.4f)
         rawRatio.floatValue = (w.toFloat() / h).coerceIn(0.2f, 5f)
@@ -791,7 +791,7 @@ class VideoActivity : ComponentActivity() {
             }
         }.pointerInput(Unit) {
             detectTapGestures(onTap = { show = !show }, onDoubleTap = { o ->
-                pTime = (pTime + if (o.x > size.width / 2) 10_000 else -10_000).coerceAtLeast(0)
+                pTime = (pTime + if (o.x > size.width / 2f) 10_000 else -10_000).coerceAtLeast(0)
             })
         }) {
             var exoView by remember { mutableStateOf<androidx.media3.ui.PlayerView?>(null) }

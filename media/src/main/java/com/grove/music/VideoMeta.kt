@@ -42,7 +42,7 @@ object VideoMeta {
                 try { if (responseCode == 200) inputStream.bufferedReader().readText() else null } finally { disconnect() }
             }
         }.getOrNull() ?: return null
-        runCatching { f.parentFile?.mkdirs(); f.writeText(body) }
+        runCatching { f.parentFile?.ensureDir(); f.writeText(body) }
         return body
     }
     private fun json(ctx: Context, url: String) = get(ctx, url)?.let { runCatching { JSONObject(it) }.getOrNull() }
