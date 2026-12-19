@@ -21,6 +21,25 @@ jobs:
         with: { distribution: temurin, java-version: 25 }
       - run: chmod +x gradlew && ./gradlew assembleFoss --no-daemon --stacktrace -Dorg.gradle.internal.http.connectionTimeout=60000 -Dorg.gradle.internal.http.socketTimeout=60000 -Dorg.gradle.internal.repository.max.retries=5
       - run: cp $(ls app/build/outputs/apk/foss/*arm64*.apk | head -1) GroveMedia.apk
+      # SpotBugs on Mosaic's own compiled code (before shrinking, so findings point at real classes); report only
+      - name: SpotBugs
+        continue-on-error: true
+        run: |
+          curl -sL -o /tmp/sb.tgz https://github.com/spotbugs/spotbugs/releases/download/4.9.8/spotbugs-4.9.8.tgz && tar xzf /tmp/sb.tgz -C /tmp
+          CLS=$(find media/build -type d -path "*kotlin-classes/*release*" -o -type d -path "*kotlin-classes/release" | head -1)
+          echo "classes: $CLS"
+          java -jar /tmp/spotbugs-4.9.8/lib/spotbugs.jar -textui -effort:max -medium -exclude config/spotbugs-exclude.xml \
+            -auxclasspath "$ANDROID_HOME/platforms/$(ls $ANDROID_HOME/platforms | sort -V | tail -1)/android.jar" \
+            -xml:withMessages -output spotbugs.xml "$CLS" || true
+          python3 -c "
+          import xml.etree.ElementTree as E
+          r=E.parse('spotbugs.xml').getroot(); b=r.findall('BugInstance'); print('SPOTBUGS', len(b), 'findings')
+          for x in b:
+              s=x.find('SourceLine'); print(' ', x.get('type'), (s.get('sourcepath') if s is not None else ''), (s.get('start') if s is not None else ''), (x.find('ShortMessage').text or ''))
+          " | tee spotbugs.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: spotbugs, path: "spotbugs.*" }
       - run: ./gradlew :carvideo:assembleRelease --no-daemon && cp carvideo/build/outputs/apk/release/*.apk GroveMediaCar.apk
       - uses: actions/upload-artifact@v4
         with: { name: GroveMedia-apk, path: GroveMedia.apk }
