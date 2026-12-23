@@ -101,7 +101,7 @@ class VideoActivity : ComponentActivity() {
     // a video starting pauses the music (only one plays at a time)
     private fun pPlay() = vlc(Unit) { PlaybackService.pauseMusic(); val e = exo; if (e != null) e.play() else player.play() }
     private fun pPause() = vlc(Unit) { val e = exo; if (e != null) e.pause() else player.pause() }
-    private fun pStop() = vlc(Unit) { val e = exo; if (e != null) e.stop() else player.stop() }
+    private fun pStop() = vlc(Unit) { val e = exo; if (e != null) e.stop() else if (!vlcThread.isShutdown) vlcThread.execute { runCatching { player.stop() } } }
     private var pfd: ParcelFileDescriptor? = null
     // a Compose state, so the episode list under the video follows what is playing
     private var videoId by mutableLongStateOf(0L)
@@ -371,6 +371,20 @@ class VideoActivity : ComponentActivity() {
         } finally { ex.release() }
     }.getOrDefault(true)
 
+    /** VLC's media switching waits for the old video to close, which can take seconds (it froze the app on the main
+     *  thread: "not responding"); it runs on its own thread, and the rest carries on on the main thread afterwards */
+    private val vlcThread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mosaic-vlc") }
+    private fun swapMedia(m: Media, oldFd: android.os.ParcelFileDescriptor? = null, then: () -> Unit = {}) {
+        if (vlcThread.isShutdown) { m.release(); return }
+        vlcThread.execute {
+            runCatching { player.media = m }.onFailure { android.util.Log.w("Mosaic", "couldn't open video", it) }
+            m.release()
+            // the old file is closed only once VLC has let go of it
+            oldFd?.let { f -> runCatching { f.close() }.onFailure { android.util.Log.w("Mosaic", "couldn't close old video file", it) } }
+            handler.post { if (!dead) then() }
+        }
+    }
+
     private var stallTried = 0L
     private fun stallCheck(id: Long, path: String?) {
         if (dead || id != videoId || exo != null || stallTried == id) return
@@ -378,7 +392,7 @@ class VideoActivity : ComponentActivity() {
         stallTried = id
         val m = path?.let { Media(lib, Uri.fromFile(java.io.File(it))) } ?: mk?.invoke() ?: return
         m.setHWDecoderEnabled(false, false); m.addOption(":no-mediacodec-dr")
-        vlc(Unit) { player.media = m; player.setVideoTrackEnabled(true) }; m.release(); pPlay()
+        swapMedia(m) { vlc(Unit) { player.setVideoTrackEnabled(true) }; pPlay() }
         handler.postDelayed({
             if (!dead && id == videoId && vlc(false) { !player.isPlaying && player.length <= 0 })
                 android.widget.Toast.makeText(this, "this video can't be played (file damaged or not supported)", android.widget.Toast.LENGTH_LONG).show()
@@ -395,7 +409,7 @@ class VideoActivity : ComponentActivity() {
         if (i.getBooleanExtra("hw", false) && videoId != 0L &&
             hwCanDecode(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId))) {
             if (exo == null) {
-                player.stop()
+                if (!vlcThread.isShutdown) vlcThread.execute { runCatching { player.stop() } }
                 exo = androidx.media3.exoplayer.ExoPlayer.Builder(this, androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true))
                     .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA)
                         .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
@@ -419,21 +433,26 @@ class VideoActivity : ComponentActivity() {
             src = u; preview?.close(); preview = FramePreview(this, u)
             title.value = runCatching { contentResolver.query(u, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
                 ?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull()?.substringBeforeLast('.') ?: (u.lastPathSegment ?: "video")
-            if (u.scheme == "content") { pfd?.close(); pfd = contentResolver.openFileDescriptor(u, "r") ?: return }
+            var old: android.os.ParcelFileDescriptor? = null
+            if (u.scheme == "content") { val nf = contentResolver.openFileDescriptor(u, "r") ?: return; old = pfd; pfd = nf }
             retried = false; vouts = 0
             mk = { if (u.scheme == "content") Media(lib, pfd!!.fileDescriptor) else Media(lib, u).apply { addOption(":network-caching=1500") } }
             val m = mk!!()
-            player.media = m; m.release()
-            @Suppress("DEPRECATION")
-            (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-            pPlay(); fetchSubs(); return
+            swapMedia(m, old) {
+                @Suppress("DEPRECATION")
+                (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+                pPlay(); fetchSubs()
+            }
+            return
         }
         i.getStringExtra("url")?.let { url ->
             val m = Media(lib, Uri.parse(url)).apply { addOption(":network-caching=1500"); setHWDecoderEnabled(true, false) }
-            player.media = m; m.release()
-            @Suppress("DEPRECATION")
-            (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-            pPlay(); thumb = null
+            thumb = null
+            swapMedia(m) {
+                @Suppress("DEPRECATION")
+                (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+                pPlay()
+            }
             return
         }
         val uri = android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId)
@@ -448,7 +467,7 @@ class VideoActivity : ComponentActivity() {
                 runCatching { contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull() }
             if (fd == null && path == null) { android.widget.Toast.makeText(this@VideoActivity, "can't open this video", android.widget.Toast.LENGTH_LONG).show(); return@launch }
             if (dead || id != videoId) { fd?.close(); return@launch }
-            pfd?.close(); pfd = fd
+            val oldFd = pfd; pfd = fd
             retried = false; vouts = 0
             // can the phone's video chip decode this file? (AV1 / some HEVC can't on many phones → software, else only sound plays)
             val chipOk = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { hwCanDecode(uri) }
@@ -457,7 +476,10 @@ class VideoActivity : ComponentActivity() {
             // still stuck at 0:00 after a few seconds: try again by its path with software decoding
             handler.postDelayed({ stallCheck(id, path) }, 4500)
             val m = mk!!()
-            vlc(Unit) { player.media = m }; m.release()
+            val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+            swapMedia(m, oldFd) { started.complete(Unit) }
+            started.await()
+            if (dead || id != videoId) return@launch
             // pause the music player
             @Suppress("DEPRECATION")
             (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
@@ -532,7 +554,7 @@ class VideoActivity : ComponentActivity() {
             val m = mk?.invoke() ?: return
             // the phone's video chip can't decode this file (e.g. AV1 or 10-bit HEVC): decode it in software instead
             m.setHWDecoderEnabled(false, false); m.addOption(":no-mediacodec-dr")
-            player.media = m; m.release(); pPlay(); pTime = t
+            swapMedia(m) { pPlay(); pTime = t }
             android.widget.Toast.makeText(this, "switched to software decoding (this video's format isn't supported by the phone's chip)", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
@@ -689,7 +711,13 @@ class VideoActivity : ComponentActivity() {
         preview?.close()
         if (!handedOff) { // (when handed off, the mini window owns the player now)
             runCatching { exo?.release() }; exo = null
-            runCatching { player.stop(); player.detachViews(); player.release(); lib.release() }; pfd?.close()
+            runCatching { player.detachViews() }
+            val p = player; val l = lib; val f = pfd; pfd = null
+            vlcThread.execute {
+                runCatching { p.stop(); p.release(); l.release() }.onFailure { android.util.Log.w("Mosaic", "couldn't close the video player", it) }
+                f?.let { runCatching { it.close() } }
+            }
+            vlcThread.shutdown()
         }
         super.onDestroy()
     }
