@@ -219,7 +219,7 @@ object Look {
     fun set(ctx: android.content.Context, v: String) { style.value = v; ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putString("look", v).apply() }
     val names = listOf("material" to "Material You", "fluent" to "Fluent", "apple" to "Apple Music", "cinema" to "Cinema")
     /** names as they are in Material You (Windows Phone wrote everything in lower case) */
-    fun case(t: String) = if (style.value == "metro") t.lowercase() else t
+    fun case(t: String) = if (style.value == "metro") t.lowercase() else t.replaceFirstChar { it.uppercase() }
     fun caps(t: String) = if (style.value == "metro") t.uppercase() else t
     /** corner rounding of pictures and cards */
     val shape: androidx.compose.ui.graphics.Shape get() = when (style.value) {
@@ -432,7 +432,7 @@ fun EditTagsScreen(songId: Long, vm: MusicViewModel, accent: Color, close: () ->
                 Text("Info", color = White, fontSize = Look.big(56), fontWeight = Look.bigWeight)
                 Text(song.displayName, color = Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.Bottom) {
-                    Box(Modifier.size(140.dp).background(lerp(accent, Color.Black, 0.3f))) {
+                    Box(Modifier.size(140.dp).mbg(lerp(accent, Color.Black, 0.3f))) {
                         AsyncImage(coverPreview, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     }
                     Column(Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -448,7 +448,7 @@ fun EditTagsScreen(songId: Long, vm: MusicViewModel, accent: Color, close: () ->
                 item { SectionLabel("tap the right match", accent) }
                 itemsIndexed(list) { _, m ->
                     Row(Modifier.fillMaxWidth().tilt { apply(m) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(54.dp).background(lerp(accent, Color.Black, 0.3f))) {
+                        Box(Modifier.size(54.dp).mbg(lerp(accent, Color.Black, 0.3f))) {
                             if (m.coverUrl != null) AsyncImage(m.coverUrl, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                         }
                         Column(Modifier.padding(start = 12.dp)) {
@@ -535,7 +535,7 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open
                         itemsIndexed((ar as List<String>).take(8)) { _, name ->
                             val info = remember(name, vm.artistTick.intValue) { ArtistRepository.cached(ctx, name) }
                             Row(Modifier.fillMaxWidth().tilt { open(Screen.Artist(name)) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(50.dp).background(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(50.dp).mbg(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
                                     Text(Look.case(name.take(1)), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
                                     if (info?.image != null) AsyncImage(info.image, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                                 }
@@ -1403,7 +1403,7 @@ fun ArtistsPage(songs: List<Song>, vm: MusicViewModel, accent: Color, onOpen: (S
                 val info = remember(name, tick) { ArtistRepository.cached(ctx, name) }
                 Row(Modifier.feather(j, intro).fillMaxWidth().tilt { onOpen(name) }.padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(58.dp).background(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(58.dp).mbg(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
                         Text(Look.case(name.take(1)), color = White, fontSize = 26.sp, fontWeight = FontWeight.Light)
                         if (info?.image != null) AsyncImage(info.image, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     }
@@ -1478,7 +1478,7 @@ fun PlaylistsPage(vm: MusicViewModel, accent: Color, onMix: (String, List<Song>)
             val first = p.ids.firstNotNullOfOrNull { vm.song(it.toString()) }
             Row(Modifier.feather(i + 1, intro).fillMaxWidth().tilt { onOpen(p.id) }.padding(vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(72.dp).background(if (p.id == PlaylistStore.LIKED) accent else lerp(accent, Color.Black, 0.4f)),
+                Box(Modifier.size(72.dp).mbg(if (p.id == PlaylistStore.LIKED) accent else lerp(accent, Color.Black, 0.4f)),
                     contentAlignment = Alignment.Center) {
                     if (p.id == PlaylistStore.LIKED) Icon(Icons.Rounded.Favorite, null, tint = White, modifier = Modifier.size(34.dp))
                     else if (first != null) Art(first.artUri, accent, Modifier.matchParentSize())
@@ -1695,7 +1695,7 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
             @Composable fun TopRow(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, sub: String, pic: @Composable (Modifier) -> Unit) {
                 Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     // its picture: album cover, the video's poster / singer, the comic's cover
-                    Box(Modifier.size(56.dp).background(lerp(accent, Color.Black, 0.5f)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(56.dp).mbg(lerp(accent, Color.Black, 0.5f)), contentAlignment = Alignment.Center) {
                         Icon(icon, null, tint = White, modifier = Modifier.size(24.dp))
                         pic(Modifier.matchParentSize())
                     }
@@ -2185,7 +2185,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                 itemsIndexed(vm.playlists.lists.value) { _, p ->
                     val l = p.ids.mapNotNull { byId[it] }
                     Column(Modifier.width(120.dp).tilt { open(Screen.PlaylistView(p.id)) }) {
-                        Box(Modifier.size(120.dp).background(if (p.id == PlaylistStore.LIKED) accent else dark), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(120.dp).mbg(if (p.id == PlaylistStore.LIKED) accent else dark), contentAlignment = Alignment.Center) {
                             if (p.id == PlaylistStore.LIKED) Icon(Icons.Rounded.Favorite, null, tint = White, modifier = Modifier.size(40.dp))
                             else Art(l.firstOrNull()?.artUri, accent, Modifier.matchParentSize())
                         }
@@ -2262,7 +2262,7 @@ fun FoldersPage(vm: MusicViewModel, accent: Color, active: Boolean, onPlay: (Lis
         }
         itemsIndexed(subs, key = { _, e -> "d" + e.key }) { i, (dir, list) ->
             Row(Modifier.feather(i, intro).fillMaxWidth().tilt { path = dir }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(50.dp).background(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(50.dp).mbg(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
                     Icon(Icons.Rounded.Folder, null, tint = White)
                 }
                 Column(Modifier.padding(start = 14.dp)) {
@@ -2376,7 +2376,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
         Accents.chunked(5).forEach { row ->
             Row(Modifier.padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 row.forEach { c ->
-                    Box(Modifier.size(56.dp).background(Color(c))
+                    Box(Modifier.size(56.dp).mbg(Color(c))
                         .then(if (Color(c) == accent) Modifier.border(3.dp, White) else Modifier)
                         .tilt { onAccent(c) })
                 }
