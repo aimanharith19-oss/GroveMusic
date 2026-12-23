@@ -331,7 +331,7 @@ class VideoActivity : ComponentActivity() {
             if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) { vlcSize(); loading.value = false } }
             // VLC's spinning cone while the video opens or buffers
             if (e.type == MediaPlayer.Event.Opening) loading.value = true
-            if (e.type == MediaPlayer.Event.Buffering) loading.value = e.buffering < 100f && !(player.isPlaying && vouts > 0)
+            if (e.type == MediaPlayer.Event.Buffering) loading.value = e.buffering < 100f && !(pPlaying && vouts > 0)
             if (e.type == MediaPlayer.Event.Playing && vouts > 0) loading.value = false
             if (e.type == MediaPlayer.Event.EndReached || e.type == MediaPlayer.Event.EncounteredError || e.type == MediaPlayer.Event.Stopped) loading.value = false
             // the track's real size (and pixel shape) is often known only a moment later: ask again
@@ -565,7 +565,7 @@ class VideoActivity : ComponentActivity() {
     private var retried = false
     private fun blackCheck() {
         if (retried || audioOnly.value || !::player.isInitialized || !pPlaying) return
-        if (player.videoTracksCount > 0 && vouts == 0) {
+        if (vlc(0) { player.videoTracksCount } > 0 && vouts == 0) {
             retried = true
             val t = pTime
             val m = mk?.invoke() ?: return
