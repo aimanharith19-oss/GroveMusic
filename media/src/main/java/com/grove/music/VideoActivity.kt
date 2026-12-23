@@ -92,16 +92,33 @@ class VideoActivity : ComponentActivity() {
                             }
     }
     private val handler by lazy { android.os.Handler(mainLooper) }
-    private inline fun <T> vlc(def: T, f: () -> T): T = if (dead) def else runCatching(f).getOrDefault(def)
+    /** VLC is busy switching or stopping a video on its own thread: the player is locked until it's done, so the main
+     *  thread must not touch it (asking even the time then froze the app); last known values are used meanwhile */
+    private val vlcBusy = java.util.concurrent.atomic.AtomicInteger(0)
+    @Volatile private var lastTime = 0L
+    @Volatile private var lastLen = 0L
+    @Volatile private var lastPlaying = false
+    private inline fun <T> vlc(def: T, f: () -> T): T = if (dead || vlcBusy.get() > 0) def else runCatching(f).getOrDefault(def)
+    /** run on VLC's own thread, marking the player busy until done */
+    private fun onVlc(after: (() -> Unit)? = null, task: () -> Unit) {
+        if (vlcThread.isShutdown) return
+        vlcBusy.incrementAndGet()
+        vlcThread.execute {
+            try { task() } catch (e: Exception) { android.util.Log.w("Mosaic", "video player task failed", e) }
+            finally { vlcBusy.decrementAndGet() }
+            // the rest carries on on the main thread once the player is free again
+            if (after != null) handler.post { if (!dead) after() }
+        }
+    }
     private var pTime: Long
-        get() = vlc(0L) { exo?.currentPosition ?: player.time }
-        set(v) { vlc(Unit) { val e = exo; if (e != null) e.seekTo(v) else player.time = v } }
-    private val pLen: Long get() = vlc(0L) { exo?.let { e -> e.duration.takeIf { it > 0 } ?: 0L } ?: player.length }
-    private val pPlaying: Boolean get() = vlc(false) { exo?.isPlaying ?: player.isPlaying }
+        get() = if (vlcBusy.get() > 0) lastTime else vlc(lastTime) { exo?.currentPosition ?: player.time }.also { lastTime = it }
+        set(v) { lastTime = v; vlc(Unit) { val e = exo; if (e != null) e.seekTo(v) else player.time = v } }
+    private val pLen: Long get() = if (vlcBusy.get() > 0) lastLen else vlc(lastLen) { exo?.let { e -> e.duration.takeIf { it > 0 } ?: 0L } ?: player.length }.also { lastLen = it }
+    private val pPlaying: Boolean get() = if (vlcBusy.get() > 0) lastPlaying else vlc(lastPlaying) { exo?.isPlaying ?: player.isPlaying }.also { lastPlaying = it }
     // a video starting pauses the music (only one plays at a time)
     private fun pPlay() = vlc(Unit) { PlaybackService.pauseMusic(); val e = exo; if (e != null) e.play() else player.play() }
     private fun pPause() = vlc(Unit) { val e = exo; if (e != null) e.pause() else player.pause() }
-    private fun pStop() = vlc(Unit) { val e = exo; if (e != null) e.stop() else if (!vlcThread.isShutdown) vlcThread.execute { runCatching { player.stop() } } }
+    private fun pStop() = vlc(Unit) { val e = exo; if (e != null) e.stop() else onVlc { player.stop() } }
     private var pfd: ParcelFileDescriptor? = null
     // a Compose state, so the episode list under the video follows what is playing
     private var videoId by mutableLongStateOf(0L)
@@ -376,12 +393,12 @@ class VideoActivity : ComponentActivity() {
     private val vlcThread = java.util.concurrent.Executors.newSingleThreadExecutor { r -> Thread(r, "mosaic-vlc") }
     private fun swapMedia(m: Media, oldFd: android.os.ParcelFileDescriptor? = null, then: () -> Unit = {}) {
         if (vlcThread.isShutdown) { m.release(); return }
-        vlcThread.execute {
+        lastTime = 0L; lastLen = 0L
+        onVlc(after = then) {
             runCatching { player.media = m }.onFailure { android.util.Log.w("Mosaic", "couldn't open video", it) }
             m.release()
             // the old file is closed only once VLC has let go of it
             oldFd?.let { f -> runCatching { f.close() }.onFailure { android.util.Log.w("Mosaic", "couldn't close old video file", it) } }
-            handler.post { if (!dead) then() }
         }
     }
 
@@ -409,7 +426,7 @@ class VideoActivity : ComponentActivity() {
         if (i.getBooleanExtra("hw", false) && videoId != 0L &&
             hwCanDecode(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId))) {
             if (exo == null) {
-                if (!vlcThread.isShutdown) vlcThread.execute { runCatching { player.stop() } }
+                onVlc { player.stop() }
                 exo = androidx.media3.exoplayer.ExoPlayer.Builder(this, androidx.media3.exoplayer.DefaultRenderersFactory(this).setEnableDecoderFallback(true))
                     .setAudioAttributes(androidx.media3.common.AudioAttributes.Builder().setUsage(androidx.media3.common.C.USAGE_MEDIA)
                         .setContentType(androidx.media3.common.C.AUDIO_CONTENT_TYPE_MOVIE).build(), true)
