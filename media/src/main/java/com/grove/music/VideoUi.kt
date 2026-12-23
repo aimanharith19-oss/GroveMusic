@@ -368,21 +368,23 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
             Text("add a free TMDB key in settings to get movie posters, cast and info (TV shows work without it)",
                 color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         }
-        if (shows.isNotEmpty()) item {
-            SectionLabel("tv shows", accent)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                itemsIndexed(shows) { _, eps ->
+        // TV shows as a grid (3 across) like movies: scrolls up and down with the page, no sideways row to fight the tab swipe
+        if (shows.isNotEmpty()) item { SectionLabel("tv shows", accent) }
+        items(shows.chunked(3).size) { r ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
+                shows.chunked(3)[r].forEach { eps ->
                     val name = eps[0].parsed.title
                     val t by produceState(VideoTabCache.shows[name], name) { value = VideoMeta.show(ctx, name)?.also { VideoTabCache.shows[name] = it } ?: value }
-                    Column(Modifier.width(120.dp).tilt { open(Screen.Show(name)) }) {
-                        Box(Modifier.width(120.dp).height(180.dp)) {
+                    Column(Modifier.weight(1f).tilt { open(Screen.Show(name)) }) {
+                        Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f)) {
                             if (t?.poster != null) AsyncImage(t!!.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                             else VideoThumb(eps[0], Modifier.matchParentSize())
                         }
-                        Text((t?.name ?: name).lowercase(), color = W, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text((t?.name ?: name).lowercase(), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         Text("${eps.size} episodes", color = D, fontSize = 11.sp)
                     }
                 }
+                repeat(3 - shows.chunked(3)[r].size) { Spacer(Modifier.weight(1f)) }
             }
         }
         if (movies.isNotEmpty()) item { SectionLabel("movies", accent, Modifier.padding(top = 8.dp)) }
