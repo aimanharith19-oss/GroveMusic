@@ -20,6 +20,7 @@ import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -180,21 +181,39 @@ fun TintBackground(accent: Color, strength: Float = 0.38f) {
         "cinema" -> Box(Modifier.fillMaxSize().background(Color.Black))
         "fluent" -> Box(Modifier.fillMaxSize().background(Color(0xFF1B1F26)).background(Brush.radialGradient(
             listOf(accent.copy(alpha = 0.28f), Color.Transparent), center = androidx.compose.ui.geometry.Offset(0f, 0f), radius = 1600f)))
-        "material" -> Box(Modifier.fillMaxSize().background(lerp(accent, Color.Black, 0.86f)))
+        "material" -> Box(Modifier.fillMaxSize().background(M3.surface(accent)))
         else -> Box(Modifier.fillMaxSize().background(Brush.verticalGradient(
             0f to accent.copy(alpha = strength), 0.45f to accent.copy(alpha = strength * 0.25f), 1f to Color.Black)))
     }
 }
 
 /** the app's look, picked in Settings: metro (Windows Phone, default), fluent, material (Material You), apple (Apple Music), cinema */
+/** Material You (Material 3) tones made from the accent colour */
+object M3 {
+    fun surface(a: Color) = lerp(a, Color(0xFF0E0D12), 0.90f)
+    fun container(a: Color) = lerp(a, Color(0xFF1C1A22), 0.82f)
+    fun containerHigh(a: Color) = lerp(a, Color(0xFF25222D), 0.74f)
+    fun secondary(a: Color) = lerp(a, Color(0xFF2A2433), 0.55f)
+    fun onSecondary(a: Color) = lerp(a, Color.White, 0.80f)
+    fun primary(a: Color) = lerp(a, Color.White, 0.55f)
+    fun onPrimary(a: Color) = lerp(a, Color.Black, 0.70f)
+    val text = Color(0xFFE6E0EE)
+    val textDim = Color(0xFFCAC4D4)
+}
+
 object Look {
     val style = mutableStateOf("metro")
-    fun init(ctx: android.content.Context) { style.value = ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).getString("look", "metro") ?: "metro" }
+    fun init(ctx: android.content.Context) {
+        val p = ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE)
+        // Material You is the app's look now: switch over once (other looks can still be picked in settings)
+        if (!p.getBoolean("look_m3", false)) p.edit().putString("look", "material").putBoolean("look_m3", true).apply()
+        style.value = p.getString("look", "material") ?: "material"
+    }
     fun set(ctx: android.content.Context, v: String) { style.value = v; ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putString("look", v).apply() }
     val names = listOf("metro" to "windows phone", "fluent" to "fluent", "material" to "material you", "apple" to "apple music", "cinema" to "cinema")
     /** corner rounding of pictures and cards */
     val shape: androidx.compose.ui.graphics.Shape get() = when (style.value) {
-        "fluent" -> RoundedCornerShape(10.dp); "material" -> RoundedCornerShape(18.dp); "apple" -> RoundedCornerShape(7.dp); "cinema" -> RoundedCornerShape(4.dp)
+        "fluent" -> RoundedCornerShape(10.dp); "material" -> RoundedCornerShape(22.dp); "apple" -> RoundedCornerShape(7.dp); "cinema" -> RoundedCornerShape(4.dp)
         else -> androidx.compose.ui.graphics.RectangleShape }
     /** styles with a tab bar at the bottom instead of the panorama headers */
     val bottomTabs get() = style.value == "material" || style.value == "apple"
@@ -716,7 +735,20 @@ fun HomeScreen(
                     }
                 }
             }
-            "material", "apple" -> {
+            "material" -> {
+                // Material You: rounded search bar at the top, then the tab's title (the tabs sit in the bottom bar)
+                Row(Modifier.padding(start = 14.dp, end = 14.dp, top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(28.dp))
+                    .background(M3.containerHigh(accent)).tilt { open(Screen.Search) }.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Search, null, tint = M3.textDim, modifier = Modifier.size(22.dp))
+                    Text("Search music, videos, photos", color = M3.textDim, fontSize = 15.sp, maxLines = 1, modifier = Modifier.weight(1f).padding(start = 12.dp))
+                    Box(Modifier.size(34.dp).clip(CircleShape).background(M3.secondary(accent)).tilt { menu = !menu }, contentAlignment = Alignment.Center) {
+                        Icon(Icons.Rounded.MoreVert, "more", tint = M3.onSecondary(accent), modifier = Modifier.size(20.dp)) }
+                }
+                Text(Look.title(pages[curPage]), color = M3.text, fontSize = 28.sp, fontWeight = FontWeight.Normal,
+                    modifier = Modifier.padding(start = 20.dp, top = 14.dp, bottom = 8.dp))
+            }
+            "apple" -> {
                 // big title of the current tab; the tabs themselves sit at the bottom
                 Text(Look.title(pages[curPage]), color = White, fontSize = if (look == "apple") 34.sp else 30.sp,
                     fontWeight = if (look == "apple") FontWeight.Bold else FontWeight.Medium, modifier = Modifier.padding(start = 18.dp, top = 12.dp, bottom = 10.dp))
@@ -837,24 +869,26 @@ fun HomeScreen(
                 .graphicsLayer { translationY = hide * size.height; alpha = 1f - hide }) {
                 androidx.compose.animation.Crossfade(mini, animationSpec = tween(200), label = "bar") { m ->
                     if (m) MiniPlayer(conn, accent, onMore = { menu = !menu }, onSearch = { open(Screen.Search) }) { open(Screen.Playing) }
-                    else AppBar(accent, onSearch = { open(Screen.Search) }) { menu = !menu }
+                    else if (Look.style.value != "material") AppBar(accent, onSearch = { open(Screen.Search) }) { menu = !menu }
                 }
             }
         }
         if (Look.bottomTabs && !deep) {
             val apple = Look.style.value == "apple"
             val curP by remember { derivedStateOf { pager.currentPage } }
-            Row(Modifier.fillMaxWidth().background(if (apple) Color(0xFF161618) else lerp(accent, Color.Black, 0.78f)).padding(vertical = 6.dp),
+            Row(Modifier.fillMaxWidth().background(if (apple) Color(0xFF161618) else M3.container(accent)).padding(top = 10.dp, bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly) {
                 pages.forEachIndexed { i, pg ->
                     val on = i == curP
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    val tint = if (on) (if (apple) Color(0xFFFA2D48) else White) else White.copy(alpha = 0.55f)
+                    val tint = if (on) (if (apple) Color(0xFFFA2D48) else M3.onSecondary(accent)) else if (apple) White.copy(alpha = 0.55f) else M3.textDim
                     Column(Modifier.tilt { scope.launch { pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) } },
                         horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(if (on && !apple) accent.copy(alpha = 0.55f) else Color.Transparent)
-                            .padding(horizontal = 12.dp, vertical = 4.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(22.dp)) }
-                        Text(Look.title(pg), color = tint, fontSize = 10.sp, maxLines = 1)
+                        val ind by animateColorAsState(if (on && !apple) M3.secondary(accent) else Color.Transparent, tween(250), label = "ind")
+                        Box(Modifier.clip(RoundedCornerShape(16.dp)).background(ind)
+                            .padding(horizontal = if (apple) 12.dp else 18.dp, vertical = 4.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(24.dp)) }
+                        Text(Look.title(pg), color = if (on || apple) tint else M3.textDim, fontSize = 12.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                            maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                     }
                     }
                 }
@@ -1261,7 +1295,10 @@ fun SongRow(title: String, sub: String, songId: Long? = null, art: Uri? = null, 
         verticalAlignment = Alignment.CenterVertically) {
         if (accent != null) Art(art, lerp(accent, Color.Black, 0.4f), Modifier.size(46.dp).padding(end = 0.dp))
         Column(Modifier.padding(start = if (accent != null) 12.dp else 0.dp)) {
-            Text(title, color = White, fontSize = if (accent != null) 19.sp else 23.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // Material You: calmer list text (Windows Phone used big light titles)
+            val m3 = Look.style.value == "material"
+            Text(title, color = White, fontSize = if (m3) 16.sp else if (accent != null) 19.sp else 23.sp,
+                fontWeight = if (m3) FontWeight.Normal else FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(sub, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -2622,6 +2659,24 @@ fun MiniPlayer(conn: PlayerConnection, accent: Color, onMore: (() -> Unit)? = nu
     LaunchedEffect(Unit) {
         while (true) { val d = conn.duration(); prog.floatValue = if (d > 0) conn.position().toFloat() / d else 0f; delay(250) }
     }
+    if (Look.style.value == "material") {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp).clip(RoundedCornerShape(20.dp)).background(M3.secondary(accent).copy(alpha = 0.96f))
+            .tilt(onOpen).padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Art(md.artworkUri, accent, Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+                Text(md.title?.toString().orEmpty(), color = M3.text, fontSize = 15.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(md.artist?.toString().orEmpty(), color = M3.textDim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Canvas(Modifier.padding(top = 6.dp).fillMaxWidth().height(3.dp).clip(RoundedCornerShape(2.dp))) {
+                    drawRect(Color.White.copy(alpha = 0.15f)); drawRect(M3.primary(accent), size = size.copy(width = size.width * prog.floatValue))
+                }
+            }
+            Icon(Icons.Rounded.SkipNext, "next", tint = M3.text, modifier = Modifier.size(40.dp).clip(CircleShape).tilt { conn.next() }.padding(8.dp))
+            Box(Modifier.padding(start = 4.dp).size(44.dp).clip(RoundedCornerShape(14.dp)).background(M3.primary(accent)).tilt { conn.playPause() }, contentAlignment = Alignment.Center) {
+                Icon(if (conn.isPlaying.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = M3.onPrimary(accent), modifier = Modifier.size(24.dp))
+            }
+        }
+        return
+    }
     Column(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.88f))) {
         Canvas(Modifier.fillMaxWidth().height(2.dp)) {
             drawRect(Color.White.copy(alpha = 0.12f))
@@ -3048,6 +3103,13 @@ fun LikeButton(store: PlaylistStore, songId: Long, accent: Color) {
 /** Big play button: accent-filled circle with a soft accent halo. */
 @Composable
 fun PlayButton(playing: Boolean, accent: Color, onClick: () -> Unit) {
+    if (Look.style.value == "material") {
+        val corner by animateDpAsState(if (playing) 24.dp else 40.dp, tween(250), label = "pb")
+        Box(Modifier.size(80.dp).clip(RoundedCornerShape(corner)).background(M3.primary(accent)).tilt(onClick), contentAlignment = Alignment.Center) {
+            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = M3.onPrimary(accent), modifier = Modifier.size(36.dp))
+        }
+        return
+    }
     Box(Modifier.size(80.dp).tilt(onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent)), CircleShape))
         Box(Modifier.size(66.dp).clip(CircleShape).background(accent).border(2.dp, White, CircleShape), contentAlignment = Alignment.Center) {
