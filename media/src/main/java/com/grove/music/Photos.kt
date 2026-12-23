@@ -124,6 +124,8 @@ fun PhotosPage(accent: Color) {
     }
     var sub by rememberTab("photos", "photos")
     Column(Modifier.fillMaxSize()) {
+        // Material You: the section tabs sit at the top as chips (M3TOP)
+        if (Look.style.value == "material") SubPivot(listOf("photos", "albums", "memories", "clean up", "more"), sub, accent, compact = true) { sub = it }
         androidx.compose.animation.Crossfade(sub, Modifier.weight(1f), label = "photos") { s ->
             when (s) {
                 "albums" -> PhotoAlbums(accent)
@@ -133,7 +135,7 @@ fun PhotosPage(accent: Color) {
                 else -> PhotoTimeline(PhotoRepo.all.value, accent)
             }
         }
-        SubPivot(listOf("photos", "albums", "memories", "clean up", "more"), sub, accent, compact = true) { sub = it }
+        if (Look.style.value != "material") SubPivot(listOf("photos", "albums", "memories", "clean up", "more"), sub, accent, compact = true) { sub = it }
     }
 }
 
@@ -299,7 +301,7 @@ private fun PhotoMore(accent: Color) {
                         verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(22.dp).border(2.dp, White).background(if (on) accent else Color.Transparent))
                         Column(Modifier.padding(start = 12.dp)) {
-                            Text(f.substringAfterLast('/').lowercase(), color = White, fontSize = 18.sp, fontWeight = FontWeight.Light)
+                            Text(f.substringAfterLast('/'), color = White, fontSize = 18.sp, fontWeight = FontWeight.Light)
                             Text("$f · $n", color = Dim, fontSize = 12.sp)
                         }
                     }

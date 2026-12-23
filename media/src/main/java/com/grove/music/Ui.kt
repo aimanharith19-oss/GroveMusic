@@ -552,7 +552,7 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open
                             }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Art(l[0].artUri, accent, Modifier.size(50.dp))
                                 Column(Modifier.padding(start = 14.dp)) {
-                                    Text(l[0].album.lowercase(), color = White, fontSize = 20.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(l[0].album, color = White, fontSize = 20.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     Text(l[0].artist, color = Dim, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
@@ -820,7 +820,7 @@ fun HomeScreen(
                     lockV = false
                 }
             }
-            .nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep && !lockV, key = { pages[it] },
+            .nestedScroll(barScroll), beyondViewportPageCount = 1, userScrollEnabled = !deep && !lockV && Look.style.value != "material", key = { pages[it] },
             flingBehavior = androidx.compose.foundation.pager.PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.3f, snapAnimationSpec = tween(320, easing = WpEase))) { p ->
             CompositionLocalProvider(androidx.compose.ui.platform.LocalViewConfiguration provides vc) {
             when (pages[p]) {
@@ -892,13 +892,12 @@ fun HomeScreen(
                     val on = i == curP
                     Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     val tint = if (on) (if (apple) Color(0xFFFA2D48) else M3.onSecondary(accent)) else if (apple) White.copy(alpha = 0.55f) else M3.textDim
-                    Column(Modifier.tilt { scope.launch { pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) } },
+                    Column(Modifier.tilt { scope.launch { if (apple) pager.animateScrollToPage(i, animationSpec = tween(380, easing = WpEase)) else pager.scrollToPage(i) } },
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         val ind by animateColorAsState(if (on && !apple) M3.secondary(accent) else Color.Transparent, tween(250), label = "ind")
                         Box(Modifier.clip(RoundedCornerShape(16.dp)).background(ind)
                             .padding(horizontal = if (apple) 12.dp else 14.dp, vertical = if (apple) 4.dp else 6.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(if (apple) 24.dp else 28.dp)) }
-                        Text(Look.title(pg), color = if (on || apple) tint else M3.textDim, fontSize = if (apple) 12.sp else 13.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
-                            maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                        if (apple) Text(Look.title(pg), color = tint, fontSize = 12.sp, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                     }
                     }
                 }
@@ -1098,6 +1097,26 @@ fun rememberTab(key: String, default: String): MutableState<String> {
  */
 @Composable
 fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) -> Int = { 0 }, compact: Boolean = false, onSel: (String) -> Unit) {
+    if (Look.style.value == "material") {
+        // Material You: filter chips in a row under the title
+        androidx.compose.foundation.lazy.LazyRow(contentPadding = PaddingValues(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+            items(items.size) { k ->
+                val it = items[k]; val on = it == sel
+                val bg by animateColorAsState(if (on) M3.secondary(accent) else Color.Transparent, tween(200), label = "chip")
+                Row(Modifier.height(36.dp).clip(RoundedCornerShape(10.dp)).background(bg)
+                    .border(1.dp, if (on) Color.Transparent else Color(0xFF49454F), RoundedCornerShape(10.dp))
+                    .tilt { onSel(it) }.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (on) Icon(Icons.Rounded.Check, null, tint = M3.onSecondary(accent), modifier = Modifier.padding(end = 6.dp).size(18.dp))
+                    Text(it.replaceFirstChar { c -> c.uppercase() }, color = if (on) M3.onSecondary(accent) else M3.textDim, fontSize = 14.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+                    val b = badge(it)
+                    if (b > 0) Text(if (b > 99) "99+" else "$b", color = M3.onPrimary(accent), fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp)
+                        .clip(RoundedCornerShape(8.dp)).background(M3.primary(accent)).padding(horizontal = 6.dp, vertical = 1.dp))
+                }
+            }
+        }
+        return
+    }
     val idx = items.indexOf(sel).coerceAtLeast(0)
     var dragged by remember { mutableFloatStateOf(0f) }
     Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.35f))
@@ -1141,9 +1160,11 @@ fun ComicsPage(accent: Color) {
     LaunchedEffect(sub) { while (true) { updates = withContext(Dispatchers.IO) { Books.newChapters(ctx) }; kotlinx.coroutines.delay(20_000) } }
     val deep = BookBridge.deep.values.any { it }
     Column(Modifier.fillMaxSize()) {
+            // Material You: the section tabs sit at the top as chips (M3TOP)
+            if (Look.style.value == "material" && !deep) SubPivot(listOf("library", "updates", "history", "browse", "more"), sub, accent, { if (it == "updates") updates else 0 }) { sub = it }
         key(sub) { BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth()) }
         AnimatedVisibility(!deep) {
-            SubPivot(listOf("library", "updates", "history", "browse", "more"), sub, accent, { if (it == "updates") updates else 0 }) { sub = it }
+            if (Look.style.value != "material") SubPivot(listOf("library", "updates", "history", "browse", "more"), sub, accent, { if (it == "updates") updates else 0 }) { sub = it }
         }
     }
 }
@@ -1153,8 +1174,10 @@ fun ComicsPage(accent: Color) {
 fun MusicPage(accent: Color, content: @Composable (String) -> Unit) {
     var sec by rememberTab("music", "songs")
     Column(Modifier.fillMaxSize()) {
+        // Material You: the section tabs sit at the top as chips (M3TOP)
+        if (Look.style.value == "material") SubPivot(listOf("songs", "artists", "albums", "playlists"), sec, accent) { sec = it }
         androidx.compose.animation.Crossfade(sec, Modifier.weight(1f), animationSpec = tween(180), label = "music") { s -> Box(Modifier.fillMaxSize()) { content(s) } }
-        SubPivot(listOf("songs", "artists", "albums", "playlists"), sec, accent) { sec = it }
+        if (Look.style.value != "material") SubPivot(listOf("songs", "artists", "albums", "playlists"), sec, accent) { sec = it }
     }
 }
 
@@ -1286,6 +1309,11 @@ val LocalJump = staticCompositionLocalOf<(() -> Unit)?> { null }
 @Composable
 fun LetterTile(c: Char, accent: Color) {
     val jump = LocalJump.current
+    if (Look.style.value == "material") {
+        Text(c.toString(), color = lerp(accent, White, 0.5f), fontSize = 15.sp, fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 18.dp, bottom = 4.dp).then(if (jump != null) Modifier.tilt(jump) else Modifier).padding(vertical = 4.dp, horizontal = 2.dp))
+        return
+    }
     Box(Modifier.padding(top = 14.dp, bottom = 6.dp).size(50.dp).then(if (jump != null) Modifier.tilt(jump) else Modifier)
         .mbg(accent), contentAlignment = Alignment.BottomStart) {
         Text(c.toString(), color = White, fontSize = 30.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 6.dp))
@@ -1333,8 +1361,7 @@ fun SongsPage(songs: List<Song>, accent: Color, loading: Boolean, askPerms: () -
     JumpList(accent) { state, headers ->
     LazyColumn(state = state, contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         headers.clear(); var idx = 1
-        item { Text("Shuffle all (${songs.size})", color = accent, fontSize = 20.sp,
-            modifier = Modifier.feather(0, intro).fillMaxWidth().tilt(onShuffle).padding(vertical = 8.dp)) }
+        item { ActionButton("Shuffle all (${songs.size})", accent, Icons.Rounded.Shuffle, Modifier.feather(0, intro), onShuffle) }
         var prev: Char? = null
         var n = 1
         songs.forEachIndexed { i, s ->
@@ -1633,6 +1660,8 @@ private fun hrs(ms: Long): String = when {
 fun StatsPage(vm: MusicViewModel, accent: Color) {
     var sub by rememberTab("stats", "all")
     Column(Modifier.fillMaxSize()) {
+        // Material You: the section tabs sit at the top as chips (M3TOP)
+        if (Look.style.value == "material") SubPivot(listOf("all", "for you", "music", "videos", "comics", "book"), sub, accent) { sub = it }
         Box(Modifier.weight(1f)) {
             when (sub) {
                 "for you" -> ForYouStats(vm, accent)
@@ -1643,7 +1672,7 @@ fun StatsPage(vm: MusicViewModel, accent: Color) {
                 else -> AllStats(vm, accent)
             }
         }
-        SubPivot(listOf("all", "for you", "music", "videos", "comics", "book"), sub, accent) { sub = it }
+        if (Look.style.value != "material") SubPivot(listOf("all", "for you", "music", "videos", "comics", "book"), sub, accent) { sub = it }
     }
 }
 
@@ -1971,6 +2000,11 @@ private fun dayNo(): Int = java.util.Calendar.getInstance().run { get(java.util.
 /** A Windows Phone live tile: shows its front, then flips (top to bottom) to its back now and then, at random. */
 @Composable
 fun FlipTile(modifier: Modifier, color: Color, onClick: () -> Unit, onLong: (() -> Unit)? = null, front: @Composable BoxScope.() -> Unit, back: @Composable BoxScope.() -> Unit) {
+    if (Look.style.value == "material") {
+        // Material You: a still, rounded card (no flipping live tile)
+        Box(modifier.clip(RoundedCornerShape(20.dp)).background(color).tilt(onLong, onClick)) { front() }
+        return
+    }
     var flipped by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay((1500..6000).random().toLong())
@@ -2069,7 +2103,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                                     "album" -> songs.filter { it.albumId.toString() == v }.takeIf { it.isNotEmpty() }?.let { l ->
                                         FlipTile(m, if (pinned) accent else dark, { open(Screen.Detail(l[0].album, l[0].artist, l)) }, null,
                                             { Art(l[0].artUri, accent, Modifier.matchParentSize()) },
-                                            { TileText(l[0].album.lowercase(), "${l[0].artist} · ${l.size} songs") })
+                                            { TileText(l[0].album, "${l[0].artist} · ${l.size} songs") })
                                     }
                                     "artist" -> {
                                         val info = remember(v, tick) { ArtistRepository.cached(ctx, v) }
@@ -2266,7 +2300,7 @@ fun FoldersPage(vm: MusicViewModel, accent: Color, active: Boolean, onPlay: (Lis
                     Icon(Icons.Rounded.Folder, null, tint = White)
                 }
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(dir.substringAfterLast('/').lowercase(), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(dir.substringAfterLast('/'), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${list.size} songs", color = Dim, fontSize = 13.sp)
                 }
             }
@@ -2328,7 +2362,7 @@ fun AlbumsPage(songs: List<Song>, accent: Color, onOpen: (List<Song>) -> Unit) {
             Row(Modifier.feather(i, intro).fillMaxWidth().tilt { onOpen(list) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Art(list[0].artUri, accent, Modifier.size(76.dp))
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(list[0].album.lowercase(), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(list[0].album, color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(list[0].artist, color = Dim, fontSize = 15.sp, maxLines = 1)
                 }
             }
@@ -2745,7 +2779,8 @@ fun DetailScreen(d0: Screen.Detail, conn: PlayerConnection, accent: Color, open:
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Play all", color = accent, fontSize = 20.sp,
+                    if (Look.style.value == "material") ActionButton("Play all", accent, Icons.Rounded.PlayArrow, Modifier.weight(1f)) { conn.playSongs(d.songs, 0, radio = d.sub.startsWith("radio mix")); open(Screen.Playing) }
+                    else Text("Play all", color = accent, fontSize = 20.sp,
                         modifier = Modifier.feather(0, intro).weight(1f).tilt { conn.playSongs(d.songs, 0, radio = d.sub.startsWith("radio mix")); open(Screen.Playing) }.padding(vertical = 10.dp))
                 }
             }
@@ -3326,7 +3361,7 @@ fun ArtistScreen(name: String, vm: MusicViewModel, conn: PlayerConnection, accen
             LazyColumn(Modifier.weight(1f).nestedScroll(nested), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
                 item { Spacer(Modifier.height(190.dp)) }
                 item {
-                    Text((info?.name ?: name).lowercase(), color = White, fontSize = Look.big(62), fontWeight = Look.bigWeight,
+                    Text((info?.name ?: name), color = White, fontSize = Look.big(62), fontWeight = Look.bigWeight,
                         letterSpacing = (-2).sp, maxLines = 1, softWrap = false,
                         modifier = Modifier.feather(0, intro).wrapContentWidth(Alignment.Start, unbounded = true))
                     val sub = buildList {
@@ -3712,4 +3747,17 @@ fun nowColor(conn: PlayerConnection): Color? {
     }
     val anim by animateColorAsState(c ?: White, tween(700), label = "nowColor")
     return if (c == null) null else anim
+}
+
+/** a main action: a Material You pill button (Windows Phone used plain coloured text) */
+@Composable
+fun ActionButton(text: String, accent: Color, icon: ImageVector? = null, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    if (Look.style.value != "material") {
+        Text(text, color = accent, fontSize = 20.sp, modifier = modifier.fillMaxWidth().tilt(onClick).padding(vertical = 8.dp)); return
+    }
+    Row(modifier.padding(vertical = 8.dp).height(44.dp).clip(RoundedCornerShape(22.dp)).background(M3.primary(accent)).tilt(onClick)
+        .padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (icon != null) Icon(icon, null, tint = M3.onPrimary(accent), modifier = Modifier.padding(end = 8.dp).size(20.dp))
+        Text(text, color = M3.onPrimary(accent), fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
 }

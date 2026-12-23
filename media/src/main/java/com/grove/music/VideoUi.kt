@@ -219,6 +219,8 @@ fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
                     // other videos (not a movie, TV show or music video), with your hidden videos one tap away
                     var showHidden by remember { mutableStateOf(false) }
                     Column(Modifier.fillMaxSize()) {
+        // Material You: the section tabs sit at the top as chips (M3TOP)
+        if (Look.style.value == "material") SubPivot(listOf("all", "for you", "favourites", "others"), sub, accent, { 0 }, compact = true) { sub = it }
                         Row(Modifier.padding(horizontal = 14.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             listOf(false to "other videos", true to "hidden · ${vm.hiddenItems.value.size}").forEach { (h, l) ->
                                 Text(l, color = if (showHidden == h) Color.White else Color.White.copy(alpha = 0.6f), fontSize = 15.sp, fontWeight = FontWeight.Light,
@@ -232,7 +234,7 @@ fun VideosPage(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
                 else -> AllVideos(vm, accent, open)
             }
         } }
-        SubPivot(listOf("all", "for you", "favourites", "others"), sub, accent, { 0 }, compact = true) { sub = it }
+        if (Look.style.value != "material") SubPivot(listOf("all", "for you", "favourites", "others"), sub, accent, { 0 }, compact = true) { sub = it }
     }
 }
 
@@ -369,7 +371,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
                 color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         }
         // TV shows as a grid (3 across) like movies: scrolls up and down with the page, no sideways row to fight the tab swipe
-        if (shows.isNotEmpty()) item { SectionLabel("tv shows", accent) }
+        if (shows.isNotEmpty()) item { SectionLabel("TV shows", accent) }
         items(shows.chunked(3).size) { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 6.dp)) {
                 shows.chunked(3)[r].forEach { eps ->
@@ -380,7 +382,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
                             if (t?.poster != null) AsyncImage(t!!.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                             else VideoThumb(eps[0], Modifier.matchParentSize())
                         }
-                        Text((t?.name ?: name).lowercase(), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text((t?.name ?: name), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         Text("${eps.size} episodes", color = D, fontSize = 11.sp)
                     }
                 }
@@ -397,7 +399,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
                             if (t?.poster != null) { AsyncImage(t!!.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize()); WatchBar(v, Modifier.align(Alignment.BottomStart)) }
                             else VideoThumb(v, Modifier.matchParentSize())
                         }
-                        Text((t?.name ?: v.parsed.title).lowercase(), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text((t?.name ?: v.parsed.title), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         Text(listOfNotNull(t?.year ?: v.parsed.year, fmtDur(v.duration)).joinToString(" · "), color = D, fontSize = 11.sp)
                     }
                 }
@@ -406,7 +408,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
         }
         if (mtv.isNotEmpty()) item {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).tilt { open(Screen.Mtv) }, verticalAlignment = Alignment.CenterVertically) {
-                SectionLabel("mtv · ${mtv.size} music videos", accent, Modifier.weight(1f))
+                SectionLabel("MTV · ${mtv.size} music videos", accent, Modifier.weight(1f))
                 Text("See all ›", color = W, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -662,7 +664,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Hero(null, accent) {
-                Text((t?.name ?: v.parsed.title).lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
+                Text((t?.name ?: v.parsed.title), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, fmtDur(v.duration),
                     t?.genres?.take(3)?.joinToString(", ")).joinToString(" · "), color = W.copy(alpha = 0.8f), fontSize = 14.sp)
             }
@@ -728,7 +730,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Hero(null, accent) {
-                Text((t?.name ?: name).lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
+                Text((t?.name ?: name), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, "${mine.size} episodes on your phone")
                     .joinToString(" · "), color = W.copy(alpha = 0.8f), fontSize = 14.sp)
             }
@@ -797,7 +799,7 @@ fun PersonScreen(id: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     LazyColumn(Modifier.fillMaxSize().background(deep)) {
         item {
             Hero(person?.photo, accent) {
-                Text((person?.name ?: "loading…").lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
+                Text((person?.name ?: "loading…"), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
                 person?.born?.takeIf { it.isNotBlank() }?.let { Text("Born $it", color = W.copy(alpha = 0.8f), fontSize = 14.sp) }
             }
         }

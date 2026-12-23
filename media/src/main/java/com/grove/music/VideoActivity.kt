@@ -903,7 +903,7 @@ class VideoActivity : ComponentActivity() {
                         Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.KeyboardArrowDown, 40, outline = false) {
                             if (landscape) exitFull() else toMini()
                         }
-                        Text(if (landscape) title.value.lowercase() else "", color = Color.White, fontSize = 16.sp,
+                        Text(if (landscape) title.value else "", color = Color.White, fontSize = 16.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(start = 4.dp))
                         Btn(if (subs.value != "off") Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff, 40, outline = false) { cycleSubs() }
@@ -999,7 +999,7 @@ class VideoActivity : ComponentActivity() {
                         }
                         pill(Icons.Rounded.Headphones, "audio only") { goAudioOnly() }
                     }
-                    Text(if (isShow) "${curV.parsed.title.lowercase()} · ${eps.size} episodes" else if (showList) "queue · ${eps.size} videos" else "up next",
+                    Text(if (isShow) "${curV.parsed.title} · ${eps.size} episodes" else if (showList) "queue · ${eps.size} videos" else "up next",
                         color = Color.White, fontSize = 24.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light, modifier = Modifier.padding(top = 10.dp, bottom = 6.dp))
                 }
             }
@@ -1018,7 +1018,7 @@ class VideoActivity : ComponentActivity() {
                         WatchBar(e, Modifier.align(Alignment.BottomStart))
                     }
                     Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                        Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et.lowercase(),
+                        Text(if (isShow) "S%02d · E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et,
                             color = if (now) accent else Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             fontSize = 15.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light)
                         val epn = if (isShow) rememberEpName(e) else null

@@ -236,7 +236,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
                 items(shorts.size) { i -> val v = shorts[i]
                     Box(Modifier.width(110.dp).aspectRatio(9f / 16f).clip(Look.shape).tilt { ShortsActivity.open(ctx, shorts, i) }) {
                         VideoPoster(v, Modifier.matchParentSize())
-                        Text(videoLines(v, kinds[v.id] ?: "other").first.lowercase(), color = W, fontSize = 12.sp, maxLines = 2,
+                        Text(videoLines(v, kinds[v.id] ?: "other").first, color = W, fontSize = 12.sp, maxLines = 2,
                             modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).padding(6.dp))
                     }
                 }
@@ -250,7 +250,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Look.shape)) {
                             VideoThumb(v, Modifier.matchParentSize(), mv = kinds[v.id] == "mtv"); WatchBar(v, Modifier.align(Alignment.BottomStart))
                         }
-                        Text(videoLines(v, kinds[v.id] ?: "other").first.lowercase(), color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                        Text(videoLines(v, kinds[v.id] ?: "other").first, color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(top = 4.dp))
                     }
                 }
