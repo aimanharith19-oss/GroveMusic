@@ -847,7 +847,7 @@ class VideoActivity : ComponentActivity() {
             // a TextureView so it moves and resizes exactly with the page
             else AndroidView({ c -> VLCVideoLayout(c).also { l ->
                     player.attachViews(l, null, true, true)
-                    player.videoScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
+                    vlc(Unit) { player.videoScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT }
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
                 } }, Modifier.fillMaxSize().onSizeChanged {
