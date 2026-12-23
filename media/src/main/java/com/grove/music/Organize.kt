@@ -100,9 +100,9 @@ fun OrganizeVideos(vm: MusicViewModel, accent: Color) {
         if (r.resultCode == Activity.RESULT_OK) go(p.first, p.second) else busy = null
     }
     Column(Modifier.padding(vertical = 10.dp)) {
-        Text("organise videos into folders", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
-        Text("everything goes into one Mosaic folder: TV Shows / show / season, Movies, MTV / artist, Shorts and Others", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
-        if (busy != null) Text("working… $busy", color = accent, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
+        Text("Organise videos into folders", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+        Text("Everything goes into one Mosaic folder: TV Shows / show / season, Movies, MTV / artist, Shorts and Others", color = Color.White.copy(alpha = 0.6f), fontSize = 14.sp)
+        if (busy != null) Text("Working… $busy", color = accent, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
         else Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Organizer.volumes(ctx).forEach { (vol, label) ->
                 Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt {

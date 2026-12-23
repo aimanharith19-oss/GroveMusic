@@ -94,8 +94,8 @@ object Peek {
             },
             actions = listOfNotNull(
                 conn?.let { c -> "play" to { c.playSongs(listOf(s), 0) } },
-                "add to playlist" to { add(listOf(s.id)) },
-                "delete" to { Deleter.ask("song", listOf(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id))) },
+                "Add to playlist" to { add(listOf(s.id)) },
+                "Delete" to { Deleter.ask("song", listOf(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id))) },
             ),
         ))
     }

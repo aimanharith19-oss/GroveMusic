@@ -258,7 +258,7 @@ private fun FavVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
         if (k.startsWith("v:")) videos.firstOrNull { it.id.toString() == k.drop(2) }?.let { k to it }
         else videos.firstOrNull { it.parsed.isEpisode && it.parsed.title.equals(k.drop(5), true) }?.let { k to it }
     }
-    if (favs.isEmpty()) { Text("tap the heart on a video or show to add it here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (favs.isEmpty()) { Text("Tap the heart on a video or show to add it here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         items(favs.chunked(2).size) { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
@@ -286,7 +286,7 @@ private fun HiddenVideos(vm: MusicViewModel, accent: Color) {
             text = {
                 Column {
                     listOf("play" to { VideoActivity.open(ctx, v, v.parsed.title) },
-                        "unhide" to {
+                        "Unhide" to {
                             vm.hideVideo("v:${v.id}", false)
                             if (v.parsed.isEpisode) vm.hideVideo("show:${v.parsed.title.lowercase()}", false)
                         }).forEach { (l, act) ->
@@ -299,9 +299,9 @@ private fun HiddenVideos(vm: MusicViewModel, accent: Color) {
     Column(Modifier.fillMaxSize()) {
     if (adultN > 0) Text("$adultN ${if (adultN == 1) "video" else "videos"} · 18+ hidden", color = D, fontSize = 12.sp,
         modifier = Modifier.padding(start = 20.dp, top = 4.dp))
-    if (list.isEmpty()) { Text("nothing hidden — videos you hide move here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return@Column }
+    if (list.isEmpty()) { Text("Nothing hidden — videos you hide move here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return@Column }
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-        item { Text("only you see these · tap for play or unhide", color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+        item { Text("Only you see these · tap for play or unhide", color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp)) }
         items(list.chunked(2).size) { r ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.padding(bottom = 10.dp)) {
                 list.chunked(2)[r].forEach { v ->
@@ -361,11 +361,11 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
     val others = all.filter { it.id !in mtvIds && !isMovie(it) }
     val noKey = Prefs(ctx).tmdbKey.isBlank()
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
-        if (videos.isEmpty()) item { Text("no videos found on your phone", color = D, fontSize = 16.sp) }
+        if (videos.isEmpty()) item { Text("No videos found on your phone", color = D, fontSize = 16.sp) }
         item { AllFormatsBanner(vm, accent) }
         item { ContinueWatching(vm, accent) }
         if (noKey && movies.isNotEmpty()) item {
-            Text("add a free TMDB key in settings to get movie posters, cast and info (TV shows work without it)",
+            Text("Add a free TMDB key in settings to get movie posters, cast and info (TV shows work without it)",
                 color = D, fontSize = 12.sp, modifier = Modifier.padding(bottom = 8.dp))
         }
         // TV shows as a grid (3 across) like movies: scrolls up and down with the page, no sideways row to fight the tab swipe
@@ -407,7 +407,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
         if (mtv.isNotEmpty()) item {
             Row(Modifier.fillMaxWidth().padding(top = 8.dp).tilt { open(Screen.Mtv) }, verticalAlignment = Alignment.CenterVertically) {
                 SectionLabel("mtv · ${mtv.size} music videos", accent, Modifier.weight(1f))
-                Text("see all ›", color = W, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
+                Text("See all ›", color = W, fontSize = 14.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // newest 15 here; everything (by artist, searchable) in "see all"
@@ -532,7 +532,7 @@ private fun OnlineSearch(v: Video, accent: Color, done: () -> Unit) {
             keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Search),
             keyboardActions = androidx.compose.foundation.text.KeyboardActions(onSearch = { go() }),
             colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = W, focusedTextColor = W, unfocusedTextColor = W))
-        if (Prefs(ctx).tmdbKey.isBlank()) Text("add a TMDB key in settings to search movies", color = D, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        if (Prefs(ctx).tmdbKey.isBlank()) Text("Add a TMDB key in settings to search movies", color = D, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
         hits?.forEach { h ->
             Row(Modifier.fillMaxWidth().tilt { VideoMeta.setPick(ctx, v, "tmdb:${h.id}"); done() }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.width(46.dp).height(69.dp).background(Color(0xFF1A1A1A))) {
@@ -544,7 +544,7 @@ private fun OnlineSearch(v: Video, accent: Color, done: () -> Unit) {
                 }
             }
         }
-        if (VideoMeta.pick(ctx, v) != null) Text("forget my pick", color = D, fontSize = 13.sp,
+        if (VideoMeta.pick(ctx, v) != null) Text("Forget my pick", color = D, fontSize = 13.sp,
             modifier = Modifier.tilt { VideoMeta.setPick(ctx, v, null); done() }.padding(top = 6.dp))
     }
 }
@@ -587,18 +587,18 @@ fun StreamBox(accent: Color) {
     Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
         Row(Modifier.fillMaxWidth().background(lerp(accent, Color.Black, 0.5f)).tilt { open = !open }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Language, null, tint = W)
-            Text("open network stream", color = W, fontSize = 18.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 10.dp).weight(1f))
+            Text("Open network stream", color = W, fontSize = 18.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 10.dp).weight(1f))
             Icon(if (open) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, null, tint = W)
         }
         if (open) {
-            androidx.compose.material3.OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("https://…  .m3u8  rtsp://  rtmp://") },
+            androidx.compose.material3.OutlinedTextField(url, { url = it }, singleLine = true, placeholder = { Text("Https://…  .m3u8  rtsp://  rtmp://") },
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 trailingIcon = { Icon(Icons.Rounded.PlayArrow, "play", tint = W, modifier = Modifier.tilt { play(url) }) },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Go,
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Uri),
                 keyboardActions = androidx.compose.foundation.text.KeyboardActions(onGo = { play(url) }),
                 colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = W, focusedTextColor = W, unfocusedTextColor = W))
-            Text("plays links to video/audio files and live streams (HLS, DASH, RTSP, RTMP, IPTV)", color = D, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
+            Text("Plays links to video/audio files and live streams (HLS, DASH, RTSP, RTMP, IPTV)", color = D, fontSize = 11.sp, modifier = Modifier.padding(top = 4.dp))
             recent.forEach { u ->
                 Text(u, color = W, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth().tilt { play(u) }.padding(vertical = 7.dp))
@@ -670,10 +670,10 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("play", color = W, fontSize = 18.sp, modifier = Modifier.mbg(accent)
+                    Text("Play", color = W, fontSize = 18.sp, modifier = Modifier.mbg(accent)
                         .tilt { VideoActivity.open(ctx, v, t?.name ?: v.parsed.title) }.padding(horizontal = 26.dp, vertical = 10.dp))
                     FavButton(vm, "v:${v.id}")
-                    if (v.parsed.isEpisode) Text("rename file", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W)
+                    if (v.parsed.isEpisode) Text("Rename file", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W)
                         .tilt {
                             // TV episode: "Show - S01E02 - Episode name" from TMDB (TVmaze if no key)
                             epScope.launch {
@@ -686,7 +686,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 9.dp))
-                    else if (t != null) Text("rename file", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W)
+                    else if (t != null) Text("Rename file", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W)
                         .tilt { rename(listOf(v to safe("${t!!.name}${t!!.year?.let { " ($it)" } ?: ""}") + ".${v.ext}")) }
                         .padding(horizontal = 16.dp, vertical = 9.dp))
                     MoreMenu(accent, listOf("hide video" to {
@@ -748,7 +748,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
                     SectionLabel("episodes", accent, Modifier.weight(1f))
                     if (eps.isNotEmpty()) Text(if (onlyMine) "show all" else "only mine", color = W, fontSize = 14.sp, modifier = Modifier.tilt { onlyMine = !onlyMine }.padding(8.dp))
                 }
-                if (t != null && eps.isNotEmpty()) Text("rename my files to match", color = accent, fontSize = 15.sp, modifier = Modifier.tilt {
+                if (t != null && eps.isNotEmpty()) Text("Rename my files to match", color = accent, fontSize = 15.sp, modifier = Modifier.tilt {
                     rename(mine.mapNotNull { v -> eps.firstOrNull { it.season == v.parsed.season && it.number == v.parsed.episode }?.let { e ->
                         v to safe("%s - S%02dE%02d - %s".format(t!!.name, e.season, e.number, e.name)) + ".${v.ext}" } })
                 }.padding(vertical = 6.dp))
@@ -758,7 +758,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
         list.groupBy { it.first.season }.toSortedMap().forEach { (sn, row) ->
             item(key = "s$sn") {
                 Column {
-                    Text("season $sn · ${row.count { it.second != null }}/${row.size}", color = W, fontSize = 24.sp, fontWeight = FontWeight.Light,
+                    Text("Season $sn · ${row.count { it.second != null }}/${row.size}", color = W, fontSize = 24.sp, fontWeight = FontWeight.Light,
                         modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 8.dp))
                     LazyRow(contentPadding = PaddingValues(horizontal = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         itemsIndexed(row) { _, (e, v) ->
@@ -798,7 +798,7 @@ fun PersonScreen(id: String, vm: MusicViewModel, accent: Color, open: (Screen) -
         item {
             Hero(person?.photo, accent) {
                 Text((person?.name ?: "loading…").lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
-                person?.born?.takeIf { it.isNotBlank() }?.let { Text("born $it", color = W.copy(alpha = 0.8f), fontSize = 14.sp) }
+                person?.born?.takeIf { it.isNotBlank() }?.let { Text("Born $it", color = W.copy(alpha = 0.8f), fontSize = 14.sp) }
             }
         }
         if (person != null) {
@@ -918,7 +918,7 @@ fun AllFormatsBanner(vm: MusicViewModel, accent: Color) {
     Column(Modifier.padding(bottom = 12.dp).fillMaxWidth().background(androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.55f))
         .clickable { runCatching { ctx.startActivity(android.content.Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
             android.net.Uri.parse("package:${ctx.packageName}"))) } }.padding(12.dp)) {
-        Text("find every video format", color = Color.White, fontSize = 16.sp)
+        Text("Find every video format", color = Color.White, fontSize = 16.sp)
         Text("Android only lists some videos. Tap and allow file access so mkv, avi, rmvb, flv, vob, iso, ts, wmv and every other format show up here.",
             color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
     }
@@ -942,19 +942,19 @@ fun TvDialog(v: Video, vm: MusicViewModel, accent: Color, onDone: () -> Unit) {
                 Text(v.name, color = D, fontSize = 12.sp, maxLines = 2)
                 val fc = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = W, unfocusedTextColor = W,
                     focusedBorderColor = W, unfocusedBorderColor = D, cursorColor = W, focusedLabelColor = W, unfocusedLabelColor = D)
-                androidx.compose.material3.OutlinedTextField(show, { show = it }, label = { Text("show name") }, singleLine = true, colors = fc,
+                androidx.compose.material3.OutlinedTextField(show, { show = it }, label = { Text("Show name") }, singleLine = true, colors = fc,
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    androidx.compose.material3.OutlinedTextField(season, { season = it.filter(Char::isDigit).take(3) }, label = { Text("season") }, singleLine = true, colors = fc,
+                    androidx.compose.material3.OutlinedTextField(season, { season = it.filter(Char::isDigit).take(3) }, label = { Text("Season") }, singleLine = true, colors = fc,
                         modifier = Modifier.weight(1f).padding(top = 6.dp))
-                    androidx.compose.material3.OutlinedTextField(episode, { episode = it.filter(Char::isDigit).take(4) }, label = { Text("episode") }, singleLine = true, colors = fc,
+                    androidx.compose.material3.OutlinedTextField(episode, { episode = it.filter(Char::isDigit).take(4) }, label = { Text("Episode") }, singleLine = true, colors = fc,
                         modifier = Modifier.weight(1f).padding(top = 6.dp))
                 }
                 Spacer(Modifier.height(10.dp))
                 val s = season.toIntOrNull() ?: 1; val e = episode.toIntOrNull() ?: 1
                 listOf(
                     "search online & combine" to { TvPick.ask.value = v },
-                    "save for this video" to {
+                    "Save for this video" to {
                         TvPick.setShow(ctx, listOf(v to Triple(show.trim().ifBlank { v.parsed.title }, s, e))); toast("saved as %s · S%02dE%02d".format(show.trim(), s, e))
                     },
                     "whole folder is this show (season $s)" to {
@@ -962,7 +962,7 @@ fun TvDialog(v: Video, vm: MusicViewModel, accent: Color, onDone: () -> Unit) {
                         TvPick.setShow(ctx, list); toast("${list.size} videos saved as ${show.trim()}")
                     },
                     "not a TV show" to { TvPick.setNot(ctx, listOf(v)); toast("moved out of TV shows") },
-                    "let the file name decide" to { TvPick.clear(ctx, listOf(v)); toast("back to automatic") },
+                    "Let the file name decide" to { TvPick.clear(ctx, listOf(v)); toast("back to automatic") },
                 ).forEach { (l, act) ->
                     Text(l, color = W, fontSize = 19.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { act(); onDone() }.padding(vertical = 7.dp))
                 }
@@ -980,15 +980,15 @@ fun TvNameDialog(vm: MusicViewModel, accent: Color) {
     var name by remember(v) { mutableStateOf(if (v.parsed.isEpisode) v.parsed.title else v.folder.trimEnd('/').substringAfterLast('/').let { ParsedName.of("$it.x").title }) }
     var busy by remember(v) { mutableStateOf(false) }
     AlertDialog(onDismissRequest = { if (!busy) TvPick.ask.value = null }, containerColor = lerp(accent, Color.Black, 0.6f),
-        title = { Text("which TV show is this?", color = W, fontWeight = FontWeight.Light) },
+        title = { Text("Which TV show is this?", color = W, fontWeight = FontWeight.Light) },
         text = {
             Column {
                 Text(v.name, color = D, fontSize = 12.sp, maxLines = 2)
-                androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text("show name") }, singleLine = true,
+                androidx.compose.material3.OutlinedTextField(name, { name = it }, label = { Text("Show name") }, singleLine = true,
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedTextColor = W, unfocusedTextColor = W,
                         focusedBorderColor = W, unfocusedBorderColor = D, cursorColor = W, focusedLabelColor = W, unfocusedLabelColor = D),
                     modifier = Modifier.fillMaxWidth().padding(top = 8.dp))
-                Text("searched online for its proper name; this video, its folder and every video named after the show are put together",
+                Text("Searched online for its proper name; this video, its folder and every video named after the show are put together",
                     color = D, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
                 Text(if (busy) "searching…" else "search & combine", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light,
                     modifier = Modifier.padding(top = 12.dp).border(2.dp, W).tilt {
@@ -1077,14 +1077,14 @@ fun MtvScreen(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     Box(Modifier.fillMaxSize().background(lerp(accent, Color.Black, 0.8f))) {
         LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 34.dp, bottom = 16.dp), modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             item {
-                Text("mtv", color = W, fontSize = Look.big(56), fontWeight = Look.bigWeight)
+                Text("Mtv", color = W, fontSize = Look.big(56), fontWeight = Look.bigWeight)
                 Text("${all.size} music videos · ${named.map { it.second }.distinct().size} artists", color = D, fontSize = 13.sp)
-                androidx.compose.material3.OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("search song or artist") },
+                androidx.compose.material3.OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("Search song or artist") },
                     shape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = W, focusedTextColor = W, unfocusedTextColor = W))
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("play all", color = W, fontSize = 16.sp, modifier = Modifier.mbg(accent).tilt { shown.firstOrNull()?.let { play(shown.map { it.first }, it.first) } }.padding(horizontal = 16.dp, vertical = 8.dp))
-                    Text("shuffle", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W).tilt { val s = shown.map { it.first }.shuffled(); s.firstOrNull()?.let { play(s, it) } }.padding(horizontal = 16.dp, vertical = 6.dp))
+                    Text("Play all", color = W, fontSize = 16.sp, modifier = Modifier.mbg(accent).tilt { shown.firstOrNull()?.let { play(shown.map { it.first }, it.first) } }.padding(horizontal = 16.dp, vertical = 8.dp))
+                    Text("Shuffle", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W).tilt { val s = shown.map { it.first }.shuffled(); s.firstOrNull()?.let { play(s, it) } }.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     listOf("artist" to "by artist", "song" to "by song", "newest" to "newest").forEach { (k, l) ->

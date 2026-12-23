@@ -307,7 +307,7 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Rounded.Close, "cancel", tint = Color.White, modifier = Modifier.size(40.dp).tilt { close() }.padding(8.dp))
-            Text("edit", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            Text("Edit", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 6.dp))
             Icon(Icons.Rounded.Undo, "undo", tint = if (history.isEmpty()) Color.Gray else Color.White,
                 modifier = Modifier.size(40.dp).tilt { history.removeLastOrNull()?.let { edit = it } }.padding(8.dp))
             Text(if (saving) "saving…" else "save copy", color = Color.White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt {
@@ -358,7 +358,7 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
             }, contentAlignment = Alignment.Center) {
             val shown = if (compare) src else preview ?: src
             if (shown != null) Image(shown.asImageBitmap(), null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-            else Text("loading…", color = Color.Gray)
+            else Text("Loading…", color = Color.Gray)
             if (tool == "heal" && preview != null) Canvas(Modifier.fillMaxSize()) {
                 val img = preview!!
                 val s = minOf(size.width / img.width, size.height / img.height)
@@ -381,12 +381,12 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
                     .tilt { commit(edit.copy(filter = f)) }.padding(horizontal = 12.dp, vertical = 7.dp)) }
             }
             "crop" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("rotate ⟳", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color.White.copy(alpha = 0.1f))
+                item { Text("Rotate ⟳", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color.White.copy(alpha = 0.1f))
                     .tilt { commit(edit.copy(rotate = (edit.rotate + 90) % 360)) }.padding(horizontal = 12.dp, vertical = 7.dp)) }
                 items(listOf("free", "1:1", "4:3", "3:4", "16:9", "9:16")) { c -> Text(if (c == "free") "original" else c, color = Color.White, fontSize = 13.sp,
                     modifier = Modifier.background(if (edit.crop == c) accent else Color.White.copy(alpha = 0.1f)).tilt { commit(edit.copy(crop = c)) }.padding(horizontal = 12.dp, vertical = 7.dp)) }
             }
-            "heal" -> Text("tap a spot to remove it · hold to compare", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
+            "heal" -> Text("Tap a spot to remove it · hold to compare", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
         }
         // the tools
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {

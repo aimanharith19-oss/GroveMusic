@@ -101,7 +101,7 @@ class ComicReaderActivity : ComponentActivity() {
             var pages by remember { mutableStateOf<List<ComicPage>>(emptyList()) }
             LaunchedEffect(path) { pages = withContext(Dispatchers.IO) { ShelfComics.pages(this@ComicReaderActivity, path) } }
             if (pages.isEmpty()) {
-                Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { Text("no pages found", color = Color.White) }
+                Box(Modifier.fillMaxSize().background(Color.Black), Alignment.Center) { Text("No pages found", color = Color.White) }
                 return@setContent
             }
             val state = rememberPagerState(initialPage = startPage.coerceIn(0, pages.size - 1)) { pages.size }

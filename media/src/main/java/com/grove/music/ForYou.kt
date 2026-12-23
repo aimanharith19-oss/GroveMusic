@@ -231,7 +231,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
             }
         }
         if (chip == "all" && shorts.isNotEmpty()) item {
-            Text("shorts", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
+            Text("Shorts", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
                 items(shorts.size) { i -> val v = shorts[i]
                     Box(Modifier.width(110.dp).aspectRatio(9f / 16f).clip(Look.shape).tilt { ShortsActivity.open(ctx, shorts, i) }) {
@@ -264,15 +264,15 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
             }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Rounded.Shuffle, null, tint = W, modifier = Modifier.size(26.dp))
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text("your mix", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light)
-                    Text("a random playlist learned from what you watch", color = D, fontSize = 12.sp)
+                    Text("Your mix", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light)
+                    Text("A random playlist learned from what you watch", color = D, fontSize = 12.sp)
                 }
-                Text("play", color = W, fontSize = 15.sp, modifier = Modifier.mbg(accent).padding(horizontal = 14.dp, vertical = 6.dp))
+                Text("Play", color = W, fontSize = 15.sp, modifier = Modifier.mbg(accent).padding(horizontal = 14.dp, vertical = 6.dp))
             }
         }
         if (chip == "all" && cont.isNotEmpty()) item { Shelf("continue watching", cont) }
         if (chip == "all" && fresh.isNotEmpty()) item { Shelf("new on your phone", fresh) }
-        if (chip == "all" && shown.isNotEmpty()) item { Text("recommended", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp)) }
+        if (chip == "all" && shown.isNotEmpty()) item { Text("Recommended", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp)) }
         if (shown.isEmpty()) item { Text(if (videos.isEmpty()) "no videos found on your phone" else "nothing here yet", color = D, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
         items(shown, key = { it.id }) { v ->
             val k = kinds[v.id] ?: "other"
@@ -293,7 +293,7 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
         if (k.startsWith("v:")) videos.firstOrNull { it.id.toString() == k.drop(2) }?.let { k to it }
         else videos.firstOrNull { it.parsed.isEpisode && it.parsed.title.equals(k.drop(5), true) }?.let { k to it }
     }
-    if (favs.isEmpty()) { Text("tap the heart on a video (under the player) to add it here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (favs.isEmpty()) { Text("Tap the heart on a video (under the player) to add it here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     val movies = remember(videos) { VideoKinds.movieIds(ctx) }
     fun playAll(shuffle: Boolean) {
         val l = favs.filter { it.first.startsWith("v:") }.map { it.second }.let { if (shuffle) it.shuffled() else it }
@@ -307,7 +307,7 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
                 VideoThumb(favs[0].second, Modifier.matchParentSize())
                 Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
                 Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-                    Text("liked videos", color = W, fontSize = 34.sp, fontWeight = FontWeight.Light)
+                    Text("Liked videos", color = W, fontSize = 34.sp, fontWeight = FontWeight.Light)
                     Text("${favs.size} videos", color = D, fontSize = 13.sp)
                 }
             }
@@ -354,7 +354,7 @@ fun OtherVideos(vm: MusicViewModel, accent: Color) {
     val ver = MvPick.version.intValue + TvPick.version.intValue
     val movies = remember(videos, ver) { VideoKinds.movieIds(ctx) }
     val list = remember(videos, artists, ver) { videos.filter { VideoKinds.of(ctx, it, artists, movies) == "other" }.sortedByDescending { it.added } }
-    if (list.isEmpty()) { Text("no other videos — everything is sorted into movies, TV shows or MTV", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (list.isEmpty()) { Text("No other videos — everything is sorted into movies, TV shows or MTV", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
         items(list, key = { it.id }) { v ->
             YtCard(v, "other", onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {

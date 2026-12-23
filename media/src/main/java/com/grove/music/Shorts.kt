@@ -70,12 +70,12 @@ class ShortsActivity : ComponentActivity() {
                     Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 12.dp, bottom = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "like", tint = if (liked) Color(0xFFFF4D6D) else Color.White,
                             modifier = Modifier.size(34.dp).pointerInput(v.id) { detectTapGestures { liked = toggleVideoFav(this@ShortsActivity, "v:${v.id}") } })
-                        Text("like", color = Color.White, fontSize = 12.sp)
+                        Text("Like", color = Color.White, fontSize = 12.sp)
                         Spacer(Modifier.height(18.dp))
                         Icon(Icons.Rounded.Share, "share", tint = Color.White, modifier = Modifier.size(32.dp).pointerInput(v.id) { detectTapGestures {
                             runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/*")
                                 .putExtra(Intent.EXTRA_STREAM, v.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "share")) } } })
-                        Text("share", color = Color.White, fontSize = 12.sp)
+                        Text("Share", color = Color.White, fontSize = 12.sp)
                     }
                     Text(v.name.substringBeforeLast('.'), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2,
                         modifier = Modifier.align(Alignment.BottomStart).navigationBarsPadding().padding(start = 14.dp, end = 70.dp, bottom = 36.dp))

@@ -1024,7 +1024,7 @@ class VideoActivity : ComponentActivity() {
                         val epn = if (isShow) rememberEpName(e) else null
                         Text(if (isShow) (epn ?: e.name.substringBeforeLast('.')) else "$ech · ${VideoKinds.label(ek)}", color = Color.White.copy(alpha = 0.6f),
                             fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (e.id.toString() in watched && !now) Text("watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
+                        if (e.id.toString() in watched && !now) Text("Watched", color = Color.White.copy(alpha = 0.4f), fontSize = 11.sp)
                     }
                 }
             }

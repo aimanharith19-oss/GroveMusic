@@ -50,15 +50,15 @@ fun DeleteHost(vm: MusicViewModel, accent: Color) {
     }
     Deleter.ask.value?.let { req ->
         AlertDialog(onDismissRequest = { Deleter.ask.value = null }, containerColor = lerp(accent, Color.Black, 0.6f),
-            title = { Text("delete ${req.uris.size} ${req.what}?", color = Color.White, fontWeight = FontWeight.Light) },
+            title = { Text("Delete ${req.uris.size} ${req.what}?", color = Color.White, fontWeight = FontWeight.Light) },
             text = { Text("${if (req.uris.size == 1) "This file is" else "These files are"} removed from your phone for good — not just hidden in Mosaic. This can't be undone.",
                 color = Color.White.copy(alpha = 0.8f)) },
-            confirmButton = { Text("delete", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold, modifier = Modifier.tilt {
+            confirmButton = { Text("Delete", color = Color(0xFFFF6B6B), fontWeight = FontWeight.SemiBold, modifier = Modifier.tilt {
                 Deleter.ask.value = null; running = req
                 runCatching { launcher.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(ctx.contentResolver, req.uris).intentSender).build()) }
                     .onFailure { running = null; android.widget.Toast.makeText(ctx, "couldn't delete", android.widget.Toast.LENGTH_SHORT).show() }
             }.padding(10.dp)) },
-            dismissButton = { Text("cancel", color = Color.White, modifier = Modifier.tilt { Deleter.ask.value = null }.padding(10.dp)) })
+            dismissButton = { Text("Cancel", color = Color.White, modifier = Modifier.tilt { Deleter.ask.value = null }.padding(10.dp)) })
     }
     Deleter.bulk.value?.let { kind -> BulkDelete(vm, kind, accent) }
 }
@@ -77,18 +77,18 @@ private fun BulkDelete(vm: MusicViewModel, kind: String, accent: Color) {
         else android.content.ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id)
     Column(Modifier.fillMaxSize().background(lerp(accent, Color.Black, 0.85f)).statusBarsPadding().navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("delete $kind", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
-            Text("close", color = Color.White, modifier = Modifier.tilt { Deleter.bulk.value = null }.padding(8.dp))
+            Text("Delete $kind", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+            Text("Close", color = Color.White, modifier = Modifier.tilt { Deleter.bulk.value = null }.padding(8.dp))
         }
         androidx.compose.foundation.text.BasicTextField(q, { q = it }, singleLine = true,
             textStyle = androidx.compose.ui.text.TextStyle(color = Color.White, fontSize = 16.sp), cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).background(Color.White.copy(alpha = 0.08f)).padding(12.dp),
-            decorationBox = { inner -> if (q.isEmpty()) Text("search…", color = Color.Gray); inner() })
+            decorationBox = { inner -> if (q.isEmpty()) Text("Search…", color = Color.Gray); inner() })
         Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (picked.size == shown.size && shown.isNotEmpty()) "select none" else "select all", color = Color.White,
                 modifier = Modifier.background(Color.White.copy(alpha = 0.1f)).tilt {
                     picked = if (picked.size == shown.size) emptySet() else shown.map { it.first }.toSet() }.padding(12.dp, 8.dp))
-            Text("delete ${picked.size}", color = Color.White, modifier = Modifier.background(if (picked.isEmpty()) Color.Gray else Color(0xFFB03030))
+            Text("Delete ${picked.size}", color = Color.White, modifier = Modifier.background(if (picked.isEmpty()) Color.Gray else Color(0xFFB03030))
                 .tilt { if (picked.isNotEmpty()) Deleter.ask(kind, picked.map { uriOf(it) }) { picked = emptySet() } }.padding(12.dp, 8.dp))
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 12.dp)) {

@@ -158,7 +158,7 @@ private fun Catalogue(src: OSource, accent: Color, back: () -> Unit, open: (OMan
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
             keyboardActions = KeyboardActions(onSearch = { if (query.isNotBlank()) { searched = query.trim(); mode = "search" } }),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp).border(1.dp, D).padding(10.dp),
-            decorationBox = { inner -> if (query.isEmpty()) Text("search ${src.name}", color = D, fontSize = 16.sp); inner() })
+            decorationBox = { inner -> if (query.isEmpty()) Text("Search ${src.name}", color = D, fontSize = 16.sp); inner() })
         if (adultN > 0) Text("$adultN · 18+ hidden", color = D, fontSize = 12.sp, modifier = Modifier.padding(start = 20.dp))
         if (items.isEmpty() && !busy) { Note(err ?: "nothing here"); return@Column }
         LazyVerticalGrid(GridCells.Fixed(3), contentPadding = PaddingValues(12.dp),

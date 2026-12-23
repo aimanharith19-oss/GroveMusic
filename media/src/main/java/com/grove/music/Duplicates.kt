@@ -88,12 +88,12 @@ fun DuplicatesScreen(vm: MusicViewModel, accent: Color) {
     }
     val W = Color.White; val D = Color.White.copy(alpha = 0.55f)
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Text("duplicates", color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, modifier = Modifier.padding(top = 8.dp))
-        val g = groups ?: run { Text("looking…", color = D, fontSize = 15.sp); return }
-        if (g.isEmpty()) { Text("no duplicate songs found", color = D, fontSize = 15.sp); return }
+        Text("Duplicates", color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, modifier = Modifier.padding(top = 8.dp))
+        val g = groups ?: run { Text("Looking…", color = D, fontSize = 15.sp); return }
+        if (g.isEmpty()) { Text("No duplicate songs found", color = D, fontSize = 15.sp); return }
         Text("${g.size} songs have copies · best copy kept, ticked ones will be deleted", color = D, fontSize = 13.sp)
         Row(Modifier.padding(vertical = 10.dp)) {
-            Text("delete ${picked.size} ${if (picked.size == 1) "copy" else "copies"}", color = W, fontSize = 15.sp,
+            Text("Delete ${picked.size} ${if (picked.size == 1) "copy" else "copies"}", color = W, fontSize = 15.sp,
                 modifier = Modifier.background(if (picked.isEmpty()) D.copy(alpha = 0.2f) else accent).tilt {
                     if (picked.isEmpty()) return@tilt
                     val uris = picked.map { ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it) }
@@ -106,7 +106,7 @@ fun DuplicatesScreen(vm: MusicViewModel, accent: Color) {
                         vm.load()
                     }
                 }.padding(horizontal = 14.dp, vertical = 8.dp))
-            Text("tick none", color = W, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp).border(1.dp, W).tilt { picked = emptySet() }
+            Text("Tick none", color = W, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp).border(1.dp, W).tilt { picked = emptySet() }
                 .padding(horizontal = 12.dp, vertical = 7.dp))
         }
         LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {

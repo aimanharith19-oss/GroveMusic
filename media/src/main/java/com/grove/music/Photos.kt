@@ -148,25 +148,25 @@ fun PhotoTimeline(photos: List<Photo>, accent: Color, header: (@Composable () ->
     val days = remember(photos) { photos.groupBy { PhotoRepo.dayKey(it.taken) }.toList() }
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { selected = emptySet() }
     val favL = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { selected = emptySet() }
-    if (photos.isEmpty() && header == null) { Text("no photos found (allow access to photos in Android settings)", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (photos.isEmpty() && header == null) { Text("No photos found (allow access to photos in Android settings)", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     Column(Modifier.fillMaxSize()) {
         if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth().background(accent.copy(alpha = 0.5f)).padding(horizontal = 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             val uris = photos.filter { it.id in selected }.map { it.uri }
             Text("${selected.size} selected", color = White, fontSize = 16.sp, modifier = Modifier.weight(1f))
-            Text("share", color = White, modifier = Modifier.tilt {
+            Text("Share", color = White, modifier = Modifier.tilt {
                 runCatching { ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).setType("image/*")
                     .putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, ArrayList(uris)).addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION), "share")) } })
             Text("♥", color = White, fontSize = 18.sp, modifier = Modifier.tilt {
                 runCatching { favL.launch(IntentSenderRequest.Builder(MediaStore.createFavoriteRequest(ctx.contentResolver, uris, true).intentSender).build()) } })
             var warn by remember { mutableStateOf(false) }
-            Text("delete", color = White, modifier = Modifier.tilt { warn = true })
+            Text("Delete", color = White, modifier = Modifier.tilt { warn = true })
             if (warn) androidx.compose.material3.AlertDialog(onDismissRequest = { warn = false }, containerColor = Color(0xFF1E2228),
-                title = { Text("delete ${uris.size} photo${if (uris.size > 1) "s" else ""}?", color = White) },
+                title = { Text("Delete ${uris.size} photo${if (uris.size > 1) "s" else ""}?", color = White) },
                 text = { Text("They go to recently deleted (in more) for 30 days, then they're gone for good.", color = Dim) },
-                confirmButton = { Text("delete", color = Color(0xFFFF6B6B), modifier = Modifier.tilt { warn = false
+                confirmButton = { Text("Delete", color = Color(0xFFFF6B6B), modifier = Modifier.tilt { warn = false
                     runCatching { trash.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, uris, true).intentSender).build()) } }.padding(10.dp)) },
-                dismissButton = { Text("cancel", color = White, modifier = Modifier.tilt { warn = false }.padding(10.dp)) })
+                dismissButton = { Text("Cancel", color = White, modifier = Modifier.tilt { warn = false }.padding(10.dp)) })
             Text("✕", color = White, modifier = Modifier.tilt { selected = emptySet() })
         }
         LazyVerticalGrid(GridCells.Fixed(cols), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -254,12 +254,12 @@ private fun PhotoMemories(accent: Color) {
         out.addAll(0, randomMemories(photos, seed))
         out.distinctBy { it.first }
     }
-    if (mem.isEmpty()) { Text("memories show up here as your photos grow", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (mem.isEmpty()) { Text("Memories show up here as your photos grow", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("new memories every day", color = Dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Text("shuffle", color = White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt { seed = System.nanoTime() }.padding(horizontal = 14.dp, vertical = 7.dp))
+                Text("New memories every day", color = Dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
+                Text("Shuffle", color = White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt { seed = System.nanoTime() }.padding(horizontal = 14.dp, vertical = 7.dp))
             }
         }
         items(mem, key = { it.first + it.second.size }) { (title, list) ->
@@ -292,7 +292,7 @@ private fun PhotoMore(accent: Color) {
             val folders = remember(every) { every.groupingBy { PhotoRepo.folderOf(it) }.eachCount().toList().sortedBy { it.first.lowercase() } }
             var hid by remember { mutableStateOf(PhotoRepo.hidden(ctx)) }
             LazyColumn(contentPadding = PaddingValues(16.dp)) {
-                item { Text("tick the folders to show in photos", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
+                item { Text("Tick the folders to show in photos", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp)) }
                 items(folders, key = { it.first }) { (f, n) ->
                     val on = f !in hid
                     Row(Modifier.fillMaxWidth().tilt { hid = if (on) hid + f else hid - f; PhotoRepo.setHidden(ctx, hid) }.padding(vertical = 8.dp),
@@ -310,18 +310,18 @@ private fun PhotoMore(accent: Color) {
         "favourites" -> { PhotoTimeline(photos.filter { it.fav }, accent); return }
         "screenshots" -> { PhotoTimeline(photos.filter { it.isScreenshot }, accent); return }
         "duplicates" -> { PhotoTimeline(dupes, accent, header = {
-            Text("extra copies (the first of each stays) — long-press, select, delete", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(10.dp)) }); return }
+            Text("Extra copies (the first of each stays) — long-press, select, delete", color = Dim, fontSize = 14.sp, modifier = Modifier.padding(10.dp)) }); return }
         "big" -> { PhotoTimeline(photos.sortedByDescending { it.size }.take(200), accent); return }
         "bin" -> {
             val b = PhotoRepo.bin.value
             Column {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("restore all", color = White, modifier = Modifier.mbg(accent).tilt {
+                    Text("Restore all", color = White, modifier = Modifier.mbg(accent).tilt {
                         runCatching { del.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, b.map { it.uri }, false).intentSender).build()) } }.padding(12.dp, 8.dp))
-                    Text("empty bin", color = White, modifier = Modifier.background(Color(0xFF8A2020)).tilt {
+                    Text("Empty bin", color = White, modifier = Modifier.background(Color(0xFF8A2020)).tilt {
                         runCatching { del.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(ctx.contentResolver, b.map { it.uri }).intentSender).build()) } }.padding(12.dp, 8.dp))
                 }
-                Text("deleted photos stay here for 30 days", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
+                Text("Deleted photos stay here for 30 days", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(horizontal = 12.dp))
                 LazyVerticalGrid(GridCells.Fixed(4), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     items(b, key = { it.id }) { p -> AsyncImage(p.uri, null, contentScale = ContentScale.Crop, modifier = Modifier.aspectRatio(1f).background(Color(0xFF1A1F24))) }
                 }
@@ -337,7 +337,7 @@ private fun PhotoMore(accent: Color) {
                 Row(Modifier.fillMaxWidth().padding(10.dp).mbg(White.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Search, null, tint = Dim)
                     BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = White, fontSize = 17.sp), cursorBrush = SolidColor(White),
-                        modifier = Modifier.padding(start = 8.dp).fillMaxWidth(), decorationBox = { inner -> if (q.isEmpty()) Text("album, month, year, day…", color = Dim, fontSize = 17.sp); inner() })
+                        modifier = Modifier.padding(start = 8.dp).fillMaxWidth(), decorationBox = { inner -> if (q.isEmpty()) Text("Album, month, year, day…", color = Dim, fontSize = 17.sp); inner() })
                 }
             })
             return
@@ -347,7 +347,7 @@ private fun PhotoMore(accent: Color) {
         val rows = listOf("folders" to "choose folders", "search" to "search", "favourites" to "favourites · ${photos.count { it.fav }}", "screenshots" to "screenshots · ${photos.count { it.isScreenshot }}",
             "duplicates" to "duplicates · ${dupes.size}", "big" to "biggest photos", "bin" to "recently deleted · ${PhotoRepo.bin.value.size}")
         items(rows) { (k, l) -> Text(l, color = White, fontSize = 26.sp, fontWeight = FontWeight.Light, modifier = Modifier.fillMaxWidth().tilt { view = k }.padding(vertical = 10.dp)) }
-        item { Text("edited photos are saved as copies in Pictures/Mosaic Edits", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
+        item { Text("Edited photos are saved as copies in Pictures/Mosaic Edits", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(top = 12.dp)) }
     }
 }
 
@@ -394,7 +394,7 @@ private fun PhotoCleanUp(accent: Color) {
     val trash = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { kotlinx.coroutines.MainScope().launchLoad(ctx) }
     val byId = remember(photos) { photos.associateBy { it.id } }
     val bytes = sel.sumOf { byId[it]?.size ?: 0L }
-    if (dupes.isEmpty() && shots.isEmpty()) { Text("nothing to clean up — no duplicates or screenshots", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
+    if (dupes.isEmpty() && shots.isEmpty()) { Text("Nothing to clean up — no duplicates or screenshots", color = Dim, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
     @Composable fun Tile(p: Photo, all: List<Photo>, modifier: Modifier = Modifier) {
         val on = p.id in sel
         Box(modifier.aspectRatio(1f).tilt(onLongClick = { PhotoActivity.open(ctx, all, all.indexOf(p)) }) { sel = if (on) sel - p.id else sel + p.id }) {
@@ -408,11 +408,11 @@ private fun PhotoCleanUp(accent: Color) {
         LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f), contentPadding = PaddingValues(8.dp),
             horizontalArrangement = Arrangement.spacedBy(3.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) {
-                Text("tap to tick or untick · hold to look closer", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
+                Text("Tap to tick or untick · hold to look closer", color = Dim, fontSize = 13.sp, modifier = Modifier.padding(4.dp))
             }
             if (dupes.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
-                    Text("duplicates · ${dupes.sumOf { it.size - 1 }} extra copies", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(4.dp, 12.dp, 4.dp, 4.dp))
+                    Text("Duplicates · ${dupes.sumOf { it.size - 1 }} extra copies", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(4.dp, 12.dp, 4.dp, 4.dp))
                 }
                 dupes.forEach { g ->
                     // each group on its own row(s): the first one is the one to keep
@@ -425,27 +425,27 @@ private fun PhotoCleanUp(accent: Color) {
             if (shots.isNotEmpty()) {
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     Row(Modifier.padding(4.dp, 16.dp, 4.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("screenshots · ${shots.size}", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+                        Text("Screenshots · ${shots.size}", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
                         val allOn = shots.all { it.id in sel }
                         Text(if (allOn) "untick all" else "tick all", color = White, fontSize = 14.sp, modifier = Modifier.mbg(White.copy(alpha = 0.12f))
                             .tilt { sel = if (allOn) sel - shots.map { it.id }.toSet() else sel + shots.map { it.id } }.padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                 }
-                item(span = { GridItemSpan(maxLineSpan) }) { Text("older than a month are ticked for you", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Text("Older than a month are ticked for you", color = Dim, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 4.dp)) }
                 items(shots.reversed(), key = { "s${it.id}" }) { p -> Tile(p, shots) }
             }
         }
         if (sel.isNotEmpty()) Row(Modifier.fillMaxWidth().background(Color(0xFF8A2020)).tilt { warn = true }.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("delete ${sel.size} · free ${android.text.format.Formatter.formatShortFileSize(ctx, bytes)}", color = White, fontSize = 17.sp, modifier = Modifier.weight(1f))
+            Text("Delete ${sel.size} · free ${android.text.format.Formatter.formatShortFileSize(ctx, bytes)}", color = White, fontSize = 17.sp, modifier = Modifier.weight(1f))
             Text("✕", color = White, fontSize = 17.sp, modifier = Modifier.tilt { sel = emptySet() })
         }
     }
     if (warn) androidx.compose.material3.AlertDialog(onDismissRequest = { warn = false }, containerColor = Color(0xFF1E2228),
-        title = { Text("delete ${sel.size} photo${if (sel.size > 1) "s" else ""}?", color = White) },
+        title = { Text("Delete ${sel.size} photo${if (sel.size > 1) "s" else ""}?", color = White) },
         text = { Text("They go to recently deleted (in more) for 30 days, then they're gone for good.", color = Dim) },
-        confirmButton = { Text("delete", color = Color(0xFFFF6B6B), modifier = Modifier.tilt { warn = false
+        confirmButton = { Text("Delete", color = Color(0xFFFF6B6B), modifier = Modifier.tilt { warn = false
             val uris = sel.mapNotNull { byId[it]?.uri }
             runCatching { trash.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, uris, true).intentSender).build()) }
                 .onFailure { android.widget.Toast.makeText(ctx, "couldn't delete: ${it.message}", android.widget.Toast.LENGTH_LONG).show() } }.padding(10.dp)) },
-        dismissButton = { Text("cancel", color = White, modifier = Modifier.tilt { warn = false }.padding(10.dp)) })
+        dismissButton = { Text("Cancel", color = White, modifier = Modifier.tilt { warn = false }.padding(10.dp)) })
 }
