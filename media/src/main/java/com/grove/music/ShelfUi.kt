@@ -90,7 +90,7 @@ fun ShelfLibraryScreen(kind: String, accent: Color, modifier: Modifier = Modifie
                     Box(Modifier.fillMaxWidth().aspectRatio(0.7f)) {
                         if (item.cover != null) AsyncImage(model = item.cover, contentDescription = null, modifier = Modifier.fillMaxSize())
                         else Box(Modifier.fillMaxSize().padding(1.dp), Alignment.Center) {
-                            Text(item.title.take(1).uppercase(), color = Color.White.copy(alpha = 0.6f), fontSize = 28.sp)
+                            Text(Look.caps(item.title.take(1)), color = Color.White.copy(alpha = 0.6f), fontSize = 28.sp)
                         }
                         if (item.pages > 0) Box(Modifier.fillMaxWidth().align(Alignment.BottomStart)) {
                             Box(Modifier.fillMaxWidth((item.page.toFloat() / item.pages).coerceIn(0f, 1f)).padding(0.dp)) {

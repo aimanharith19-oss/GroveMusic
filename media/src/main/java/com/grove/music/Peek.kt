@@ -201,7 +201,7 @@ fun PeekOverlay(accent: Color) {
                 Box(Modifier.width(iw).height(ih).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.5f)),
                     contentAlignment = Alignment.Center) {
                     if (d.image != null) AsyncImage(d.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    else Text(d.title.take(1).uppercase(), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                    else Text(Look.caps(d.title.take(1)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
                 }
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(d.kind, color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)

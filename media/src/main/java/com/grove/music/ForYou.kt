@@ -177,10 +177,10 @@ fun YtCard(v: Video, kind: String, onLong: () -> Unit, why: String? = null, onCl
         Row(Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp)) {
             VideoAvatar(v, kind, ch)
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(t.lowercase(), color = W, fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(Look.case(t), color = W, fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Text(listOf(ch, VideoKinds.label(kind), videoAgo(v.added * 1000)).filter { it.isNotBlank() }.distinct().joinToString(" · "),
                     color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (why != null) Text(why.lowercase(), color = D, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (why != null) Text(Look.case(why), color = D, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -219,7 +219,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
         item {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
                 item {
-                    Box(Modifier.height(34.dp).background(W.copy(alpha = 0.1f)).tilt { seed = System.nanoTime() }
+                    Box(Modifier.height(34.dp).mbg(W.copy(alpha = 0.1f)).tilt { seed = System.nanoTime() }
                         .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
                 }
                 items(listOf("all" to "all", "mtv" to "mtv", "movie" to "movies", "tv" to "tv shows", "other" to "other")) { (k, l) ->
@@ -267,7 +267,7 @@ fun ForYouFeed(vm: MusicViewModel, accent: Color) {
                     Text("your mix", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light)
                     Text("a random playlist learned from what you watch", color = D, fontSize = 12.sp)
                 }
-                Text("play", color = W, fontSize = 15.sp, modifier = Modifier.background(accent).padding(horizontal = 14.dp, vertical = 6.dp))
+                Text("play", color = W, fontSize = 15.sp, modifier = Modifier.mbg(accent).padding(horizontal = 14.dp, vertical = 6.dp))
             }
         }
         if (chip == "all" && cont.isNotEmpty()) item { Shelf("continue watching", cont) }
@@ -335,7 +335,7 @@ fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
                     WatchBar(v, Modifier.align(Alignment.BottomStart))
                 }
                 Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(t.lowercase(), color = W, fontSize = 15.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(Look.case(t), color = W, fontSize = 15.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text("$ch · ${VideoKinds.label(kind)}", color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 Icon(Icons.Rounded.Favorite, "unlike", tint = Color(0xFFFF4D6D), modifier = Modifier.size(22.dp).tilt { toggleVideoFav(ctx, k) })

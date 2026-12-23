@@ -105,7 +105,7 @@ fun OrganizeVideos(vm: MusicViewModel, accent: Color) {
         if (busy != null) Text("working… $busy", color = accent, fontSize = 15.sp, modifier = Modifier.padding(top = 8.dp))
         else Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Organizer.volumes(ctx).forEach { (vol, label) ->
-                Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.background(accent).tilt {
+                Text(label, color = Color.White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt {
                     val videos = vm.videos.value
                     val artists = MvPick.artists(vm.songs.value)
                     val movies = VideoKinds.movieIds(ctx)

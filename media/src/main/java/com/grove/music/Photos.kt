@@ -219,12 +219,12 @@ private fun PhotoAlbums(accent: Color) {
     val albums = remember(photos) { photos.groupBy { it.album.ifBlank { "other" } }.toList().sortedByDescending { it.second.size } }
     androidx.activity.compose.BackHandler(open != null) { open = null }
     open?.let { a -> PhotoTimeline(photos.filter { it.album.ifBlank { "other" } == a }, accent, header = {
-        Text(a.lowercase(), color = White, fontSize = 34.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(10.dp).tilt { open = null }) }); return }
+        Text(Look.case(a), color = White, fontSize = 34.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(10.dp).tilt { open = null }) }); return }
     LazyVerticalGrid(GridCells.Fixed(2), contentPadding = PaddingValues(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(albums, key = { it.first }) { (name, list) ->
             Column(Modifier.tilt { open = name }) {
                 AsyncImage(list.first().uri, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(Look.shape).background(Color(0xFF1A1F24)))
-                Text(name.lowercase(), color = White, fontSize = 16.sp, fontWeight = FontWeight.Light, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
+                Text(Look.case(name), color = White, fontSize = 16.sp, fontWeight = FontWeight.Light, maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                 Text("${list.size}", color = Dim, fontSize = 12.sp)
             }
         }
@@ -259,7 +259,7 @@ private fun PhotoMemories(accent: Color) {
         item {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("new memories every day", color = Dim, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                Text("shuffle", color = White, fontSize = 15.sp, modifier = Modifier.background(accent).tilt { seed = System.nanoTime() }.padding(horizontal = 14.dp, vertical = 7.dp))
+                Text("shuffle", color = White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt { seed = System.nanoTime() }.padding(horizontal = 14.dp, vertical = 7.dp))
             }
         }
         items(mem, key = { it.first + it.second.size }) { (title, list) ->
@@ -316,7 +316,7 @@ private fun PhotoMore(accent: Color) {
             val b = PhotoRepo.bin.value
             Column {
                 Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("restore all", color = White, modifier = Modifier.background(accent).tilt {
+                    Text("restore all", color = White, modifier = Modifier.mbg(accent).tilt {
                         runCatching { del.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, b.map { it.uri }, false).intentSender).build()) } }.padding(12.dp, 8.dp))
                     Text("empty bin", color = White, modifier = Modifier.background(Color(0xFF8A2020)).tilt {
                         runCatching { del.launch(IntentSenderRequest.Builder(MediaStore.createDeleteRequest(ctx.contentResolver, b.map { it.uri }).intentSender).build()) } }.padding(12.dp, 8.dp))
@@ -334,7 +334,7 @@ private fun PhotoMore(accent: Color) {
             val res = remember(q, photos) { if (words.isEmpty()) emptyList() else photos.filter { p ->
                 val hay = (p.name + " " + p.album + " " + fmt.format(p.taken)).lowercase(); words.all { hay.contains(it) } } }
             PhotoTimeline(res, accent, header = {
-                Row(Modifier.fillMaxWidth().padding(10.dp).background(White.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().padding(10.dp).mbg(White.copy(alpha = 0.1f)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Search, null, tint = Dim)
                     BasicTextField(q, { q = it }, singleLine = true, textStyle = TextStyle(color = White, fontSize = 17.sp), cursorBrush = SolidColor(White),
                         modifier = Modifier.padding(start = 8.dp).fillMaxWidth(), decorationBox = { inner -> if (q.isEmpty()) Text("album, month, year, day…", color = Dim, fontSize = 17.sp); inner() })
@@ -427,7 +427,7 @@ private fun PhotoCleanUp(accent: Color) {
                     Row(Modifier.padding(4.dp, 16.dp, 4.dp, 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("screenshots · ${shots.size}", color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
                         val allOn = shots.all { it.id in sel }
-                        Text(if (allOn) "untick all" else "tick all", color = White, fontSize = 14.sp, modifier = Modifier.background(White.copy(alpha = 0.12f))
+                        Text(if (allOn) "untick all" else "tick all", color = White, fontSize = 14.sp, modifier = Modifier.mbg(White.copy(alpha = 0.12f))
                             .tilt { sel = if (allOn) sel - shots.map { it.id }.toSet() else sel + shots.map { it.id } }.padding(horizontal = 10.dp, vertical = 5.dp))
                     }
                 }

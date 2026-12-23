@@ -69,7 +69,7 @@ fun WatchBar(v: Video, modifier: Modifier = Modifier) {
     val frac = when { pos > 5000 && v.duration > 0 -> (pos.toFloat() / v.duration).coerceIn(0.03f, 1f); done -> 1f; else -> return }
     val accent = remember { Color(Prefs(ctx).accent) }
     Box(modifier.fillMaxWidth().height(3.dp).background(Color.White.copy(alpha = 0.25f))) {
-        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(accent))
+        Box(Modifier.fillMaxWidth(frac).fillMaxHeight().mbg(accent))
     }
 }
 
@@ -417,7 +417,7 @@ private fun AllVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit)
                         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
                             VideoThumb(v, Modifier.matchParentSize(), mv = true)
                             Text("MTV", color = W, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.align(Alignment.TopStart)
-                                .background(accent).padding(horizontal = 4.dp, vertical = 1.dp))
+                                .mbg(accent).padding(horizontal = 4.dp, vertical = 1.dp))
                             Text(fmtDur(v.duration), color = W, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd)
                                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp))
                         }
@@ -662,7 +662,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Hero(null, accent) {
-                Text((t?.name ?: v.parsed.title).lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
+                Text((t?.name ?: v.parsed.title).lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, fmtDur(v.duration),
                     t?.genres?.take(3)?.joinToString(", ")).joinToString(" · "), color = W.copy(alpha = 0.8f), fontSize = 14.sp)
             }
@@ -670,7 +670,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
         item {
             Column(Modifier.padding(horizontal = 20.dp)) {
                 Row(Modifier.padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("play", color = W, fontSize = 18.sp, modifier = Modifier.background(accent)
+                    Text("play", color = W, fontSize = 18.sp, modifier = Modifier.mbg(accent)
                         .tilt { VideoActivity.open(ctx, v, t?.name ?: v.parsed.title) }.padding(horizontal = 26.dp, vertical = 10.dp))
                     FavButton(vm, "v:${v.id}")
                     if (v.parsed.isEpisode) Text("rename file", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W)
@@ -728,7 +728,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     LazyColumn(Modifier.fillMaxSize()) {
         item {
             Hero(null, accent) {
-                Text((t?.name ?: name).lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
+                Text((t?.name ?: name).lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
                 Text(listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, "${mine.size} episodes on your phone")
                     .joinToString(" · "), color = W.copy(alpha = 0.8f), fontSize = 14.sp)
             }
@@ -797,7 +797,7 @@ fun PersonScreen(id: String, vm: MusicViewModel, accent: Color, open: (Screen) -
     LazyColumn(Modifier.fillMaxSize().background(deep)) {
         item {
             Hero(person?.photo, accent) {
-                Text((person?.name ?: "loading…").lowercase(), color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, lineHeight = 46.sp)
+                Text((person?.name ?: "loading…").lowercase(), color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, lineHeight = 46.sp)
                 person?.born?.takeIf { it.isNotBlank() }?.let { Text("born $it", color = W.copy(alpha = 0.8f), fontSize = 14.sp) }
             }
         }
@@ -820,7 +820,7 @@ fun PersonScreen(id: String, vm: MusicViewModel, accent: Color, open: (Screen) -
                             Box(Modifier.fillMaxWidth().aspectRatio(2f / 3f).background(Color(0xFF1A1A1A))) {
                                 if (c.poster != null) AsyncImage(c.poster, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                                 if (have) Text("ON PHONE", color = W, fontSize = 9.sp, fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.align(Alignment.TopStart).background(accent).padding(horizontal = 4.dp, vertical = 1.dp))
+                                    modifier = Modifier.align(Alignment.TopStart).mbg(accent).padding(horizontal = 4.dp, vertical = 1.dp))
                                 if (c.tv) Text("TV", color = W, fontSize = 9.sp, fontWeight = FontWeight.Bold,
                                     modifier = Modifier.align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 4.dp, vertical = 1.dp))
                             }
@@ -1077,13 +1077,13 @@ fun MtvScreen(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
     Box(Modifier.fillMaxSize().background(lerp(accent, Color.Black, 0.8f))) {
         LazyColumn(state = list, contentPadding = PaddingValues(start = 20.dp, end = 34.dp, bottom = 16.dp), modifier = Modifier.fillMaxSize().statusBarsPadding()) {
             item {
-                Text("mtv", color = W, fontSize = 56.sp, fontWeight = FontWeight.Light)
+                Text("mtv", color = W, fontSize = Look.big(56), fontWeight = Look.bigWeight)
                 Text("${all.size} music videos · ${named.map { it.second }.distinct().size} artists", color = D, fontSize = 13.sp)
                 androidx.compose.material3.OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("search song or artist") },
                     shape = androidx.compose.ui.graphics.RectangleShape, modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     colors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = W, focusedTextColor = W, unfocusedTextColor = W))
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("play all", color = W, fontSize = 16.sp, modifier = Modifier.background(accent).tilt { shown.firstOrNull()?.let { play(shown.map { it.first }, it.first) } }.padding(horizontal = 16.dp, vertical = 8.dp))
+                    Text("play all", color = W, fontSize = 16.sp, modifier = Modifier.mbg(accent).tilt { shown.firstOrNull()?.let { play(shown.map { it.first }, it.first) } }.padding(horizontal = 16.dp, vertical = 8.dp))
                     Text("shuffle", color = W, fontSize = 16.sp, modifier = Modifier.border(2.dp, W).tilt { val s = shown.map { it.first }.shuffled(); s.firstOrNull()?.let { play(s, it) } }.padding(horizontal = 16.dp, vertical = 6.dp))
                 }
                 Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -1107,7 +1107,7 @@ fun MtvScreen(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
                 val head = if (sort == "artist") a else if (sort == "song") t else null
                 val prevHead = if (i > 0) (if (sort == "artist") shown[i - 1].second else if (sort == "song") shown[i - 1].third else null) else null
                 if (sort == "artist" && (i == 0 || !a.equals(prevHead, true)))
-                    Text(a.lowercase(), color = accent, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    Text(Look.case(a), color = accent, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(top = 14.dp, bottom = 4.dp))
                 Row(Modifier.fillMaxWidth().tilt(onLongClick = { Peek.video(ctx, v) { play(shown.map { it.first }, v) } }) { play(shown.map { it.first }, v) }
                     .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {

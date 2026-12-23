@@ -310,7 +310,7 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
             Text("edit", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 6.dp))
             Icon(Icons.Rounded.Undo, "undo", tint = if (history.isEmpty()) Color.Gray else Color.White,
                 modifier = Modifier.size(40.dp).tilt { history.removeLastOrNull()?.let { edit = it } }.padding(8.dp))
-            Text(if (saving) "saving…" else "save copy", color = Color.White, fontSize = 15.sp, modifier = Modifier.background(accent).tilt {
+            Text(if (saving) "saving…" else "save copy", color = Color.White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt {
                 if (saving) return@tilt
                 saving = true
                 kotlinx.coroutines.MainScope().launch2 {

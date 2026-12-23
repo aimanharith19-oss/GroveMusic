@@ -944,7 +944,7 @@ class VideoActivity : ComponentActivity() {
             }
             // controls hidden: a thin progress line along the bottom of the picture, like YouTube
             if (!show && !pip && split) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(2.dp).background(Color.White.copy(alpha = 0.25f))) {
-                Box(Modifier.fillMaxHeight().fillMaxWidth(if (durS.longValue > 0) (posS.longValue.toFloat() / durS.longValue).coerceIn(0f, 1f) else 0f).background(accent))
+                Box(Modifier.fillMaxHeight().fillMaxWidth(if (durS.longValue > 0) (posS.longValue.toFloat() / durS.longValue).coerceIn(0f, 1f) else 0f).mbg(accent))
             }
         }
         if (split) EpisodeList(cur!!, eps, Color(Prefs(this@VideoActivity).accent), Modifier.weight(1f).graphicsLayer { alpha = (1f - f * 2.2f).coerceIn(0f, 1f) })
@@ -974,7 +974,7 @@ class VideoActivity : ComponentActivity() {
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = modifier.fillMaxWidth().navigationBarsPadding()) {
             item {
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 12.dp)) {
-                    Text(title.lowercase(), color = Color.White, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
+                    Text(Look.case(title), color = Color.White, fontSize = 22.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
                         maxLines = 2, overflow = TextOverflow.Ellipsis)
                     Text(listOf(VideoKinds.label(kind), videoAgo(curV.added * 1000), t(curV.duration)).filter { it.isNotBlank() }.joinToString(" · "),
                         color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))

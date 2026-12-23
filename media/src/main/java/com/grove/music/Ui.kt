@@ -201,16 +201,26 @@ object M3 {
     val textDim = Color(0xFFCAC4D4)
 }
 
+/** a filled background: rounded in Material You, square (Windows Phone) otherwise */
+fun Modifier.mbg(c: Color): Modifier = if (Look.style.value == "material") this.clip(RoundedCornerShape(16.dp)).background(c) else this.background(c)
+
 object Look {
+    /** big page titles: Windows Phone's huge thin text, a calmer Material You headline */
+    fun big(size: Int) = if (style.value == "material") (size * 0.6f).coerceIn(26f, 34f).sp else size.sp
+    val bigWeight get() = if (style.value == "material") FontWeight.Normal else FontWeight.Light
     val style = mutableStateOf("metro")
     fun init(ctx: android.content.Context) {
         val p = ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE)
         // Material You is the app's look now: switch over once (other looks can still be picked in settings)
         if (!p.getBoolean("look_m3", false)) p.edit().putString("look", "material").putBoolean("look_m3", true).apply()
-        style.value = p.getString("look", "material") ?: "material"
+        // the Windows Phone look is gone
+        style.value = (p.getString("look", "material") ?: "material").let { if (it == "metro") "material" else it }
     }
     fun set(ctx: android.content.Context, v: String) { style.value = v; ctx.getSharedPreferences("grove", android.content.Context.MODE_PRIVATE).edit().putString("look", v).apply() }
-    val names = listOf("metro" to "windows phone", "fluent" to "fluent", "material" to "material you", "apple" to "apple music", "cinema" to "cinema")
+    val names = listOf("material" to "Material You", "fluent" to "Fluent", "apple" to "Apple Music", "cinema" to "Cinema")
+    /** names as they are in Material You (Windows Phone wrote everything in lower case) */
+    fun case(t: String) = if (style.value == "metro") t.lowercase() else t
+    fun caps(t: String) = if (style.value == "metro") t.uppercase() else t
     /** corner rounding of pictures and cards */
     val shape: androidx.compose.ui.graphics.Shape get() = when (style.value) {
         "fluent" -> RoundedCornerShape(10.dp); "material" -> RoundedCornerShape(22.dp); "apple" -> RoundedCornerShape(7.dp); "cinema" -> RoundedCornerShape(4.dp)
@@ -324,7 +334,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                     Screen.Home -> HomeScreen(vm, conn, accent, open) { permLauncher.launch(perms) }
                     Screen.Playing -> NowPlayingScreen(vm, conn, prefs, accent, open)
                     Screen.NoInfo -> Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                        Text("no info", color = White, fontSize = 44.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
+                        Text("no info", color = White, fontSize = Look.big(44), fontWeight = Look.bigWeight, modifier = Modifier.padding(start = 20.dp, bottom = 8.dp))
                         Box(Modifier.weight(1f)) { MissingPage(vm, accent) }
                     }
                     Screen.Settings -> SettingsScreen(vm, prefs, accent, { accentInt = it; prefs.accent = it }) { vm.load() }
@@ -419,7 +429,7 @@ fun EditTagsScreen(songId: Long, vm: MusicViewModel, accent: Color, close: () ->
             contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 24.dp)) {
             item {
                 Text("EDIT SONG", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
-                Text("info", color = White, fontSize = 56.sp, fontWeight = FontWeight.Light)
+                Text("info", color = White, fontSize = Look.big(56), fontWeight = Look.bigWeight)
                 Text(song.displayName, color = Dim, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Row(Modifier.padding(vertical = 14.dp), verticalAlignment = Alignment.Bottom) {
                     Box(Modifier.size(140.dp).background(lerp(accent, Color.Black, 0.3f))) {
@@ -428,7 +438,7 @@ fun EditTagsScreen(songId: Long, vm: MusicViewModel, accent: Color, close: () ->
                     Column(Modifier.padding(start = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text("change picture", color = White, fontSize = 16.sp, modifier = Modifier.border(2.dp, White)
                             .tilt { pickImage.launch("image/*") }.padding(horizontal = 14.dp, vertical = 7.dp))
-                        Text("find online", color = White, fontSize = 16.sp, modifier = Modifier.background(accent)
+                        Text("find online", color = White, fontSize = 16.sp, modifier = Modifier.mbg(accent)
                             .tilt { findOnline() }.padding(horizontal = 14.dp, vertical = 9.dp))
                     }
                 }
@@ -470,7 +480,7 @@ fun EditTagsScreen(songId: Long, vm: MusicViewModel, accent: Color, close: () ->
                 }
                 F("genre", t.genre) { t = t.copy(genre = it) }
                 Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("save", color = White, fontSize = 18.sp, modifier = Modifier.background(accent)
+                    Text("save", color = White, fontSize = 18.sp, modifier = Modifier.mbg(accent)
                         .tilt { if (busy == null) save() }.padding(horizontal = 26.dp, vertical = 10.dp))
                     Text("cancel", color = White, fontSize = 18.sp, modifier = Modifier.border(2.dp, White).tilt(close)
                         .padding(horizontal = 22.dp, vertical = 8.dp))
@@ -505,7 +515,7 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open
         TintBackground(accent, 0.30f)
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
             Text("GROVE MUSIC", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 20.dp, top = 14.dp))
-            Text("search", color = White, fontSize = 56.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 20.dp))
+            Text("search", color = White, fontSize = Look.big(56), fontWeight = Look.bigWeight, modifier = Modifier.padding(start = 20.dp))
             OutlinedTextField(q, { q = it }, singleLine = true, placeholder = { Text("songs, artists, albums, playlists") },
                 leadingIcon = { Icon(Icons.Rounded.Search, null, tint = White) },
                 trailingIcon = { if (q.isNotEmpty()) Icon(Icons.Rounded.Close, "clear", tint = White, modifier = Modifier.tilt { q = "" }) },
@@ -526,10 +536,10 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open
                             val info = remember(name, vm.artistTick.intValue) { ArtistRepository.cached(ctx, name) }
                             Row(Modifier.fillMaxWidth().tilt { open(Screen.Artist(name)) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Box(Modifier.size(50.dp).background(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
-                                    Text(name.take(1).lowercase(), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                                    Text(Look.case(name.take(1)), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light)
                                     if (info?.image != null) AsyncImage(info.image, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                                 }
-                                Text(name.lowercase(), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1,
+                                Text(Look.case(name), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light, maxLines = 1,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(start = 14.dp))
                             }
                         }
@@ -552,10 +562,10 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open
                         item { SectionLabel("playlists", accent) }
                         itemsIndexed(pl as List<Playlist>) { _, p ->
                             Row(Modifier.fillMaxWidth().tilt { open(Screen.PlaylistView(p.id)) }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Box(Modifier.size(50.dp).background(accent), contentAlignment = Alignment.Center) {
+                                Box(Modifier.size(50.dp).mbg(accent), contentAlignment = Alignment.Center) {
                                     Icon(if (p.id == PlaylistStore.LIKED) Icons.Rounded.Favorite else Icons.AutoMirrored.Rounded.QueueMusic, null, tint = White)
                                 }
-                                Text(p.name.lowercase(), color = White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 14.dp))
+                                Text(Look.case(p.name), color = White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 14.dp))
                             }
                         }
                     }
@@ -589,7 +599,7 @@ fun AddToPlaylistSheet(vm: MusicViewModel, songs: List<Long>, accent: Color, onD
         if (!naming && one != null) {
             val pk = "song:${one.id}"
             Row(Modifier.fillMaxWidth().tilt { vm.togglePin(pk); onDone() }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PushPin, null, tint = White) }
+                Box(Modifier.size(46.dp).mbg(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.PushPin, null, tint = White) }
                 Text(if (vm.isPinned(pk)) "unpin from speed dial" else "pin to speed dial", color = White, fontSize = 21.sp,
                     fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 14.dp))
             }
@@ -601,7 +611,7 @@ fun AddToPlaylistSheet(vm: MusicViewModel, songs: List<Long>, accent: Color, onD
             Row(Modifier.fillMaxWidth().tilt {
                 vm.radio(one); onDone()
             }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(46.dp).background(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Radio, null, tint = White) }
+                Box(Modifier.size(46.dp).mbg(accent), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Radio, null, tint = White) }
                 Text("start radio", color = White, fontSize = 21.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 14.dp))
             }
         }
@@ -611,7 +621,7 @@ fun AddToPlaylistSheet(vm: MusicViewModel, songs: List<Long>, accent: Color, onD
                 colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = White, unfocusedBorderColor = White.copy(alpha = 0.5f),
                     cursorColor = White, focusedTextColor = White, unfocusedTextColor = White))
             Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("create", color = White, fontSize = 18.sp, modifier = Modifier.background(accent).tilt {
+                Text("create", color = White, fontSize = 18.sp, modifier = Modifier.mbg(accent).tilt {
                     store.create(name, songs); android.widget.Toast.makeText(ctx, "added to ${name.ifBlank { "new playlist" }}", android.widget.Toast.LENGTH_SHORT).show(); onDone()
                 }.padding(horizontal = 20.dp, vertical = 9.dp))
                 Text("cancel", color = White, fontSize = 18.sp, modifier = Modifier.border(2.dp, White).tilt { naming = false }
@@ -627,7 +637,7 @@ fun AddToPlaylistSheet(vm: MusicViewModel, songs: List<Long>, accent: Color, onD
                     Row(Modifier.fillMaxWidth().tilt {
                         store.add(p.id, songs); android.widget.Toast.makeText(ctx, "added to ${p.name}", android.widget.Toast.LENGTH_SHORT).show(); onDone()
                     }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(46.dp).background(accent), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(46.dp).mbg(accent), contentAlignment = Alignment.Center) {
                             Icon(if (p.id == PlaylistStore.LIKED) Icons.Rounded.Favorite else Icons.AutoMirrored.Rounded.QueueMusic, null, tint = White)
                         }
                         Column(Modifier.padding(start = 14.dp)) {
@@ -769,7 +779,7 @@ fun HomeScreen(
             else -> {
         // panorama title: huge, light, lowercase, slides slower than the content (parallax)
         Box(Modifier.fillMaxWidth().clipToBounds()) {
-            Text("mosaic", color = nowColor(conn) ?: White, fontSize = 56.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
+            Text("mosaic", color = nowColor(conn) ?: White, fontSize = Look.big(56), fontWeight = Look.bigWeight, letterSpacing = (-2).sp,
                 maxLines = 1, softWrap = false,
                 modifier = Modifier.wrapContentWidth(Alignment.Start, unbounded = true)
                     .onSizeChanged { titleW = it.width }
@@ -854,7 +864,7 @@ fun HomeScreen(
         val undo = vm.lastHidden.value
         if (undo != null && !deep) {
             LaunchedEffect(undo) { kotlinx.coroutines.delay(5000); if (vm.lastHidden.value == undo) vm.lastHidden.value = null }
-            Row(Modifier.fillMaxWidth().background(accent).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().mbg(accent).padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("moved to hidden", color = White, fontSize = 14.sp, modifier = Modifier.weight(1f))
                 Text("undo", color = White, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.tilt { vm.hideVideo(undo, false); vm.lastHidden.value = null })
             }
@@ -876,7 +886,7 @@ fun HomeScreen(
         if (Look.bottomTabs && !deep) {
             val apple = Look.style.value == "apple"
             val curP by remember { derivedStateOf { pager.currentPage } }
-            Row(Modifier.fillMaxWidth().background(if (apple) Color(0xFF161618) else M3.container(accent)).padding(top = 10.dp, bottom = 8.dp),
+            Row(Modifier.fillMaxWidth().background(if (apple) Color(0xFF161618) else M3.container(accent)).padding(top = 12.dp, bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly) {
                 pages.forEachIndexed { i, pg ->
                     val on = i == curP
@@ -886,8 +896,8 @@ fun HomeScreen(
                         horizontalAlignment = Alignment.CenterHorizontally) {
                         val ind by animateColorAsState(if (on && !apple) M3.secondary(accent) else Color.Transparent, tween(250), label = "ind")
                         Box(Modifier.clip(RoundedCornerShape(16.dp)).background(ind)
-                            .padding(horizontal = if (apple) 12.dp else 18.dp, vertical = 4.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(24.dp)) }
-                        Text(Look.title(pg), color = if (on || apple) tint else M3.textDim, fontSize = 12.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
+                            .padding(horizontal = if (apple) 12.dp else 14.dp, vertical = if (apple) 4.dp else 6.dp)) { Icon(Look.icon(pg), null, tint = tint, modifier = Modifier.size(if (apple) 24.dp else 28.dp)) }
+                        Text(Look.title(pg), color = if (on || apple) tint else M3.textDim, fontSize = if (apple) 12.sp else 13.sp, fontWeight = if (on) FontWeight.Medium else FontWeight.Normal,
                             maxLines = 1, modifier = Modifier.padding(top = 4.dp))
                     }
                     }
@@ -980,9 +990,9 @@ fun NowTiles(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (S
                     Art(md.artworkUri, accent, Modifier.size(150.dp))
                     Column(Modifier.weight(1f).fillMaxHeight().padding(12.dp)) {
                         Text(if (conn.isPlaying.value) "now playing" else "paused", color = White.copy(alpha = 0.7f), fontSize = 12.sp)
-                        Text(md.title?.toString().orEmpty().lowercase(), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light,
+                        Text(Look.case(md.title?.toString().orEmpty()), color = White, fontSize = 22.sp, fontWeight = FontWeight.Light,
                             maxLines = 2, overflow = TextOverflow.Ellipsis, lineHeight = 24.sp)
-                        Text(md.artist?.toString().orEmpty().uppercase(), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        Text(Look.caps(md.artist?.toString().orEmpty()), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.weight(1f))
                         Row {
@@ -992,7 +1002,7 @@ fun NowTiles(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (S
                         }
                     }
                 }
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(prog.floatValue).height(3.dp).background(accent))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(prog.floatValue).height(3.dp).mbg(accent))
             }
         }
         // two half tiles: watching · reading
@@ -1104,14 +1114,14 @@ fun SubPivot(items: List<String>, sel: String, accent: Color, badge: (String) ->
             val on = it == sel
             Box((if (compact) Modifier.padding(horizontal = 14.dp) else Modifier.weight(1f)).height(56.dp).tilt { onSel(it) }, contentAlignment = Alignment.Center) {
                 // fixed-size marker: a fraction of the width made the selected tab stretch and push the others apart
-                if (on) Box(Modifier.align(Alignment.TopCenter).height(3.dp).width(28.dp).background(accent))
+                if (on) Box(Modifier.align(Alignment.TopCenter).height(3.dp).width(28.dp).mbg(accent))
                 // label stays centred; the count sits just above its right edge
                 Box {
                     Text(it, color = if (on) White else Dim, fontSize = if (items.size > 4) 13.sp else 15.sp,
                         fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
                     val b = badge(it)
                     if (b > 0) Text(if (b > 99) "99+" else "$b", color = White, fontSize = 9.sp, maxLines = 1, softWrap = false,
-                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-9).dp).background(accent).padding(horizontal = 3.dp))
+                        modifier = Modifier.align(Alignment.TopEnd).offset(x = 14.dp, y = (-9).dp).mbg(accent).padding(horizontal = 3.dp))
                 }
             }
         }
@@ -1164,7 +1174,7 @@ fun BooksPage(accent: Color) {
     )
     LazyColumn(contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
         item {
-            Box(Modifier.fillMaxWidth().height(120.dp).background(accent).tilt { go("eu.kanade.tachiyomi.SHOW_LIBRARY") }) {
+            Box(Modifier.fillMaxWidth().height(120.dp).mbg(accent).tilt { go("eu.kanade.tachiyomi.SHOW_LIBRARY") }) {
                 Icon(Icons.AutoMirrored.Rounded.MenuBook, null, tint = White, modifier = Modifier.align(Alignment.TopEnd).padding(14.dp).size(40.dp))
                 Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
                     Text("library", color = White, fontSize = 30.sp, fontWeight = FontWeight.Light)
@@ -1215,7 +1225,7 @@ fun PivotHeaders(pages: List<String>, pos: () -> Float, accent: Color, onDrag: (
             }
             .padding(start = 18.dp)) {
             pages.forEachIndexed { i, name ->
-                Text(name, fontSize = 46.sp, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false, color = White,
+                Text(name, fontSize = Look.big(46), fontWeight = Look.bigWeight, maxLines = 1, softWrap = false, color = White,
                     modifier = Modifier.onSizeChanged { widths[i] = it.width.toFloat() }
                         .graphicsLayer { alpha = 0.35f + 0.65f * (1f - abs(pos() - i)).coerceIn(0f, 1f) }
                         .clickable { onSelect(i) }.padding(end = 22.dp, bottom = 4.dp))
@@ -1277,7 +1287,7 @@ val LocalJump = staticCompositionLocalOf<(() -> Unit)?> { null }
 fun LetterTile(c: Char, accent: Color) {
     val jump = LocalJump.current
     Box(Modifier.padding(top = 14.dp, bottom = 6.dp).size(50.dp).then(if (jump != null) Modifier.tilt(jump) else Modifier)
-        .background(accent), contentAlignment = Alignment.BottomStart) {
+        .mbg(accent), contentAlignment = Alignment.BottomStart) {
         Text(c.toString(), color = White, fontSize = 30.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(start = 6.dp))
     }
 }
@@ -1350,7 +1360,7 @@ fun GroupPage(groups: Map<String, List<Song>>, accent: Color, onOpen: (String, L
             if (c != prev) { prev = c; val j = n++; item(key = "h$i") { Box(Modifier.feather(j, intro)) { LetterTile(c, accent) } } }
             val j = n++
             item(key = "k$k") {
-                Text(k.lowercase(), color = White, fontSize = 30.sp, fontWeight = FontWeight.Light, maxLines = 1,
+                Text(Look.case(k), color = White, fontSize = 30.sp, fontWeight = FontWeight.Light, maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.feather(j, intro).fillMaxWidth().tilt { onOpen(k, groups.getValue(k)) }.padding(vertical = 6.dp))
             }
@@ -1394,11 +1404,11 @@ fun ArtistsPage(songs: List<Song>, vm: MusicViewModel, accent: Color, onOpen: (S
                 Row(Modifier.feather(j, intro).fillMaxWidth().tilt { onOpen(name) }.padding(vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.size(58.dp).background(lerp(accent, Color.Black, 0.35f)), contentAlignment = Alignment.Center) {
-                        Text(name.take(1).lowercase(), color = White, fontSize = 26.sp, fontWeight = FontWeight.Light)
+                        Text(Look.case(name.take(1)), color = White, fontSize = 26.sp, fontWeight = FontWeight.Light)
                         if (info?.image != null) AsyncImage(info.image, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                     }
                     Column(Modifier.padding(start = 14.dp).weight(1f)) {
-                        Text(name.lowercase(), color = White, fontSize = 25.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Look.case(name), color = White, fontSize = 25.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("$count ${if (count == 1) "song" else "songs"}", color = Dim, fontSize = 13.sp)
                     }
                 }
@@ -1426,7 +1436,7 @@ fun PlaylistsPage(vm: MusicViewModel, accent: Color, onMix: (String, List<Song>)
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, unfocusedBorderColor = White.copy(alpha = 0.5f),
                         cursorColor = White, focusedTextColor = White, unfocusedTextColor = White))
                 Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("create", color = White, fontSize = 18.sp, modifier = Modifier.background(accent)
+                    Text("create", color = White, fontSize = 18.sp, modifier = Modifier.mbg(accent)
                         .tilt { val p = store.create(name); name = ""; naming = false; onOpen(p.id) }.padding(horizontal = 20.dp, vertical = 9.dp))
                     Text("cancel", color = White, fontSize = 18.sp, modifier = Modifier.border(2.dp, White).tilt { naming = false }
                         .padding(horizontal = 20.dp, vertical = 7.dp))
@@ -1475,7 +1485,7 @@ fun PlaylistsPage(vm: MusicViewModel, accent: Color, onMix: (String, List<Song>)
                     else Icon(Icons.AutoMirrored.Rounded.QueueMusic, null, tint = White, modifier = Modifier.size(32.dp))
                 }
                 Column(Modifier.padding(start = 14.dp)) {
-                    Text(p.name.lowercase(), color = White, fontSize = 26.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(Look.case(p.name), color = White, fontSize = 26.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("${p.ids.size} ${if (p.ids.size == 1) "song" else "songs"}", color = Dim, fontSize = 13.sp)
                 }
             }
@@ -1504,14 +1514,14 @@ fun PlaylistScreen(id: String, vm: MusicViewModel, conn: PlayerConnection, accen
                         OutlinedTextField(name, { name = it }, singleLine = true, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
                             colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = accent, cursorColor = White,
                                 focusedTextColor = White, unfocusedTextColor = White))
-                        Text("save", color = White, fontSize = 18.sp, modifier = Modifier.background(accent)
+                        Text("save", color = White, fontSize = 18.sp, modifier = Modifier.mbg(accent)
                             .tilt { store.rename(id, name); renaming = false }.padding(horizontal = 20.dp, vertical = 9.dp))
-                    } else Text(p.name.lowercase(), color = White, fontSize = 54.sp, fontWeight = FontWeight.Light, maxLines = 1,
+                    } else Text(Look.case(p.name), color = White, fontSize = Look.big(54), fontWeight = Look.bigWeight, maxLines = 1,
                         softWrap = false, modifier = Modifier.feather(0, intro).wrapContentWidth(Alignment.Start, unbounded = true))
                     Text("${songs.size} songs" + if (songs.isNotEmpty()) " · slide a song away to remove it" else "",
                         color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 10.dp))
                     Row(Modifier.feather(1, intro).padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("play", color = White, fontSize = 18.sp, modifier = Modifier.background(accent).tilt { play(0, false) }
+                        Text("play", color = White, fontSize = 18.sp, modifier = Modifier.mbg(accent).tilt { play(0, false) }
                             .padding(horizontal = 22.dp, vertical = 10.dp))
                         Text("shuffle", color = White, fontSize = 18.sp, modifier = Modifier.border(2.dp, White).tilt { play(0, true) }
                             .padding(horizontal = 22.dp, vertical = 8.dp))
@@ -1601,7 +1611,7 @@ fun GroupTiles(vm: MusicViewModel, accent: Color, what: String, keyOf: (Song) ->
                         }
                         Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = 0.9f)))))
                         Column(Modifier.align(Alignment.BottomStart).padding(10.dp)) {
-                            Text(name.lowercase(), color = White, fontSize = 20.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(Look.case(name), color = White, fontSize = 20.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${list.size} songs", color = White.copy(alpha = 0.8f), fontSize = 12.sp)
                         }
                     }
@@ -1659,7 +1669,7 @@ private fun AllStats(vm: MusicViewModel, accent: Color) {
                         modifier = Modifier.tilt { period = p })
                 }
             }
-            Column(Modifier.padding(top = 10.dp).fillMaxWidth().background(accent).padding(12.dp)) {
+            Column(Modifier.padding(top = 10.dp).fillMaxWidth().mbg(accent).padding(12.dp)) {
                 Text(hrs(total), color = White, fontSize = 36.sp, fontWeight = FontWeight.Light)
                 Text("total time", color = White.copy(alpha = 0.85f), fontSize = 12.sp)
                 Row(Modifier.padding(top = 8.dp).fillMaxWidth().height(6.dp)) {
@@ -2004,7 +2014,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
             title = { Text(if (pinnedNow) "remove from speed dial?" else "pin to speed dial?", color = White, fontWeight = FontWeight.Light) },
             text = { Text(s0?.let { "${it.title} · ${it.artist}" } ?: "", color = White.copy(alpha = 0.85f)) },
             confirmButton = { Text(if (pinnedNow) "remove" else "pin", color = White, fontSize = 16.sp,
-                modifier = Modifier.background(accent).tilt { vm.togglePin(k); pinAsk = null }.padding(horizontal = 18.dp, vertical = 8.dp)) },
+                modifier = Modifier.mbg(accent).tilt { vm.togglePin(k); pinAsk = null }.padding(horizontal = 18.dp, vertical = 8.dp)) },
             dismissButton = { Text("cancel", color = White, fontSize = 16.sp,
                 modifier = Modifier.border(2.dp, White).tilt { pinAsk = null }.padding(horizontal = 16.dp, vertical = 6.dp)) })
     }
@@ -2067,10 +2077,10 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                                         FlipTile(m, if (pinned) accent else dark, { open(Screen.Artist(v)) }, null, {
                                             if (info?.image != null) AsyncImage(info.image, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                                             else Art(l.firstOrNull()?.artUri, accent, Modifier.matchParentSize())
-                                            Text(v.lowercase(), color = White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart)
+                                            Text(Look.case(v), color = White, fontSize = 13.sp, maxLines = 1, modifier = Modifier.align(Alignment.BottomStart)
                                                 .background(Color.Black.copy(alpha = 0.45f)).padding(horizontal = 6.dp, vertical = 2.dp))
                                         }, {
-                                            TileText(v.lowercase(), listOfNotNull("${l.size} songs",
+                                            TileText(Look.case(v), listOfNotNull("${l.size} songs",
                                                 info?.fans?.takeIf { it > 0 }?.let { "${it / 1000}k fans" },
                                                 info?.releases?.size?.takeIf { it > 0 }?.let { "$it releases" }).joinToString(" · "))
                                         })
@@ -2079,7 +2089,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                                         val l = p.ids.mapNotNull { byId[it] }
                                         FlipTile(m, if (pinned) accent else dark, { open(Screen.PlaylistView(p.id)) }, null,
                                             { Art(l.firstOrNull()?.artUri, accent, Modifier.matchParentSize()) },
-                                            { TileText(p.name.lowercase(), "${l.size} songs") })
+                                            { TileText(Look.case(p.name), "${l.size} songs") })
                                     }
                                 }
                             }
@@ -2117,7 +2127,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                             Box(Modifier.width(170.dp).height(96.dp)) {
                                 VideoThumb(v, Modifier.matchParentSize())
                                 val p = pos.getLong(v.id.toString(), 0)
-                                if (p > 0 && v.duration > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(p.toFloat() / v.duration).height(3.dp).background(accent))
+                                if (p > 0 && v.duration > 0) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth(p.toFloat() / v.duration).height(3.dp).mbg(accent))
                             }
                             Text(v.parsed.title + (if (v.parsed.isEpisode) " · S${v.parsed.season}E${v.parsed.episode}" else ""), color = White, fontSize = 13.sp,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
@@ -2179,7 +2189,7 @@ fun HubPage(vm: MusicViewModel, conn: PlayerConnection, accent: Color, open: (Sc
                             if (p.id == PlaylistStore.LIKED) Icon(Icons.Rounded.Favorite, null, tint = White, modifier = Modifier.size(40.dp))
                             else Art(l.firstOrNull()?.artUri, accent, Modifier.matchParentSize())
                         }
-                        Text(p.name.lowercase(), color = White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
+                        Text(Look.case(p.name), color = White, fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
                         Text("${l.size} songs", color = Dim, fontSize = 11.sp)
                     }
                 }
@@ -2283,7 +2293,7 @@ fun MissingPage(vm: MusicViewModel, accent: Color) {
             Text(when { l == null -> "checking your songs…"; l.isEmpty() -> "every song has its title, artist, album and cover"
                 else -> "${l.size} songs missing a cover, artist or album" }, color = Dim, fontSize = 14.sp, modifier = Modifier.padding(bottom = 8.dp))
             if (!l.isNullOrEmpty()) Text(fix?.let { "fixing ${it.first + 1} of ${it.second}…" } ?: "fix all online", color = White, fontSize = 18.sp,
-                modifier = Modifier.padding(bottom = 10.dp).background(accent).tilt {
+                modifier = Modifier.padding(bottom = 10.dp).mbg(accent).tilt {
                     if (fix != null) return@tilt
                     vm.missingCache = l
                     val pi = writeRequest(ctx, l.map { it.uri })
@@ -2342,7 +2352,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, accent: Color, onAccent: (I
     TintBackground(accent, 0.30f)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
         Text("GROVEMEDIA", color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(top = 14.dp))
-        Text("settings", color = White, fontSize = 56.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 8.dp))
+        Text("settings", color = White, fontSize = Look.big(56), fontWeight = Look.bigWeight, modifier = Modifier.padding(bottom = 8.dp))
         Text("app style", color = Dim, fontSize = 16.sp, modifier = Modifier.padding(top = 8.dp, bottom = 8.dp))
         val sctx = LocalContext.current
         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 12.dp)) {
@@ -2644,7 +2654,7 @@ fun SettingItem(title: String, sub: String, onClick: () -> Unit) {
 
 @Composable
 fun Art(uri: Uri?, accent: Color, modifier: Modifier) {
-    Box(modifier.clip(Look.shape).background(accent), contentAlignment = Alignment.Center) {
+    Box(modifier.clip(Look.shape).mbg(accent), contentAlignment = Alignment.Center) {
         Icon(Icons.Rounded.MusicNote, null, tint = White.copy(alpha = 0.85f), modifier = Modifier.fillMaxSize(0.4f))
         if (uri != null) AsyncImage(model = uri, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
@@ -2688,8 +2698,8 @@ fun MiniPlayer(conn: PlayerConnection, accent: Color, onMore: (() -> Unit)? = nu
             Box(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 SlideText(md.title?.toString().orEmpty() to md.artist?.toString().orEmpty(), 1) { (t, a) ->
                     Column {
-                        Text(t.lowercase(), color = White, fontSize = 19.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(a.uppercase(), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Look.case(t), color = White, fontSize = 19.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(Look.caps(a), color = accent, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -2728,9 +2738,9 @@ fun DetailScreen(d0: Screen.Detail, conn: PlayerConnection, accent: Color, open:
     Box(Modifier.fillMaxSize()) {
     TintPhoto(photo, accent)
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-        Text(d.sub.uppercase(), color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+        Text(Look.caps(d.sub), color = White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             modifier = Modifier.padding(start = 20.dp, top = 14.dp))
-        Text(d.title.lowercase(), color = White, fontSize = 50.sp, fontWeight = FontWeight.Light, maxLines = 1, softWrap = false,
+        Text(Look.case(d.title), color = White, fontSize = Look.big(50), fontWeight = Look.bigWeight, maxLines = 1, softWrap = false,
             overflow = TextOverflow.Clip, modifier = Modifier.padding(start = 16.dp).wrapContentWidth(Alignment.Start, unbounded = true))
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
             item {
@@ -2863,7 +2873,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                 translationX = x * 0.85f
                 val sc = 1.05f + 0.07f * kb - abs(x) / w * 0.06f; scaleX = sc; scaleY = sc
                 alpha = 1f - abs(x) / w * 0.5f
-            }.background(accent)) {
+            }.mbg(accent)) {
                 Icon(Icons.Rounded.MusicNote, null, tint = White.copy(alpha = 0.3f), modifier = Modifier.align(Alignment.Center).size(120.dp))
                 if (uri != null) AsyncImage(coverRequest(ctx, uri), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             }
@@ -2900,10 +2910,10 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
             }
             SlideText(artistName to (md.albumTitle ?: "").toString(), dir) { (a, al) ->
                 Column {
-                    Text(a.lowercase(), color = White, fontSize = 64.sp, fontWeight = FontWeight.Light, letterSpacing = (-2).sp,
+                    Text(Look.case(a), color = White, fontSize = Look.big(64), fontWeight = Look.bigWeight, letterSpacing = (-2).sp,
                         maxLines = 1, softWrap = false, overflow = TextOverflow.Clip,
                         modifier = Modifier.tilt { open(Screen.Artist(a)) }.wrapContentWidth(Alignment.Start, unbounded = true))
-                    Text(al.lowercase(), color = White.copy(alpha = 0.75f), fontSize = 18.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    Text(Look.case(al), color = White.copy(alpha = 0.75f), fontSize = 18.sp, lineHeight = 22.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 }
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -2922,7 +2932,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, a
                         Text(t, color = White, fontSize = if (t.length > 40) 22.sp else 28.sp, lineHeight = if (t.length > 40) 26.sp else 32.sp,
                             fontWeight = FontWeight.Light, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                         if (f.isNotEmpty()) Text(f, color = White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(start = 8.dp).background(accent).padding(horizontal = 5.dp, vertical = 1.dp))
+                            modifier = Modifier.padding(start = 8.dp).mbg(accent).padding(horizontal = 5.dp, vertical = 1.dp))
                     }
                     if (song != null) Box(Modifier.padding(start = 8.dp)) { LikeButton(vm.playlists, song.id, accent) }
                 }
@@ -2992,7 +3002,7 @@ fun QueuePanel(conn: PlayerConnection, accent: Color, deep: Color, onClose: () -
             .pointerInput(Unit) { detectTapGestures { } }   // swallow taps so the panel doesn't close
             .navigationBarsPadding().padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                Text("up next", color = White, fontSize = 48.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f))
+                Text("up next", color = White, fontSize = Look.big(48), fontWeight = Look.bigWeight, modifier = Modifier.weight(1f))
                 Icon(Icons.Rounded.KeyboardArrowDown, "close", tint = White,
                     modifier = Modifier.padding(bottom = 10.dp).size(40.dp).clip(CircleShape).tilt(onClose).padding(6.dp))
             }
@@ -3075,10 +3085,10 @@ fun QueueRow(item: MediaItem, accent: Color, pos: Int, modifier: Modifier, onPla
             Art(md.artworkUri, accent, Modifier.size(50.dp))
             Column(Modifier.padding(start = 12.dp).weight(1f)) {
                 Text(md.title?.toString().orEmpty(), color = White, fontSize = 19.sp, fontWeight = FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(md.artist?.toString().orEmpty().lowercase(), color = White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(Look.case(md.artist?.toString().orEmpty()), color = White.copy(alpha = 0.6f), fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (pos == 0) Text("NEXT", color = White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
-                modifier = Modifier.background(accent).padding(horizontal = 6.dp, vertical = 2.dp))
+                modifier = Modifier.mbg(accent).padding(horizontal = 6.dp, vertical = 2.dp))
             if (handle != null) Icon(Icons.Rounded.DragHandle, "move", tint = White.copy(alpha = 0.7f),
                 modifier = Modifier.padding(start = 8.dp).size(40.dp).then(handle).padding(8.dp))
         }
@@ -3112,7 +3122,7 @@ fun PlayButton(playing: Boolean, accent: Color, onClick: () -> Unit) {
     }
     Box(Modifier.size(80.dp).tilt(onClick), contentAlignment = Alignment.Center) {
         Box(Modifier.matchParentSize().background(Brush.radialGradient(listOf(accent.copy(alpha = 0.55f), Color.Transparent)), CircleShape))
-        Box(Modifier.size(66.dp).clip(CircleShape).background(accent).border(2.dp, White, CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(66.dp).clip(CircleShape).mbg(accent).border(2.dp, White, CircleShape), contentAlignment = Alignment.Center) {
             AnimatedContent(playing, transitionSpec = { (fadeIn(tween(180)) + scaleIn(tween(220))) togetherWith (fadeOut(tween(120)) + scaleOut(tween(150))) }, label = "pp") { p ->
                 Icon(if (p) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = White, modifier = Modifier.size(36.dp))
             }
@@ -3316,7 +3326,7 @@ fun ArtistScreen(name: String, vm: MusicViewModel, conn: PlayerConnection, accen
             LazyColumn(Modifier.weight(1f).nestedScroll(nested), contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 16.dp)) {
                 item { Spacer(Modifier.height(190.dp)) }
                 item {
-                    Text((info?.name ?: name).lowercase(), color = White, fontSize = 62.sp, fontWeight = FontWeight.Light,
+                    Text((info?.name ?: name).lowercase(), color = White, fontSize = Look.big(62), fontWeight = Look.bigWeight,
                         letterSpacing = (-2).sp, maxLines = 1, softWrap = false,
                         modifier = Modifier.feather(0, intro).wrapContentWidth(Alignment.Start, unbounded = true))
                     val sub = buildList {
@@ -3327,7 +3337,7 @@ fun ArtistScreen(name: String, vm: MusicViewModel, conn: PlayerConnection, accen
                 }
                 item {
                     Row(Modifier.feather(2, intro).padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Text("play", color = White, fontSize = 18.sp, modifier = Modifier.background(accent).tilt { if (songs.isNotEmpty()) play(0) }
+                        Text("play", color = White, fontSize = 18.sp, modifier = Modifier.mbg(accent).tilt { if (songs.isNotEmpty()) play(0) }
                             .padding(horizontal = 22.dp, vertical = 10.dp))
                         Text("shuffle", color = White, fontSize = 18.sp, modifier = Modifier.border(2.dp, White)
                             .tilt { if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } }
@@ -3381,7 +3391,7 @@ fun SectionLabel(text: String, accent: Color, modifier: Modifier = Modifier) {
             modifier = modifier.padding(top = 12.dp, bottom = 8.dp))
         "fluent" -> Text(text.replaceFirstChar { it.uppercase() }, color = White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold,
             modifier = modifier.padding(top = 12.dp, bottom = 8.dp))
-        else -> Text(text.uppercase(), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
+        else -> Text(Look.caps(text), color = accent, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp,
             modifier = modifier.padding(top = 10.dp, bottom = 8.dp))
     }
 }
@@ -3411,11 +3421,11 @@ fun ReleaseCard(title: String, cover: Uri?, sub: String, mine: Boolean, accent: 
             Art(cover, accent, Modifier.size(130.dp).graphicsLayer { alpha = if (mine) 1f else 0.5f })
             if (!mine) Text("NOT IN LIBRARY", color = White, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp,
                 modifier = Modifier.align(Alignment.BottomStart).background(Color.Black.copy(alpha = 0.7f)).padding(horizontal = 5.dp, vertical = 2.dp))
-            else Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).background(accent), contentAlignment = Alignment.Center) {
+            else Box(Modifier.align(Alignment.TopEnd).padding(4.dp).size(18.dp).mbg(accent), contentAlignment = Alignment.Center) {
                 Icon(Icons.Rounded.Check, null, tint = White, modifier = Modifier.size(14.dp))
             }
         }
-        Text(title.lowercase(), color = if (mine) White else White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1,
+        Text(Look.case(title), color = if (mine) White else White.copy(alpha = 0.6f), fontSize = 15.sp, maxLines = 1,
             overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
         Text(sub, color = Dim, fontSize = 12.sp, maxLines = 1)
     }
@@ -3451,7 +3461,7 @@ private fun HomePicks(vm: MusicViewModel, conn: PlayerConnection, accent: Color,
     val updates = remember(lib) { lib.filter { it.unread > 0 } }
     Column(Modifier.padding(top = 4.dp, bottom = 8.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("shuffle all", color = White, fontSize = 15.sp, modifier = Modifier.background(accent).tilt {
+            Text("shuffle all", color = White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt {
                 if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) }
             }.padding(horizontal = 16.dp, vertical = 9.dp))
         }
@@ -3463,7 +3473,7 @@ private fun HomePicks(vm: MusicViewModel, conn: PlayerConnection, accent: Color,
                         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).background(Color(0xFF1A1A1A))) {
                             AsyncImage(f.cover, null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
                             Text("${f.unread} new", color = White, fontSize = 11.sp,
-                                modifier = Modifier.align(Alignment.TopEnd).background(accent).padding(horizontal = 4.dp, vertical = 1.dp))
+                                modifier = Modifier.align(Alignment.TopEnd).mbg(accent).padding(horizontal = 4.dp, vertical = 1.dp))
                         }
                         Text(f.title, color = White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
@@ -3531,7 +3541,7 @@ private fun HomeForToday(vm: MusicViewModel, accent: Color) {
                 item(key = "book") {
                     Column(Modifier.width(96.dp).tilt(onLongClick = { Peek.book(ctx, b) }) { HomeNav.goto.value = "book" }) {
                         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).background(lerp(accent, Color.Black, 0.5f)), contentAlignment = Alignment.Center) {
-                            Text(b.take(1).uppercase(), color = White, fontSize = 30.sp, fontWeight = FontWeight.Light)
+                            Text(Look.caps(b.take(1)), color = White, fontSize = 30.sp, fontWeight = FontWeight.Light)
                         }
                         Text(b, color = White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text("read a book", color = Dim, fontSize = 11.sp)
@@ -3567,8 +3577,8 @@ private fun ForYouStats(vm: MusicViewModel, accent: Color) {
             rows.forEach { (k, v) ->
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(k, color = White, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.width(120.dp))
-                    Box(Modifier.weight(1f).height(10.dp).background(White.copy(alpha = 0.08f))) {
-                        Box(Modifier.fillMaxWidth(v.toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().background(accent))
+                    Box(Modifier.weight(1f).height(10.dp).mbg(White.copy(alpha = 0.08f))) {
+                        Box(Modifier.fillMaxWidth(v.toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().mbg(accent))
                     }
                 }
             }
@@ -3584,7 +3594,7 @@ private fun ForYouStats(vm: MusicViewModel, accent: Color) {
                 Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(when (k) { "song" -> "favourite songs"; "time" -> "time of day"; "session" -> "played together"; else -> "same $k" },
                         color = White, fontSize = 13.sp, modifier = Modifier.width(120.dp))
-                    Box(Modifier.weight(1f).height(10.dp).background(White.copy(alpha = 0.08f))) {
+                    Box(Modifier.weight(1f).height(10.dp).mbg(White.copy(alpha = 0.08f))) {
                         Box(Modifier.fillMaxWidth((v / mx).toFloat().coerceIn(0.03f, 1f)).fillMaxHeight().background(lerp(accent, White, 0.35f)))
                     }
                 }
@@ -3593,7 +3603,7 @@ private fun ForYouStats(vm: MusicViewModel, accent: Color) {
         if (picks.isNotEmpty()) item {
             Row(Modifier.padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) { SectionLabel("picked for you", accent) }
-                Text("play all", color = White, fontSize = 14.sp, modifier = Modifier.background(accent).tilt { vm.playRadio?.invoke(picks.map { it.song }) }
+                Text("play all", color = White, fontSize = 14.sp, modifier = Modifier.mbg(accent).tilt { vm.playRadio?.invoke(picks.map { it.song }) }
                     .padding(horizontal = 12.dp, vertical = 6.dp))
                 Text("refresh", color = White, fontSize = 14.sp, modifier = Modifier.padding(start = 8.dp).border(1.dp, White).tilt { again++ }
                     .padding(horizontal = 10.dp, vertical = 5.dp))

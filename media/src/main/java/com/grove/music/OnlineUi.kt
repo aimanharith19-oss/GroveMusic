@@ -343,7 +343,7 @@ private fun Cover(title: String, cover: String?, badge: String? = null, accent: 
     Column(Modifier.clickable(onClick = onClick)) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.7f).background(Color(0xFF1A1A1A))) {
             AsyncImage(cover, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-            if (badge != null) Text(badge, color = W, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).background(accent).padding(horizontal = 5.dp, vertical = 1.dp))
+            if (badge != null) Text(badge, color = W, fontSize = 11.sp, modifier = Modifier.align(Alignment.TopEnd).mbg(accent).padding(horizontal = 5.dp, vertical = 1.dp))
         }
         Text(title, color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
     }

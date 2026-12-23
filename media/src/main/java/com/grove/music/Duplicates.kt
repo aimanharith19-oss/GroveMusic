@@ -88,7 +88,7 @@ fun DuplicatesScreen(vm: MusicViewModel, accent: Color) {
     }
     val W = Color.White; val D = Color.White.copy(alpha = 0.55f)
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
-        Text("duplicates", color = W, fontSize = 44.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(top = 8.dp))
+        Text("duplicates", color = W, fontSize = Look.big(44), fontWeight = Look.bigWeight, modifier = Modifier.padding(top = 8.dp))
         val g = groups ?: run { Text("looking…", color = D, fontSize = 15.sp); return }
         if (g.isEmpty()) { Text("no duplicate songs found", color = D, fontSize = 15.sp); return }
         Text("${g.size} songs have copies · best copy kept, ticked ones will be deleted", color = D, fontSize = 13.sp)

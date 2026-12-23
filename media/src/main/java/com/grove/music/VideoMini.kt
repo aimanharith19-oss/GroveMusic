@@ -159,7 +159,7 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(h.title.lowercase(), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(Look.case(h.title), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).pointerInput(h) { detectTapGestures { expand(ctx, h) } })
             Box(Modifier.size(38.dp).pointerInput(h) { detectTapGestures { VideoMini.toggle(h); playing = !playing } }, contentAlignment = Alignment.Center) {
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -168,7 +168,7 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).background(accent))
+        Box(Modifier.fillMaxWidth().height(2.dp).mbg(accent))
     }
 }
 
