@@ -968,7 +968,7 @@ class VideoActivity : ComponentActivity() {
         val kind = remember(curV.id) { VideoKinds.of(ctx, curV, emptySet(), movies) }
         val (title0, channel) = remember(curV.id) { videoLines(curV, kind) }
         val curEp = if (curV.parsed.isEpisode) rememberEpName(curV) else null
-        val title = if (curEp != null) "${curV.parsed.title} · S%02dE%02d · %s".format(curV.parsed.season ?: 0, curV.parsed.episode ?: 0, curEp) else title0
+        val title = if (curEp != null) "%s · S%02dE%02d · %s".format(curV.parsed.title, curV.parsed.season ?: 0, curV.parsed.episode ?: 0, curEp) else title0
         val favKey = "v:${curV.id}"
         var liked by remember(curV.id) { mutableStateOf(favKey in Prefs(ctx).videoFavs) }
         androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = modifier.fillMaxWidth().navigationBarsPadding()) {

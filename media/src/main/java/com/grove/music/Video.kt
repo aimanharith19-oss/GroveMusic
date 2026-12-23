@@ -215,5 +215,5 @@ object VideoQueue {
     /** video → what "up next" plays after it */
     @Volatile var autoNext: Map<Long, Long> = emptyMap()
 
-    fun label(v: Video) = if (!v.parsed.isEpisode) v.name.substringBeforeLast('.') else "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0)
+    fun label(v: Video) = if (!v.parsed.isEpisode) v.name.substringBeforeLast('.') else v.parsed.title + " · " + "S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0)
 }

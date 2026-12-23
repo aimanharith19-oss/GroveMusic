@@ -682,7 +682,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, accent: Color, open: (Screen) 
                                     ?.firstOrNull { it.season == v.parsed.season && it.number == v.parsed.episode }
                                 if (show == null || e == null || e.name.isBlank())
                                     android.widget.Toast.makeText(ctx, "couldn't find this episode online", android.widget.Toast.LENGTH_SHORT).show()
-                                else rename(listOf(v to safe("${show.name} - S%02dE%02d - ${e.name}".format(e.season, e.number)) + ".${v.ext}"))
+                                else rename(listOf(v to safe("%s - S%02dE%02d - %s".format(show.name, e.season, e.number, e.name)) + ".${v.ext}"))
                             }
                         }
                         .padding(horizontal = 16.dp, vertical = 9.dp))
@@ -750,7 +750,7 @@ fun ShowScreen(name: String, vm: MusicViewModel, accent: Color, open: (Screen) -
                 }
                 if (t != null && eps.isNotEmpty()) Text("rename my files to match", color = accent, fontSize = 15.sp, modifier = Modifier.tilt {
                     rename(mine.mapNotNull { v -> eps.firstOrNull { it.season == v.parsed.season && it.number == v.parsed.episode }?.let { e ->
-                        v to safe("${t!!.name} - S%02dE%02d - ${e.name}".format(e.season, e.number)) + ".${v.ext}" } })
+                        v to safe("%s - S%02dE%02d - %s".format(t!!.name, e.season, e.number, e.name)) + ".${v.ext}" } })
                 }.padding(vertical = 6.dp))
             }
         }
@@ -860,7 +860,7 @@ fun resumeList(ctx: Context, all: List<Video>): List<Resume> {
             val show = v.parsed.title.lowercase()
             if (!seenShows.add(show)) continue
             val label = v.parsed.title
-            if (p > 5000) out += Resume(v, label, "S%02dE%02d · ${left(v, p)}".format(v.parsed.season ?: 0, v.parsed.episode ?: 0), at)
+            if (p > 5000) out += Resume(v, label, "S%02dE%02d · %s".format(v.parsed.season ?: 0, v.parsed.episode ?: 0, left(v, p)), at)
             else VideoQueue.next(v.id)?.let { n -> out += Resume(n, label, "next · S%02dE%02d".format(n.parsed.season ?: 0, n.parsed.episode ?: 0), at) }
         } else if (p > 5000) out += Resume(v, v.parsed.title.ifBlank { v.name }, left(v, p), at)
         if (out.size >= 12) break
@@ -955,7 +955,7 @@ fun TvDialog(v: Video, vm: MusicViewModel, accent: Color, onDone: () -> Unit) {
                 listOf(
                     "search online & combine" to { TvPick.ask.value = v },
                     "save for this video" to {
-                        TvPick.setShow(ctx, listOf(v to Triple(show.trim().ifBlank { v.parsed.title }, s, e))); toast("saved as ${show.trim()} · S%02dE%02d".format(s, e))
+                        TvPick.setShow(ctx, listOf(v to Triple(show.trim().ifBlank { v.parsed.title }, s, e))); toast("saved as %s · S%02dE%02d".format(show.trim(), s, e))
                     },
                     "whole folder is this show (season $s)" to {
                         val list = TvPick.guessFolder(vm.videos.value.filter { it.folder == v.folder }, show.trim().ifBlank { v.parsed.title }, s)

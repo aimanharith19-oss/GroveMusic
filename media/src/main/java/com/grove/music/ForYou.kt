@@ -63,7 +63,7 @@ object VideoKinds {
 /** title / channel line for a card, like YouTube */
 fun videoLines(v: Video, kind: String): Pair<String, String> = when (kind) {
     "mtv" -> mvNames(v).let { (a, s) -> GroveFolders.artistOf(v)?.let { fa -> (if (a.equals(fa, true)) s else v.name.substringBeforeLast('.')) to fa } ?: (s to a.ifBlank { "music video" }) }
-    "tv" -> "${v.parsed.title} · S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0) to v.parsed.title
+    "tv" -> (v.parsed.title + " · " + "S%02dE%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0)) to v.parsed.title
     "movie" -> (v.parsed.title.ifBlank { v.name.substringBeforeLast('.') } + (v.parsed.year?.let { " ($it)" } ?: "")) to "movie"
     else -> v.name.substringBeforeLast('.') to v.folder.substringAfterLast('/')
 }
