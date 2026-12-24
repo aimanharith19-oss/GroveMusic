@@ -135,10 +135,12 @@ object YtWeb {
 
     @SuppressLint("SetJavaScriptEnabled")
     fun get(ctx: Context): WebView {
-        view?.let { host?.baseContext = ctx; (it.parent as? ViewGroup)?.removeView(it); return it }
+        view?.let { host?.baseContext = ctx; (it.parent as? ViewGroup)?.removeView(it); it.layoutParams = ViewGroup.LayoutParams(-1, -1); return it }
         val w = MutableContextWrapper(ctx); host = w
         return WebView(w).apply {
             view = this
+            // full size from the start: without this the page is sometimes laid out with no height and stays blank
+            layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
             setBackgroundColor(android.graphics.Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true

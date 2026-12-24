@@ -83,8 +83,7 @@ while True:
     r=json.loads(w.recv())
     if r.get('id')==1: print('VIS',r['result'].get('result',{}).get('value')); break
 PY
-for i in 1 2 3 4 5 6 7 8; do
-[ $i = 6 ] && adb shell pm disable-user org.grove.guard >/dev/null
+for i in 0 1 2 3 4 5 6 7 8 9; do
 adb shell pm clear $P >/dev/null; for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_IMAGES POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$p; done
 start 6; tab music 4; t YouTube 0 22; shot 1$i-fresh; adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); echo "ROUND $i"; python3 vis.py 2>&1 | tail -1; done
 adb shell pm enable org.grove.guard >/dev/null; sleep 3; adb shell monkey -p org.grove.guard -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
