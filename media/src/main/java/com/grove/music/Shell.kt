@@ -272,7 +272,7 @@ fun ReadPage() {
             else {
                 PageHeader("Read") {
                     // what the open page can do: search, filter, sort, check for new chapters…
-                    val own = BookBridge.menu.values.flatten()
+                    val own = BookBridge.menu[if (sub == "book") "books" else sub].orEmpty()
                     own.firstOrNull { it.first.contains("search", true) }?.let { (_, f) -> IconBtn(Icons.Rounded.Search, "Search", onClick = f) }
                     IconBtn(Icons.Rounded.MoreHoriz, "More") {
                         Menu.show(null, own.map { (l, f) -> Triple(Menu.icon(l), cap(l), f) } + listOf(

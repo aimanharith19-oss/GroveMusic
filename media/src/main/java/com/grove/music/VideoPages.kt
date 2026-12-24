@@ -162,7 +162,7 @@ private fun ForYou(vm: MusicViewModel, seed: Long, again: () -> Unit) {
     LaunchedEffect(seed, chip) { list.scrollToItem(0) }
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
-            Chips(listOf("new" to "New mix", "all" to "All", "tv" to "TV", "movie" to "Movies", "mtv" to "MTV", "other" to "Others"), chip, Modifier.padding(bottom = 12.dp)) { if (it == "new") again() else chip = it }
+            Chips(listOf("all" to "All", "tv" to "TV", "movie" to "Movies", "mtv" to "MTV", "other" to "Others"), chip, Modifier.padding(bottom = 12.dp)) { chip = it }
             AllFormatsBanner(vm)
         }
         if (videos.isEmpty()) item { Empty("No videos found on this phone") }
@@ -181,8 +181,8 @@ private fun ForYou(vm: MusicViewModel, seed: Long, again: () -> Unit) {
                 Shelf(fresh, 2) { _, v, m -> Card(videoLines(v, kinds[v.id] ?: "other").first, videoAgo(v.added * 1000), m, 16f / 9f, { Peek.video(ctx, v) { playFeed(ctx, v) } }, { playFeed(ctx, v) }) {
                     VideoThumb(v, Modifier.matchParentSize(), kinds[v.id] == "mtv"); Tag(fmtDur(v.duration)) } }
             }
-            if (shown.isNotEmpty()) item { Section("Recommended", Pad.padding(bottom = 4.dp)) }
         }
+        if (shown.isNotEmpty()) item { Section("Recommended", Pad.padding(bottom = 4.dp), "New mix") { again() } }
         if (shown.isEmpty() && videos.isNotEmpty()) item { Empty("Nothing here yet") }
         itemsIndexed(shown, key = { _, p -> p.v.id }) { _, p -> FeedCard(p.v, kinds[p.v.id] ?: "other", p.why) { playFeed(ctx, p.v) } }
     }

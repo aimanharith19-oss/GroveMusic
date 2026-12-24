@@ -23,6 +23,13 @@ PY
 back() { adb shell input keyevent 4; sleep 2; }
 up() { adb shell input swipe 540 1700 540 600 250; sleep 2; }
 start() { adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep $1; }
+tab() { adb shell am start -n $P/.MainActivity --es tab $1 >/dev/null 2>&1; sleep ${2:-4}; }
+left() { adb shell input swipe 950 1300 150 1300 200; sleep 2; }; right() { adb shell input swipe 150 1300 950 1300 200; sleep 2; }
+if [ -f .github/quick ]; then
+start 30; tab music; shot 01-music; tab videos 6; shot 02-videos; up; shot 03-videos2; tab comics 6; left; right; t More; shot 04-comics-menu; back; left; t More; shot 05-books-menu; back
+tab photos; left; shot 06-photo-albums; tab stats; left; shot 07-stats-taste; back
+adb shell wm density 480; sleep 6; tab music 8; shot 08-narrow-music; tab videos 6; shot 09-narrow-videos; tab photos; shot 10-narrow-photos; tab stats; shot 11-narrow-stats; tab home; shot 12-narrow-home
+else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
 t You; t Settings; shot 05-settings; t Music; shot 06-set-music; back; t Videos; shot 07-set-videos; back; t "Files and clean up"; shot 08-files; back; back
@@ -49,5 +56,6 @@ tab music; t "Wildflowers" 0 5; shot 75-playing-white
 tab videos; t Others; t "Garden tour" 0 40; shot 76-watch-white
 adb shell am start -n $P/.MainActivity --es tab stats >/dev/null; sleep 5; shot 77-stats-white
 adb shell am start -n $P/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query light; sleep 8; shot 78-comic-search-white
+fi
 adb logcat -d > full.txt; grep -E "AndroidRuntime|FATAL|ANR in" full.txt | tail -150 > log.txt
 true

@@ -157,11 +157,12 @@ fun SubPage(title: String, actions: @Composable RowScope.() -> Unit = {}, conten
 fun TextTabs(items: List<Pair<String, String>>, sel: String, badge: (String) -> Int = { 0 }, onSel: (String) -> Unit) {
     val measure = androidx.compose.ui.text.rememberTextMeasurer()
     val density = androidx.compose.ui.platform.LocalDensity.current
+    val base = androidx.compose.material3.LocalTextStyle.current.merge(TextStyle(fontWeight = FontWeight.SemiBold, letterSpacing = 0.sp))
     BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Edge - 6.dp).padding(bottom = 6.dp)) {
         val counted = items.count { badge(it.first) > 0 }
         val room = with(density) { (maxWidth - 12.dp * items.size - 34.dp * counted).toPx() }
-        val size = remember(items, room, density) {
-            (16 downTo 9).firstOrNull { sp -> items.sumOf { measure.measure(it.second, TextStyle(fontSize = sp.sp, fontWeight = FontWeight.SemiBold)).size.width } <= room } ?: 9
+        val size = remember(items, room, density, base) {
+            (16 downTo 9).firstOrNull { sp -> items.sumOf { measure.measure(it.second, base.copy(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width + 1 } <= room } ?: 9
         }
         // a few tabs sit together on the left; many spread over the whole width
         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (items.size > 4) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
@@ -169,7 +170,7 @@ fun TextTabs(items: List<Pair<String, String>>, sel: String, badge: (String) -> 
                 val on = id == sel
                 Row(Modifier.height(44.dp).tap { onSel(id) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.width(IntrinsicSize.Max)) {
-                        Text(label, color = if (on) BW.fg else BW.dim, fontSize = size.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false)
+                        Text(label, color = if (on) BW.fg else BW.dim, fontSize = size.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, letterSpacing = 0.sp, maxLines = 1, softWrap = false)
                         Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(2.dp).background(if (on) BW.fg else Color.Transparent))
                     }
                     val b = badge(id)
