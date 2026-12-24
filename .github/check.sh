@@ -26,9 +26,17 @@ start() { adb shell monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/nul
 tab() { adb shell am start -n $P/.MainActivity --es tab $1 >/dev/null 2>&1; sleep ${2:-4}; }
 left() { adb shell input swipe 950 1300 150 1300 200; sleep 2; }; right() { adb shell input swipe 150 1300 950 1300 200; sleep 2; }
 if [ -f .github/quick ]; then
-start 30; tab music; shot 01-music; tab videos 6; shot 02-videos; up; shot 03-videos2; tab comics 6; left; right; t More; shot 04-comics-menu; back; left; t More; shot 05-books-menu; back
-tab photos; left; shot 06-photo-albums; tab stats; left; shot 07-stats-taste; back
-adb shell wm density 480; sleep 6; tab music 8; shot 08-narrow-music; tab videos 6; shot 09-narrow-videos; tab photos; shot 10-narrow-photos; tab stats; shot 11-narrow-stats; tab home; shot 12-narrow-home
+start 25; adb root; sleep 6; adb wait-for-device; V=$P/com.grove.music.VideoActivity
+tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 60; shot 01-episode
+resume() { adb shell am start -n $V --ez resume true >/dev/null 2>&1; }
+home() { adb shell input keyevent 3; }
+home; sleep 5; shot 02-pip; resume; sleep 6; shot 03-back-from-pip
+# next episode while in the small window, and coming back while it is still switching
+home; sleep 4; adb shell am broadcast -a grove.video.NEXT -p $P; sleep 1; resume; sleep 12; shot 04-back-while-switching
+home; sleep 4; adb shell am broadcast -a grove.video.NEXT -p $P; sleep 10; shot 05-pip-next; resume; sleep 6; shot 06-back-after-next
+for i in 1 2 3 4; do home; sleep 1; resume; sleep 1; done; sleep 5; shot 07-quick-in-out
+adb shell input swipe 540 300 540 1500 200; sleep 4; shot 08-swiped-down; resume; sleep 5; shot 09-back-again
+adb shell input tap 540 400; sleep 1; dump; adb shell input tap 992 555; sleep 7; shot 10-full-screen; adb shell input keyevent 4; sleep 7; shot 11-portrait-again
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

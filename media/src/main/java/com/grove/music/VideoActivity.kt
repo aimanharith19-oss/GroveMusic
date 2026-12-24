@@ -107,8 +107,36 @@ class VideoActivity : ComponentActivity() {
             try { task() } catch (e: Exception) { android.util.Log.w("Mosaic", "video player task failed", e) }
             finally { vlcBusy.decrementAndGet() }
             // the rest carries on on the main thread once the player is free again
-            if (after != null) handler.post { if (!dead) after() }
+            if (!dead) handler.post { if (!dead) { after?.invoke(); fitPicture() } }
         }
+    }
+
+    /** VLC's picture view, and how it should fill its box (whole picture, or zoomed to fill) */
+    private var vlcView: VLCVideoLayout? = null
+    private var vlcScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+    private val fitNow = Runnable { fitOnce() }
+    /**
+     * Makes the picture fill its box again. Asked for whenever the box changes size (small window, full screen, turning the phone)
+     * and after every video change. Done a few times, because the box is still changing while Android animates the small window.
+     */
+    private fun fitPicture() {
+        handler.removeCallbacks(fitNow)
+        for (d in longArrayOf(0, 150, 400, 900, 1800)) handler.postDelayed(fitNow, d)
+    }
+    private fun fitOnce() {
+        if (dead || vlcView == null || exo != null) return
+        // busy switching videos: not skipped (that left the picture at the small window's size), only later
+        if (vlcBusy.get() > 0) { handler.postDelayed(fitNow, 120); return }
+        try { if (player.videoScale != vlcScale) player.videoScale = vlcScale; player.updateVideoSurfaces() }
+        catch (e: Exception) { android.util.Log.w("Mosaic", "couldn't resize the picture", e) }
+    }
+    /** the picture is clearly smaller than its box both ways: it kept an old size */
+    private fun pictureTooSmall(): Boolean {
+        val box = vlcView ?: return false
+        fun find(v: android.view.View): android.view.TextureView? = v as? android.view.TextureView
+            ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
+        val pic = find(box) ?: return false
+        return exo == null && pic.width > 0 && box.width > 0 && pic.width < box.width * 0.96f && pic.height < box.height * 0.96f
     }
     private var pTime: Long
         get() = if (vlcBusy.get() > 0) lastTime else vlc(lastTime) { exo?.currentPosition ?: player.time }.also { lastTime = it }
@@ -303,6 +331,7 @@ class VideoActivity : ComponentActivity() {
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         applyBars(resources.configuration)
+        fitPicture()
         current = this
         // let VLC drop late frames: forcing every frame made 4K 60fps fall behind and show a black picture
         val mini = if (intent.getBooleanExtra("fromMini", false)) VideoMini.take() else null
@@ -672,6 +701,7 @@ class VideoActivity : ComponentActivity() {
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         inPip.value = isInPictureInPictureMode
+        fitPicture()
         // the PiP window was closed with its ✕ → stop the video (unless it switched to audio only)
         if (!isInPictureInPictureMode && !audioOnly.value &&
             lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) { pStop(); finish() }
@@ -684,7 +714,7 @@ class VideoActivity : ComponentActivity() {
             audioOnly.value = false; pipParams(true)
             // back from sound-only: give VLC its picture again once the screen's surface is ready, and keep playing
             val was = pPlaying || want == true
-            handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(true); runCatching { player.updateVideoSurfaces() } }; if (was && !pPlaying) pPlay(); refresh() }, 300)
+            handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(true) }; fitPicture(); if (was && !pPlaying) pPlay(); refresh() }, 300)
         }
     }
 
@@ -762,6 +792,7 @@ class VideoActivity : ComponentActivity() {
                     pos = r.first; len = r.second; playing = r.third
                 }
                 if (playing) watched += 250
+                if (pictureTooSmall()) fitOnce()
                 delay(250)
             }
         }
@@ -848,12 +879,11 @@ class VideoActivity : ComponentActivity() {
             // a TextureView so it moves and resizes exactly with the page
             else AndroidView({ c -> VLCVideoLayout(c).also { l ->
                     player.attachViews(l, null, true, true)
-                    vlc(Unit) { player.videoScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT }
+                    vlcView = l; vlcScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
+                    fitPicture()
                     // the picture was drawn somewhere else (mini window): make VLC draw it here again
                     if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
-                } }, Modifier.fillMaxSize().onSizeChanged {
-                    handler.post { vlc(Unit) { runCatching { player.updateVideoSurfaces() } } }
-                })
+                } }, Modifier.fillMaxSize().onSizeChanged { fitPicture() })
             if (loading.value) VlcCone(Modifier.align(Alignment.Center))
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
@@ -877,7 +907,7 @@ class VideoActivity : ComponentActivity() {
                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp)) }
             LaunchedEffect(fill, exoView) {
                 if (hw.value) exoView?.resizeMode = if (fill) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                else vlc(Unit) { player.videoScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT }
+                else { vlcScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT; fitPicture() }
             }
             val posS = remember { mutableLongStateOf(0L) }; val durS = remember { mutableLongStateOf(0L) }
             LaunchedEffect(pos, len) { posS.longValue = pos; durS.longValue = len }
