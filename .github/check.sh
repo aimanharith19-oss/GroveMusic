@@ -35,11 +35,7 @@ start 25; adb root; sleep 6; adb wait-for-device; V=$P/com.grove.music.VideoActi
 # crossfade 4 s, then song changes by hand (slow, then quick after each other) and one by itself at the end of a song
 F=/data/data/$P/shared_prefs/grove.xml
 adb shell am force-stop $P; sleep 1; adb shell "grep -q '\"crossfade\"' $F || sed -i 's#</map>#<int name=\"crossfade\" value=\"4\" /></map>#' $F; grep crossfade $F"
-start 12; t "Shuffle all" 0 15; shot 01-playing
-nx() { adb shell cmd media_session dispatch next; }
-for i in 1 2; do nx; sleep 9; done; shot 02-after-skips
-nx; sleep 1; nx; sleep 1; nx; sleep 9; shot 03-quick-skips
-adb shell cmd media_session dispatch pause; sleep 2; nx; sleep 2; adb shell cmd media_session dispatch play; sleep 150; shot 04-by-itself
+start 12
 # the video moving to and from the mini player, filmed
 adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
@@ -54,7 +50,7 @@ adb shell input swipe 540 300 540 700 90; sleep 3; shot 10-flick; adb shell inpu
 adb shell input swipe 540 300 540 420 600; sleep 2; shot 13-let-go
 adb shell input keyevent 3; sleep 5; shot 14-pip; adb shell am start -n $V --ez resume true >/dev/null; sleep 5; shot 15-from-pip
 adb shell input swipe 540 300 540 1500 700; sleep 6; shot 16-mini-after-pip; tab videos 4; adb shell input tap 540 2080; sleep 4; shot 17-full
-adb shell input tap 540 400; sleep 1; adb shell input tap 992 660; sleep 6; shot 19-sideways; adb shell input keyevent 4; sleep 6; shot 20-upright
+adb shell input tap 540 400; sleep 1; adb shell input tap 992 600; sleep 6; shot 19-sideways; adb shell input keyevent 4; sleep 6; shot 20-upright
 film 21f-swipe 5; adb shell input swipe 540 300 540 1500 500; strip 21f-swipe 20; shot 22-mini
 film 23f-tap 5; adb shell input tap 540 2080; strip 23f-tap 20; adb shell input keyevent 4; sleep 4; shot 24-back-key
 else

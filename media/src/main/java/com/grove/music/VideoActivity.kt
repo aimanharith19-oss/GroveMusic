@@ -800,9 +800,9 @@ class VideoActivity : ComponentActivity() {
     private fun applyBars(c: Configuration) {
         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
             systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            hide(androidx.core.view.WindowInsetsCompat.Type.navigationBars())
-            if (c.orientation == Configuration.ORIENTATION_PORTRAIT) show(androidx.core.view.WindowInsetsCompat.Type.statusBars())
-            else hide(androidx.core.view.WindowInsetsCompat.Type.statusBars())
+            // upright the bars stay as they are in the app, so nothing shifts when moving to and from the mini player
+            if (c.orientation == Configuration.ORIENTATION_PORTRAIT) show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            else hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
             isAppearanceLightStatusBars = false
         }
     }
@@ -930,6 +930,8 @@ class VideoActivity : ComponentActivity() {
         LaunchedEffect(dockGo.intValue) {
             if (dockGo.intValue == 0) return@LaunchedEffect
             val (to, v) = dockTo.value
+            // coming up from the mini player: the page is laid out first, so the growing itself isn't skipped
+            if (to == 0f && dock.floatValue == 1f) { var last = withFrameNanos { it }; for (i in 0 until 12) { val n = withFrameNanos { it }; if (i > 0 && n - last < 40_000_000L) break; last = n } }
             androidx.compose.animation.core.animate(dock.floatValue, to, v, androidx.compose.animation.core.spring(stiffness = 420f, visibilityThreshold = 0.001f)) { x, _ -> dock.floatValue = x.coerceIn(0f, 1f) }
             if (to == 1f) dockDone() else VideoNow.bar.value = false
         }
