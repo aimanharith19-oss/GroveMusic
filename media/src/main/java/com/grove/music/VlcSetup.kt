@@ -169,7 +169,7 @@ object VlcPlay {
 
 /**
  * GroveMedia's look on VLC's screens, without touching VLC's code: VLC's orange becomes
- * the GroveMedia accent colour (whatever accent is chosen in GroveMedia), on every view VLC shows.
+ * white, like the rest of Mosaic's players, on every view VLC shows.
  */
 object VlcLook {
     private val orange = intArrayOf(0xFFFF8800.toInt(), 0xFFFF7D00.toInt(), 0xFFFF7200.toInt(), 0xFFFF610A.toInt(),
@@ -177,7 +177,7 @@ object VlcLook {
     private fun isOrange(c: Int) = orange.any { (it and 0xFFFFFF) == (c and 0xFFFFFF) }
 
     fun follow(a: Activity) {
-        val accent = Prefs(a).accent
+        val accent = android.graphics.Color.WHITE
         val root = a.window.decorView
         var last = 0L
         root.viewTreeObserver.addOnGlobalLayoutListener {

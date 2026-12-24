@@ -38,7 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.presentation.components.metroTilt
+import com.grove.music.tap
 import cafe.adriel.voyager.navigator.tab.TabOptions
 import eu.kanade.presentation.library.components.GroveRack
 import eu.kanade.presentation.library.components.RackBook
@@ -120,9 +120,9 @@ data object OfflineTab : Tab {
                     ),
                 )
                 if (!eu.kanade.presentation.components.LocalInPivot.current) eu.kanade.presentation.components.AppBar(
-                    title = "books",
+                    title = "Books",
                     actions = {
-                        TextButton(onClick = { picker.launch(null) }) { Text("add folder") }
+                        TextButton(onClick = { picker.launch(null) }) { Text("Add folder") }
                     },
                 )
             },
@@ -200,13 +200,13 @@ data object OfflineTab : Tab {
                     if (folders.isEmpty()) {
                         item(key = "pick") {
                             Text(
-                                text = "choose a book folder",
+                                text = "Choose a book folder",
                                 color = MaterialTheme.colorScheme.primary,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Light,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .metroTilt { picker.launch(null) }
+                                    .tap { picker.launch(null) }
                                     .padding(horizontal = 20.dp, vertical = 12.dp),
                             )
                         }
@@ -217,7 +217,7 @@ data object OfflineTab : Tab {
                         item(key = "folders") {
                             Column(modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                                 Text(
-                                    "book folders",
+                                    "Book folders",
                                     color = MaterialTheme.colorScheme.primary,
                                     fontSize = 16.sp,
                                 )
@@ -225,27 +225,27 @@ data object OfflineTab : Tab {
                                     Column(
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .metroTilt { removeAsk = uri }
+                                            .tap { removeAsk = uri }
                                             .padding(vertical = 8.dp),
                                     ) {
                                         Text(
-                                            text = Uri.decode(uri.lastPathSegment.orEmpty()).substringAfterLast(':').lowercase(),
-                                            color = androidx.compose.ui.graphics.Color.White,
-                                            fontSize = 22.sp,
-                                            fontWeight = FontWeight.Light,
+                                            text = Uri.decode(uri.lastPathSegment.orEmpty()).substringAfterLast(':'),
+                                            color = MaterialTheme.colorScheme.onBackground,
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Normal,
                                         )
-                                        Text("tap to remove", color = eu.kanade.presentation.components.Metro.Dim, fontSize = 13.sp)
+                                        Text("Tap to remove", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                                     }
                                 }
-                                listOf("add folder" to { picker.launch(null) }, "rescan" to { refreshKey++ }).forEach { (label, act) ->
+                                listOf("Add folder" to { picker.launch(null) }, "Rescan" to { refreshKey++ }).forEach { (label, act) ->
                                     Text(
                                         text = label,
                                         color = MaterialTheme.colorScheme.primary,
-                                        fontSize = 20.sp,
-                                        fontWeight = FontWeight.Light,
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Normal,
                                         modifier = Modifier
                                             .fillMaxWidth()
-                                            .metroTilt { act() }
+                                            .tap { act() }
                                             .padding(vertical = 8.dp),
                                     )
                                 }
@@ -260,18 +260,18 @@ data object OfflineTab : Tab {
         moveAsk?.let { book ->
             AlertDialog(
                 onDismissRequest = { moveAsk = null },
-                title = { Text("move to folder") },
+                title = { Text("Move to folder") },
                 text = {
                     Column {
-                        Text(book.title, color = eu.kanade.presentation.components.Metro.Dim)
+                        Text(book.title, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         (listOf<String?>(null) + collections).forEach { name ->
                             Text(
-                                text = name?.lowercase() ?: "no folder",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Light,
+                                text = name ?: "No folder",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .metroTilt {
+                                    .tap {
                                         OfflineLibrary.assign(context, book.uri, name)
                                         assignTick++
                                         moveAsk = null
@@ -280,36 +280,36 @@ data object OfflineTab : Tab {
                             )
                         }
                         Text(
-                            text = "new folder…",
+                            text = "New folder…",
                             color = MaterialTheme.colorScheme.primary,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Light,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Normal,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .metroTilt { newFolderAsk = true }
+                                .tap { newFolderAsk = true }
                                 .padding(vertical = 8.dp),
                         )
                     }
                 },
-                confirmButton = { TextButton(onClick = { moveAsk = null }) { Text("cancel") } },
+                confirmButton = { TextButton(onClick = { moveAsk = null }) { Text("Cancel") } },
             )
         }
 
         if (deleteAsk) {
             AlertDialog(
                 onDismissRequest = { deleteAsk = false },
-                title = { Text("delete a folder") },
+                title = { Text("Delete a folder") },
                 text = {
                     Column {
-                        if (collections.isEmpty()) Text("you have no folders yet")
+                        if (collections.isEmpty()) Text("You have no folders yet")
                         collections.forEach { name ->
                             Text(
-                                text = name.lowercase(),
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Light,
+                                text = name,
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Normal,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .metroTilt {
+                                    .tap {
                                         // Books go back to their phone folders; nothing is deleted from the phone
                                         OfflineLibrary.deleteCollection(context, name)
                                         collections = OfflineLibrary.collections(context)
@@ -320,7 +320,7 @@ data object OfflineTab : Tab {
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { deleteAsk = false }) { Text("cancel") } },
+                confirmButton = { TextButton(onClick = { deleteAsk = false }) { Text("Cancel") } },
             )
         }
 
@@ -328,13 +328,13 @@ data object OfflineTab : Tab {
             var name by remember { mutableStateOf("") }
             AlertDialog(
                 onDismissRequest = { newFolderAsk = false },
-                title = { Text("new folder") },
+                title = { Text("New folder") },
                 text = {
                     androidx.compose.material3.OutlinedTextField(
                         value = name,
                         onValueChange = { name = it },
                         singleLine = true,
-                        placeholder = { Text("folder name") },
+                        placeholder = { Text("Folder name") },
                     )
                 },
                 confirmButton = {
@@ -348,9 +348,9 @@ data object OfflineTab : Tab {
                             moveAsk = null
                         }
                         newFolderAsk = false
-                    }) { Text("create") }
+                    }) { Text("Create") }
                 },
-                dismissButton = { TextButton(onClick = { newFolderAsk = false }) { Text("cancel") } },
+                dismissButton = { TextButton(onClick = { newFolderAsk = false }) { Text("Cancel") } },
             )
         }
 

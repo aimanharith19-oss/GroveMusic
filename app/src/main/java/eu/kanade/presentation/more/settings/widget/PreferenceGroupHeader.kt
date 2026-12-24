@@ -20,12 +20,12 @@ fun PreferenceGroupHeader(title: String, highlighted: Boolean = false) {
             .padding(bottom = 8.dp, top = 14.dp),
     ) {
         Text(
-            text = title.lowercase(),
-            color = MaterialTheme.colorScheme.primary,
+            text = title,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
             style = MaterialTheme.typography.bodyMedium,
-            fontSize = androidx.compose.ui.unit.TextUnit(18f, androidx.compose.ui.unit.TextUnitType.Sp),
-            fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
+            fontSize = androidx.compose.ui.unit.TextUnit(15f, androidx.compose.ui.unit.TextUnitType.Sp),
+            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
         )
     }
 }

@@ -20,7 +20,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import eu.kanade.presentation.components.metroTilt
+import com.grove.music.tap
 import cafe.adriel.voyager.navigator.LocalNavigator
 import eu.kanade.core.preference.PreferenceMutableState
 import eu.kanade.presentation.category.visualName
@@ -147,35 +147,17 @@ fun LibraryContent(
             shelves = shelves,
             topPadding = contentPadding.calculateTopPadding(),
             bottomPadding = contentPadding.calculateBottomPadding(),
-            emptyText = "your library is empty",
+            emptyText = "No comics yet. Tap ⋯, then Browse sources and extensions",
             header = {
                 if (!searchQuery.isNullOrEmpty()) {
                     item(key = "global-search") {
-                        Text(
-                            text = "search \"$searchQuery\" in all sources",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Light,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .metroTilt(onClick = onGlobalSearchClicked)
-                                .padding(horizontal = 20.dp, vertical = 10.dp),
-                        )
+                        com.grove.music.Btn("Search all sources for “$searchQuery”", Modifier.padding(horizontal = 16.dp, vertical = 8.dp), main = false, onClick = onGlobalSearchClicked)
                     }
                 }
             },
             footer = {
                 item(key = "new-folder") {
-                    Text(
-                        text = "add a folder",
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Light,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .metroTilt { navigator?.push(CategoryScreen()) }
-                            .padding(horizontal = 20.dp, vertical = 12.dp),
-                    )
+                    com.grove.music.Btn("Add a folder", Modifier.padding(horizontal = 16.dp, vertical = 12.dp), main = false) { navigator?.push(CategoryScreen()) }
                 }
             },
         )

@@ -56,7 +56,6 @@ object VideoKinds {
         else -> "other"
     }
     fun label(k: String) = when (k) { "tv" -> "TV show"; "mtv" -> "MTV"; "movie" -> "movie"; else -> "video" }
-    fun color(k: String) = when (k) { "tv" -> Color(0xFF2F7BDF); "mtv" -> Color(0xFFE8503A); "movie" -> Color(0xFFF5B400); else -> Color(0xFF22B46E) }
     fun movieIds(ctx: Context): Set<Long> = VideoTabCache.found.value.keys.ifEmpty { VideoTabCache.saved(ctx) }
 }
 
@@ -122,7 +121,7 @@ fun habitMix(ctx: Context, all: List<Video>, seed: Long, size: Int = 40): List<V
 fun VideoAvatar(v: Video, kind: String, text: String, size: Int = 34) {
     val ctx = LocalContext.current
     val pic = rememberVideoPic(v, kind)
-    Box(Modifier.size(size.dp).clip(CircleShape).background(VideoKinds.color(kind)), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size.dp).clip(CircleShape).background(BW.fill), contentAlignment = Alignment.Center) {
         Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = W, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
         if (pic != null) coil.compose.AsyncImage(pic, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
@@ -161,208 +160,7 @@ fun VideoPoster(v: Video, modifier: Modifier) {
 }
 private val avatarCache = java.util.concurrent.ConcurrentHashMap<Long, String>()
 
-/** big YouTube card: picture, then avatar + title + channel · type · when added */
-@Composable
-fun YtCard(v: Video, kind: String, onLong: () -> Unit, why: String? = null, onClick: () -> Unit) {
-    val (t0, ch) = videoLines(v, kind)
-    val ep = if (kind == "tv") rememberEpName(v) else null
-    val t = if (ep != null) "S%02dE%02d · %s".format(v.parsed.season ?: 0, v.parsed.episode ?: 0, ep) else t0
-    Column(Modifier.fillMaxWidth().tilt(onLong, onClick).padding(bottom = 10.dp)) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-            VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
-            Text(fmtTime(v.duration), color = W, fontSize = 11.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(6.dp)
-                .background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 4.dp, vertical = 1.dp))
-            WatchBar(v, Modifier.align(Alignment.BottomStart))
-        }
-        Row(Modifier.padding(top = 7.dp, start = 2.dp, end = 2.dp)) {
-            VideoAvatar(v, kind, ch)
-            Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                Text(Look.case(t), color = W, fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listOf(ch, VideoKinds.label(kind), videoAgo(v.added * 1000)).filter { it.isNotBlank() }.distinct().joinToString(" · "),
-                    color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (why != null) Text(Look.case(why), color = D, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            }
-        }
-    }
-}
-
 fun fmtTime(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
-
-/** "for you": the whole collection as a random YouTube-style feed */
-@Composable
-fun ForYouFeed(vm: MusicViewModel, accent: Color) {
-    val ctx = LocalContext.current
-    val videos = vm.videos.value
-    LaunchedEffect(Unit) { if (videos.isEmpty()) vm.loadVideos() }
-    var seed by rememberSaveable { mutableLongStateOf(System.nanoTime()) }
-    var chip by rememberSaveable { mutableStateOf("all") }
-    val artists = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
-    val ver = MvPick.version.intValue + TvPick.version.intValue
-    val movies = remember(videos, ver) { VideoKinds.movieIds(ctx) }
-    val kinds = remember(videos, artists, ver) { videos.associate { it.id to VideoKinds.of(ctx, it, artists, movies) } }
-    // ranked by the recommender (learns from what you finish or skip); a TV show shows a few episodes, not all
-    val picks = remember(videos, seed, kinds) {
-        val ranked = Recommender.rank(ctx, videos, kinds, seed)
-        val perShow = HashMap<String, Int>()
-        ranked.filter { p -> !p.v.parsed.isEpisode || (perShow.merge(p.v.parsed.title.lowercase(), 1, Int::plus) ?: 0) <= 3 }
-    }
-    val why = remember(picks) { picks.associate { it.v.id to it.why } }
-    val mix = remember(picks) { picks.map { it.v } }
-    val shown = remember(mix, chip, kinds) { (if (chip == "all") mix else mix.filter { kinds[it.id] == chip }).filterNot { Recommender.isShort(it) && chip == "all" } }
-    val shorts = remember(mix) { mix.filter { Recommender.isShort(it) }.take(30) }
-    val pos = remember(videos) { ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE) }
-    val cont = remember(videos, seed) { videos.filter { pos.getLong(it.id.toString(), 0) > 5000 }.sortedByDescending { WatchLog.all(ctx)[it.id]?.last ?: 0 }.take(12) }
-    val fresh = remember(videos) { videos.sortedByDescending { it.added }.take(12) }
-    val list = rememberLazyListState()
-    LaunchedEffect(seed, chip) { list.scrollToItem(0) }
-    LazyColumn(state = list, contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
-        item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 8.dp)) {
-                item {
-                    Box(Modifier.height(34.dp).mbg(W.copy(alpha = 0.1f)).tilt { seed = System.nanoTime() }
-                        .padding(horizontal = 12.dp), contentAlignment = Alignment.Center) { Icon(Icons.Rounded.Shuffle, "shuffle", tint = W, modifier = Modifier.size(18.dp)) }
-                }
-                items(listOf("all" to "all", "mtv" to "mtv", "movie" to "movies", "tv" to "tv shows", "other" to "other")) { (k, l) ->
-                    val on = chip == k
-                    Box(Modifier.height(34.dp).background(if (on) accent else W.copy(alpha = 0.06f))
-                        .tilt { chip = k }.padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
-                        Text(l, color = if (on) W else D, fontSize = 15.sp, fontWeight = FontWeight.Light) }
-                }
-            }
-        }
-        if (chip == "all" && shorts.isNotEmpty()) item {
-            Text("Shorts", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                items(shorts.size) { i -> val v = shorts[i]
-                    Box(Modifier.width(110.dp).aspectRatio(9f / 16f).clip(Look.shape).tilt { ShortsActivity.open(ctx, shorts, i) }) {
-                        VideoPoster(v, Modifier.matchParentSize())
-                        Text(videoLines(v, kinds[v.id] ?: "other").first, color = W, fontSize = 12.sp, maxLines = 2,
-                            modifier = Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color.Black.copy(alpha = 0.5f)).padding(6.dp))
-                    }
-                }
-            }
-        }
-        @Composable fun Shelf(title: String, list: List<Video>) {
-            Text(title, color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(bottom = 14.dp)) {
-                items(list.size) { i -> val v = list[i]
-                    Column(Modifier.width(170.dp).tilt { VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }) {
-                        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(Look.shape)) {
-                            VideoThumb(v, Modifier.matchParentSize(), mv = kinds[v.id] == "mtv"); WatchBar(v, Modifier.align(Alignment.BottomStart))
-                        }
-                        Text(videoLines(v, kinds[v.id] ?: "other").first, color = W, fontSize = 13.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(top = 4.dp))
-                    }
-                }
-            }
-        }
-        if (chip == "all" && videos.size > 3) item {
-            // a whole playlist from your habits: plays one after another, new mix each shuffle
-            Row(Modifier.fillMaxWidth().padding(bottom = 14.dp).background(accent.copy(alpha = 0.25f)).tilt {
-                val mix = habitMix(ctx, videos, seed)
-                mix.firstOrNull()?.let { first -> VideoQueue.feed = true; VideoQueue.playlist = mix.map { it.id }; VideoActivity.open(ctx, first, VideoQueue.label(first)) }
-            }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Shuffle, null, tint = W, modifier = Modifier.size(26.dp))
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text("Your mix", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light)
-                    Text("A random playlist learned from what you watch", color = D, fontSize = 12.sp)
-                }
-                Text("Play", color = W, fontSize = 15.sp, modifier = Modifier.mbg(accent).padding(horizontal = 14.dp, vertical = 6.dp))
-            }
-        }
-        if (chip == "all" && cont.isNotEmpty()) item { Shelf("continue watching", cont) }
-        if (chip == "all" && fresh.isNotEmpty()) item { Shelf("new on your phone", fresh) }
-        if (chip == "all" && shown.isNotEmpty()) item { Text("Recommended", color = W, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.padding(bottom = 6.dp)) }
-        if (shown.isEmpty()) item { Text(if (videos.isEmpty()) "no videos found on your phone" else "nothing here yet", color = D, fontSize = 15.sp, modifier = Modifier.padding(8.dp)) }
-        items(shown, key = { it.id }) { v ->
-            val k = kinds[v.id] ?: "other"
-            YtCard(v, k, onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }, why = why[v.id]) {
-                VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
-            }
-        }
-    }
-}
-
-/** favourites like YouTube's "liked videos": header with play all / shuffle, then a list */
-@Composable
-fun LikedVideos(vm: MusicViewModel, accent: Color, open: (Screen) -> Unit) {
-    val ctx = LocalContext.current
-    val videos = vm.videos.value
-    LaunchedEffect(VideoFavBus.tick.intValue) { vm.videoFavs.value = Prefs(ctx).videoFavs }
-    val favs = vm.videoFavs.value.mapNotNull { k ->
-        if (k.startsWith("v:")) videos.firstOrNull { it.id.toString() == k.drop(2) }?.let { k to it }
-        else videos.firstOrNull { it.parsed.isEpisode && it.parsed.title.equals(k.drop(5), true) }?.let { k to it }
-    }
-    if (favs.isEmpty()) { Text("Tap the heart on a video (under the player) to add it here", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
-    val movies = remember(videos) { VideoKinds.movieIds(ctx) }
-    fun playAll(shuffle: Boolean) {
-        val l = favs.filter { it.first.startsWith("v:") }.map { it.second }.let { if (shuffle) it.shuffled() else it }
-        if (l.isEmpty()) return
-        VideoQueue.playlist = l.map { it.id }
-        VideoActivity.open(ctx, l[0], VideoQueue.label(l[0]))
-    }
-    LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-        item {
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
-                VideoThumb(favs[0].second, Modifier.matchParentSize())
-                Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.45f)))
-                Column(Modifier.align(Alignment.BottomStart).padding(14.dp)) {
-                    Text("Liked videos", color = W, fontSize = 34.sp, fontWeight = FontWeight.Light)
-                    Text("${favs.size} videos", color = D, fontSize = 13.sp)
-                }
-            }
-            Row(Modifier.padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                listOf(false to "play all", true to "shuffle").forEach { (sh, l) ->
-                    Row(Modifier.weight(1f).background(if (sh) W.copy(alpha = 0.14f) else accent).tilt { playAll(sh) }
-                        .padding(vertical = 9.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (sh) Icons.Rounded.Shuffle else Icons.Rounded.PlayArrow, null, tint = W, modifier = Modifier.size(20.dp))
-                        Text(l, color = W, fontSize = 14.sp, fontWeight = FontWeight.Medium, modifier = Modifier.padding(start = 6.dp))
-                    }
-                }
-            }
-        }
-        items(favs, key = { it.first }) { (k, v) ->
-            val show = k.startsWith("show:")
-            val kind = if (show) "tv" else VideoKinds.of(ctx, v, emptySet(), movies)
-            val (t, ch) = if (show) v.parsed.title to "TV show" else videoLines(v, kind)
-            Row(Modifier.fillMaxWidth().tilt(onLongClick = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
-                if (show) open(Screen.Show(v.parsed.title)) else { VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v)) }
-            }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(150.dp).aspectRatio(16f / 9f)) {
-                    VideoThumb(v, Modifier.matchParentSize(), mv = kind == "mtv")
-                    if (!show) Text(fmtTime(v.duration), color = W, fontSize = 10.sp, modifier = Modifier.align(Alignment.BottomEnd).padding(4.dp)
-                        .background(Color.Black.copy(alpha = 0.75f)).padding(horizontal = 3.dp))
-                    WatchBar(v, Modifier.align(Alignment.BottomStart))
-                }
-                Column(Modifier.padding(start = 12.dp).weight(1f)) {
-                    Text(Look.case(t), color = W, fontSize = 15.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    Text("$ch · ${VideoKinds.label(kind)}", color = D, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Icon(Icons.Rounded.Favorite, "unlike", tint = Color(0xFFFF4D6D), modifier = Modifier.size(22.dp).tilt { toggleVideoFav(ctx, k) })
-            }
-        }
-    }
-}
-
-
-/** "others" tab: videos that aren't a movie, TV show or music video */
-@Composable
-fun OtherVideos(vm: MusicViewModel, accent: Color) {
-    val ctx = LocalContext.current
-    val videos = vm.videos.value
-    val artists = remember(vm.songs.value) { MvPick.artists(vm.songs.value) }
-    val ver = MvPick.version.intValue + TvPick.version.intValue
-    val movies = remember(videos, ver) { VideoKinds.movieIds(ctx) }
-    val list = remember(videos, artists, ver) { videos.filter { VideoKinds.of(ctx, it, artists, movies) == "other" }.sortedByDescending { it.added } }
-    if (list.isEmpty()) { Text("No other videos — everything is sorted into movies, TV shows or MTV", color = D, fontSize = 15.sp, modifier = Modifier.padding(20.dp)); return }
-    LazyColumn(contentPadding = PaddingValues(start = 14.dp, end = 14.dp, bottom = 16.dp)) {
-        items(list, key = { it.id }) { v ->
-            YtCard(v, "other", onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) {
-                VideoQueue.feed = true; VideoQueue.playlist = emptyList(); VideoActivity.open(ctx, v, VideoQueue.label(v))
-            }
-        }
-    }
-}
 
 /**
  * What you watch, kept on the phone only: per video how often it was played, how far, when, and whether it was skipped.

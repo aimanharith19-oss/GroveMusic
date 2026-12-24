@@ -18,7 +18,7 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.animation)
-    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    api("androidx.compose.material:material-icons-extended:1.7.8") // the comics pages use the same icons
     implementation(libs.androidx.activity.compose)
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")

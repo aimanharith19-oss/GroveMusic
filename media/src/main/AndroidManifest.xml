@@ -198,12 +198,6 @@
         <!-- one launcher entry per accent colour; only the one matching the app theme is enabled -->
         <service android:name=".VideoService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- native comic reader (GroveMedia's own, replaces Grove Book's reader) -->
-        <activity android:name=".ComicReaderActivity" android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
-        <activity android:name=".OnlineReaderActivity" android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden"
-            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
         <activity android:name=".ShortsActivity" android:exported="false" android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Black.NoTitleBar" />
         <activity android:name=".PhotoActivity" android:exported="false"

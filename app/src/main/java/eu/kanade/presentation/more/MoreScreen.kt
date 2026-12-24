@@ -61,7 +61,7 @@ fun MoreScreen(
     val inPivot = eu.kanade.presentation.components.LocalInPivot.current
     Scaffold { contentPadding ->
         ScrollbarLazyColumn(contentPadding = contentPadding) {
-            // The panorama already shows "grovebook"
+            // the Read tab already names the page
             if (!inPivot) {
                 item {
                     LogoHeader(

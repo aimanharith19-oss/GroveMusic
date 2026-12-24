@@ -20,6 +20,8 @@ object BookBridge {
     var embed: (@androidx.compose.runtime.Composable (String, androidx.compose.ui.Modifier) -> Unit)? = null
     /** true while a Grove Book screen has opened something on top (a book, settings…) — GroveMedia then hides its headers */
     val deep = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
+    /** what the open comics or books page can do (search, filter, update…), for the ⋯ button */
+    val menu = androidx.compose.runtime.mutableStateMapOf<String, List<Pair<String, () -> Unit>>>()
     /** a comic to open in the comics tab (from a notification) */
     val openManga = androidx.compose.runtime.mutableStateOf<Long?>(null)
     /** which comics sub-tab to show (library, updates, history, browse, more) */

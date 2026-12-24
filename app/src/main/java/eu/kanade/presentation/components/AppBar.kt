@@ -157,7 +157,6 @@ fun AppBar(
                 containerColor = backgroundColor ?: if (isActionMode) {
                     MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp)
                 } else {
-                    // Metro: page headers sit on the background, no bar
                     androidx.compose.ui.graphics.Color.Transparent
                 },
                 scrolledContainerColor = if (LocalInPivot.current) {
@@ -171,7 +170,7 @@ fun AppBar(
             } else {
                 TopAppBarDefaults.windowInsets
             },
-            expandedHeight = if (LocalInPivot.current) 44.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
+            expandedHeight = if (LocalInPivot.current) 52.dp else TopAppBarDefaults.TopAppBarExpandedHeight,
             scrollBehavior = scrollBehavior,
         )
     }
@@ -184,15 +183,14 @@ fun AppBarTitle(
     subtitle: String? = null,
     hideInPivot: Boolean = true,
 ) {
-    // Inside the panorama the pivot header already names the page
+    // inside the Read tab the page is already named at the top
     if (hideInPivot && LocalInPivot.current) return
     Column(modifier = modifier) {
         title?.let {
-            // Metro page title: lowercase, light
             Text(
-                text = it.lowercase(),
-                fontSize = 30.sp,
-                fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
+                text = it,
+                fontSize = 21.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

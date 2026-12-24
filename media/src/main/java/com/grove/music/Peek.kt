@@ -2,44 +2,15 @@ package com.grove.music
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import coil.compose.AsyncImage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -63,12 +34,15 @@ class PeekMore(val rows: List<Pair<String, String>> = emptyList(), val about: St
 object Peek {
     val shown = mutableStateOf<PeekData?>(null)
     fun show(d: PeekData) { shown.value = d }
+    /** moves a video to hidden (set by the main screen) */
+    var hide: ((String) -> Unit)? = null
 
     private fun dur(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
     private fun ago(t: Long) = android.text.format.DateUtils.getRelativeTimeSpanString(t).toString()
     private fun hm(ms: Long): String { val m = ms / 60000; return if (m >= 60) "${m / 60}h ${m % 60}m" else "${m}m" }
 
-    fun song(ctx: Context, s: Song, all: List<Song>, conn: PlayerConnection?, add: (List<Long>) -> Unit) {
+    fun song(ctx: Context, s: Song, vm: MusicViewModel) {
+        val all = vm.songs.value; val pin = "song:${s.id}"
         val artist = ArtistRepository.primary(s.artist)
         val lib = all.filter { it.album == s.album && s.album != "unknown album" }
         show(PeekData(
@@ -92,9 +66,13 @@ object Peek {
                     about = info?.bio?.takeIf { it.isNotBlank() },
                 )
             },
-            actions = listOfNotNull(
-                conn?.let { c -> "play" to { c.playSongs(listOf(s), 0) } },
-                "Add to playlist" to { add(listOf(s.id)) },
+            actions = listOf(
+                "Add to playlist" to { AddTo.target.value = listOf(s.id) },
+                "Start radio from this song" to { vm.radio(s) },
+                (if (vm.playlists.isLiked(s.id)) "Unlike" else "Like") to { vm.playlists.toggleLike(s.id); Unit },
+                (if (vm.isPinned(pin)) "Unpin from Home" else "Pin to Home") to { vm.togglePin(pin) },
+                "Go to $artist" to { HomeNav.screen.value = Screen.Artist(artist) },
+                "Edit info and picture" to { vm.editTags?.invoke(s.id); Unit },
                 "Delete" to { Deleter.ask("song", listOf(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, s.id))) },
             ),
         ))
@@ -123,7 +101,11 @@ object Peek {
                 )
             },
             actions = run {
-                listOf((if (pos > 5000) "resume" else "play") to open, "delete" to { Deleter.ask("video", listOf(v.uri)) })
+                listOf((if (pos > 5000) "resume" else "play") to open,
+                    (if (v.parsed.isEpisode) "Show details and episodes" else "Details and movie info") to { HomeNav.screen.value = if (v.parsed.isEpisode) Screen.Show(v.parsed.title) else Screen.VideoInfo(v.id) },
+                    (if ("v:${v.id}" in Prefs(ctx).videoFavs) "Unlike" else "Like") to { toggleVideoFav(ctx, "v:${v.id}"); Unit },
+                    "Hide" to { hide?.invoke("v:${v.id}"); Unit },
+                    "delete" to { Deleter.ask("video", listOf(v.uri)) })
             },
         ))
     }
@@ -174,60 +156,27 @@ object Peek {
     }
 }
 
-/** The small pop-up card for a long press; tap anywhere else to close. */
+/** What you get from ⋯ or a long press: the picture, a few facts, and everything you can do with it. Tap outside to close. */
 @Composable
-fun PeekOverlay(accent: Color) {
-    val d = Peek.shown.value ?: return
+fun PeekOverlay() {
+    val d = Peek.shown.value
+    var last by remember { mutableStateOf(d) }
+    if (d != null) last = d
     val view = LocalView.current
-    val pop = remember(d) { Animatable(0.85f) }
-    var more by remember(d) { mutableStateOf(PeekMore()) }
-    LaunchedEffect(d) {
-        view.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-        pop.animateTo(1f, spring(dampingRatio = 0.6f, stiffness = 700f))
-    }
-    LaunchedEffect(d) { d.more?.let { f -> more = withContext(Dispatchers.IO) { runCatching { f() }.getOrDefault(PeekMore()) } } }
-    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.3f))
-        .pointerInput(d) { detectTapGestures { Peek.shown.value = null } }, contentAlignment = Alignment.Center) {
-        Box(Modifier.width(300.dp).graphicsLayer { scaleX = pop.value; scaleY = pop.value; alpha = ((pop.value - 0.85f) / 0.15f).coerceIn(0f, 1f) }
-            .clip(RoundedCornerShape(14.dp)).background(Color(0xF01A1A1A))) {
-        // its own picture (cover, poster, artist), tinted, behind the card
-        if (d.image != null) AsyncImage(d.image, null, contentScale = ContentScale.Crop, alpha = 0.45f, modifier = Modifier.matchParentSize())
-        Box(Modifier.matchParentSize().background(accent.copy(alpha = 0.28f)).background(Color.Black.copy(alpha = 0.35f)))
-        Column(Modifier.fillMaxWidth()
-            .pointerInput(d) { detectTapGestures { } }) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                val iw = if (d.ratio > 1.2f) 96.dp else 60.dp
-                val ih = if (d.ratio > 1.2f) 54.dp else if (d.ratio < 1f) 86.dp else 60.dp
-                Box(Modifier.width(iw).height(ih).clip(RoundedCornerShape(6.dp)).background(androidx.compose.ui.graphics.lerp(accent, Color.Black, 0.5f)),
-                    contentAlignment = Alignment.Center) {
-                    if (d.image != null) AsyncImage(d.image, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-                    else Text(Look.caps(d.title.take(1)), color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Light)
-                }
-                Column(Modifier.padding(start = 12.dp)) {
-                    Text(d.kind, color = accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.sp)
-                    Text(d.title, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Light, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    if (d.sub.isNotBlank()) Text(d.sub, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 10.dp).heightIn(max = 260.dp).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                (d.rows + more.rows).distinctBy { it.first }.forEach { (k, v) ->
-                    Row {
-                        Text(k, color = Color.White.copy(alpha = 0.5f), fontSize = 12.sp, modifier = Modifier.width(96.dp))
-                        Text(v, color = Color.White, fontSize = 12.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    }
-                }
-                more.about?.let { Text(it, color = Color.White.copy(alpha = 0.8f), fontSize = 12.sp, lineHeight = 16.sp, maxLines = 5,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 6.dp)) }
-            }
-            if (d.actions.isNotEmpty()) Row(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.05f))) {
-                d.actions.forEach { (label, act) ->
-                    Box(Modifier.weight(1f).tilt { Peek.shown.value = null; act() }.padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                        Text(label, color = Color.White, fontSize = 14.sp)
-                    }
-                }
-            }
+    LaunchedEffect(d) { if (d != null) view.performHapticFeedback(HapticFeedbackConstants.CONTEXT_CLICK) }
+    Sheet(d != null, { Peek.shown.value = null }) {
+        val x = last ?: return@Sheet
+        var more by remember(x) { mutableStateOf(PeekMore()) }
+        LaunchedEffect(x) { x.more?.let { f -> more = withContext(Dispatchers.IO) { runCatching { f() }.onFailure { android.util.Log.w("Mosaic", "details", it) }.getOrDefault(PeekMore()) } } }
+        Row(Modifier.padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Pic(x.image, if (x.ratio > 1.2f) Modifier.size(100.dp, 56.dp) else if (x.ratio < 1f) Modifier.size(56.dp, 80.dp) else Modifier.size(60.dp), letter = if (x.image == null) x.title else null)
+            Column(Modifier.padding(start = 14.dp)) { T(x.title, size = 17, bold = true, max = 2); if (x.sub.isNotBlank()) Sub(x.sub) }
         }
+        Column(Modifier.weight(1f, false).verticalScroll(rememberScrollState())) {
+            x.actions.forEach { (l, act) -> MenuRow(Menu.icon(l), cap(l), arrow = false) { Peek.shown.value = null; act() } }
+            Box(Modifier.padding(vertical = 8.dp).fillMaxWidth().height(1.dp).background(BW.line))
+            (x.rows + more.rows).distinctBy { it.first }.forEach { (k, v) -> Row(Modifier.padding(vertical = 3.dp)) { Sub(cap(k), Modifier.width(120.dp)); T(v, size = 13, max = 2) } }
+            more.about?.let { Sub(it, Modifier.padding(top = 8.dp), max = 6) }
         }
     }
 }

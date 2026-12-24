@@ -1,6 +1,6 @@
 package eu.kanade.presentation.more.settings.widget
 
-import eu.kanade.presentation.components.metroTilt
+import com.grove.music.tap
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -52,7 +52,7 @@ internal fun BasePreferenceWidget(
             .sizeIn(minHeight = minHeight)
             .then(
                 if (onClick != null) {
-                    Modifier.metroTilt(onClick = onClick)
+                    Modifier.tap(onClick)
                 } else {
                     Modifier
                 },
@@ -60,11 +60,10 @@ internal fun BasePreferenceWidget(
             .fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        // Metro lists have no leading icons
-        if (false && icon != null) {
+        if (icon != null) {
             Box(
                 modifier = Modifier.padding(start = PrefsHorizontalPadding, end = 8.dp),
-                content = { icon?.invoke() },
+                content = { icon() },
             )
         }
         Column(
@@ -75,13 +74,11 @@ internal fun BasePreferenceWidget(
             if (!title.isNullOrBlank()) {
                 Text(
                     modifier = Modifier.padding(horizontal = PrefsHorizontalPadding),
-                    // Metro: lowercase, light list titles
-                    text = title.lowercase(),
+                    text = title,
                     overflow = TextOverflow.Ellipsis,
                     maxLines = 2,
                     style = MaterialTheme.typography.titleLarge,
                     fontSize = TitleFontSize,
-                    fontWeight = androidx.compose.ui.text.font.FontWeight.Light,
                 )
             }
             subcomponent?.invoke(this)
@@ -132,4 +129,4 @@ internal fun Modifier.highlightBackground(highlighted: Boolean): Modifier {
 internal val TrailingWidgetBuffer = 16.dp
 internal val PrefsHorizontalPadding = 16.dp
 internal val PrefsVerticalPadding = 16.dp
-internal val TitleFontSize = 22.sp
+internal val TitleFontSize = 16.sp

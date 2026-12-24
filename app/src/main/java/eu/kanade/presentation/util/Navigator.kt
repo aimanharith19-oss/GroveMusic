@@ -46,30 +46,11 @@ fun DefaultNavigatorScreenTransition(
     navigator: Navigator,
     modifier: Modifier = Modifier,
 ) {
-    val slideDistance = rememberSlideDistance()
     ScreenTransition(
         navigator = navigator,
         transition = {
-            // Grovebook: Windows Phone page transition — new page swings/slides in, old one drops away
-            val ease = eu.kanade.presentation.components.Metro.Ease
-            val forward = navigator.lastEvent != StackEvent.Pop
-            if (forward) {
-                (
-                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 90)) +
-                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(420, easing = ease)) { it / 3 }
-                    ) togetherWith (
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                        androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { -it / 6 }
-                    )
-            } else {
-                (
-                    androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260, delayMillis = 90)) +
-                        androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(420, easing = ease)) { -it / 3 }
-                    ) togetherWith (
-                    androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(150)) +
-                        androidx.compose.animation.slideOutHorizontally(androidx.compose.animation.core.tween(200)) { it / 6 }
-                    )
-            }
+            androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(160)) togetherWith
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(90))
         },
         modifier = modifier,
     )

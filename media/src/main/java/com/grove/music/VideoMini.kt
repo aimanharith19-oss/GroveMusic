@@ -77,7 +77,7 @@ object VideoMini {
         root.addView(androidx.compose.ui.platform.ComposeView(a).apply {
             setContent {
                 androidx.compose.foundation.layout.Box(androidx.compose.ui.Modifier.fillMaxSize()) {
-                    VideoMiniOverlay(Color(Prefs(a).accent), androidx.compose.ui.Modifier.align(Alignment.BottomEnd)
+                    VideoMiniOverlay(androidx.compose.ui.Modifier.align(Alignment.BottomEnd)
                         .padding(end = 12.dp, bottom = 96.dp))
                 }
             }
@@ -118,7 +118,7 @@ object VideoMini {
 
 /** Floating mini video window over every GroveMedia screen; drag it anywhere. */
 @Composable
-fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
+fun VideoMiniOverlay(modifier: Modifier = Modifier) {
     val h = VideoMini.held.value ?: return
     val ctx = LocalContext.current
     // only the screen in front shows it; each screen takes it when it comes to the front
@@ -139,7 +139,7 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
     var oy by remember { mutableFloatStateOf(0f) }
     val ratio = (h.w.toFloat() / h.h.coerceAtLeast(1)).coerceIn(0.6f, 2.4f)
     Column(modifier.offset { IntOffset(ox.roundToInt(), oy.roundToInt()) }.width(200.dp)
-        .clip(RoundedCornerShape(10.dp)).background(Color(0xFF111111))
+        .clip(RoundedCornerShape(12.dp)).background(Color(0xFF111111))
         .pointerInput(h) { detectDragGestures { ch, d -> ch.consume(); ox += d.x; oy += d.y } }) {
         Box(Modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black)
             .pointerInput(h) { detectTapGestures { expand(ctx, h) } }) {
@@ -159,7 +159,7 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
             }
         }
         Row(Modifier.fillMaxWidth().padding(start = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(Look.case(h.title), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(cap(h.title), color = Color.White, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).pointerInput(h) { detectTapGestures { expand(ctx, h) } })
             Box(Modifier.size(38.dp).pointerInput(h) { detectTapGestures { VideoMini.toggle(h); playing = !playing } }, contentAlignment = Alignment.Center) {
                 Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null, tint = Color.White, modifier = Modifier.size(22.dp))
@@ -168,7 +168,7 @@ fun VideoMiniOverlay(accent: Color, modifier: Modifier = Modifier) {
                 Icon(Icons.Rounded.Close, null, tint = Color.White, modifier = Modifier.size(20.dp))
             }
         }
-        Box(Modifier.fillMaxWidth().height(2.dp).mbg(accent))
+        Box(Modifier.fillMaxWidth().height(2.dp).background(Color.White))
     }
 }
 

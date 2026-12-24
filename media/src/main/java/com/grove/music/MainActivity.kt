@@ -19,7 +19,7 @@ class MainActivity : ComponentActivity() {
         useHighestRefreshRate()
         conn = PlayerConnection(this)
         val prefs = Prefs(this)
-        Look.init(this)
+        BW.init(this)
         GroveFolders.ensure(this)
         setContent { GroveApp(vm, conn, prefs) }
         if (savedInstanceState == null) handle(intent)

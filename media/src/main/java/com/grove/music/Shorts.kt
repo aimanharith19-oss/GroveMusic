@@ -68,7 +68,7 @@ class ShortsActivity : ComponentActivity() {
                     // like / share on the right, title at the bottom (like Shorts)
                     var liked by remember(v.id) { mutableStateOf("v:${v.id}" in Prefs(this@ShortsActivity).videoFavs) }
                     Column(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 12.dp, bottom = 90.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "like", tint = if (liked) Color(0xFFFF4D6D) else Color.White,
+                        Icon(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "like", tint = Color.White,
                             modifier = Modifier.size(34.dp).pointerInput(v.id) { detectTapGestures { liked = toggleVideoFav(this@ShortsActivity, "v:${v.id}") } })
                         Text("Like", color = Color.White, fontSize = 12.sp)
                         Spacer(Modifier.height(18.dp))

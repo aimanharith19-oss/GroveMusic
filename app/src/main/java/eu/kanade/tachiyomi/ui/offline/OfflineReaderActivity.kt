@@ -82,7 +82,7 @@ class OfflineReaderActivity : ComponentActivity() {
 
         indicator = TextView(this).apply {
             setTextColor(Color.WHITE)
-            setBackgroundColor(Color.argb(150, 20, 40, 30))
+            setBackgroundColor(Color.argb(170, 0, 0, 0))
             setPadding(28, 10, 28, 10)
             textSize = 13f
             alpha = 0f
@@ -110,14 +110,14 @@ class OfflineReaderActivity : ComponentActivity() {
     private fun buildOptionsBar(): LinearLayout = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(12, 14, 12, 14)
-        setBackgroundColor(Color.argb(240, 0x12, 0x2E, 0x22))
+        setBackgroundColor(Color.argb(245, 0x1A, 0x1A, 0x1A))
         visibility = View.GONE
         alpha = 0f
 
         fun label(text: String) = TextView(context).apply {
             this.text = text
             textSize = 13f
-            setTextColor(Color.rgb(0x7F, 0xD3, 0xA4))
+            setTextColor(Color.rgb(0x9E, 0x9E, 0x9E))
             setPadding(16, 4, 16, 6)
         }
 
@@ -129,13 +129,14 @@ class OfflineReaderActivity : ComponentActivity() {
         fun LinearLayout.chip(text: String, bg: Int, fg: Int, selected: Boolean, onClick: () -> Unit) {
             addView(
                 TextView(context).apply {
-                    this.text = text.lowercase()
+                    this.text = text.replaceFirstChar { it.uppercase() }
                     textSize = 15f
                     setTextColor(fg)
                     setPadding(28, 16, 28, 16)
                     background = GradientDrawable().apply {
+                        cornerRadius = 40f
                         setColor(bg)
-                        setStroke(4, if (selected) Color.rgb(0x7F, 0xD3, 0xA4) else Color.TRANSPARENT)
+                        setStroke(4, if (selected) Color.WHITE else Color.TRANSPARENT)
                     }
                     setOnClickListener { onClick() }
                 },
@@ -144,7 +145,7 @@ class OfflineReaderActivity : ComponentActivity() {
             )
         }
 
-        addView(label("background"))
+        addView(label("Background"))
         addView(
             chipRow {
                 GroveReadingTheme.entries.forEach { option ->
@@ -152,12 +153,12 @@ class OfflineReaderActivity : ComponentActivity() {
                 }
             },
         )
-        addView(label("page turn"))
+        addView(label("Page turn"))
         addView(
             chipRow {
                 val current = PageAnimation.fromKey(appGraph.readerPreferences.pageAnimation.get())
                 PageAnimation.entries.forEach { anim ->
-                    chip(anim.label, Color.rgb(0x1F, 0x1F, 0x1F), Color.WHITE, anim == current) { applyAnimation(anim) }
+                    chip(anim.label, Color.rgb(0x2A, 0x2A, 0x2A), Color.WHITE, anim == current) { applyAnimation(anim) }
                 }
             },
         )

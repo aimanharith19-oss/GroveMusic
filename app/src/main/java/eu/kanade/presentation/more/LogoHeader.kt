@@ -30,7 +30,7 @@ fun LogoHeader(
                 .padding(iconPadding)
                 .size(76.dp)
                 .clip(androidx.compose.foundation.shape.RoundedCornerShape(22.dp))
-                .background(androidx.compose.ui.graphics.Color(0xFF1F4D3A)),
+                .background(androidx.compose.ui.graphics.Color.Black),
         ) {
             androidx.compose.foundation.Image(
                 painter = painterResource(R.drawable.ic_grove_fg),

@@ -34,6 +34,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -71,15 +72,14 @@ class PhotoActivity : ComponentActivity() {
         val slideshow = show
         setContent {
             var editing by remember { mutableStateOf<Photo?>(null) }
-            val accent = Color(Prefs(this).accent)
-            if (editing != null) { PhotoEditor(editing!!, accent) { editing = null }; return@setContent }
-            PhotoViewer(items, start.coerceIn(0, items.size - 1), slideshow, accent, onEdit = { editing = it }) { finish() }
+            if (editing != null) { PhotoEditor(editing!!) { editing = null }; return@setContent }
+            PhotoViewer(items, start.coerceIn(0, items.size - 1), slideshow, onEdit = { editing = it }) { finish() }
         }
     }
 }
 
 @Composable
-private fun PhotoViewer(items: List<Photo>, start: Int, slideshow: Boolean, accent: Color, onEdit: (Photo) -> Unit, close: () -> Unit) {
+private fun PhotoViewer(items: List<Photo>, start: Int, slideshow: Boolean, onEdit: (Photo) -> Unit, close: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val pager = rememberPagerState(start) { items.size }
     var chrome by remember { mutableStateOf(!slideshow) }
@@ -99,21 +99,21 @@ private fun PhotoViewer(items: List<Photo>, start: Int, slideshow: Boolean, acce
         val p = items[pager.currentPage]
         if (chrome) {
             Row(Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "back", tint = Color.White, modifier = Modifier.size(40.dp).tilt { close() }.padding(8.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, "back", tint = Color.White, modifier = Modifier.size(40.dp).tap { close() }.padding(8.dp))
                 Column(Modifier.weight(1f).padding(start = 6.dp)) {
-                    Text(PhotoRepo.dayLabel(PhotoRepo.dayKey(p.taken)), color = Color.White, fontSize = 16.sp)
+                    Text(cap(PhotoRepo.dayLabel(PhotoRepo.dayKey(p.taken))), color = Color.White, fontSize = 16.sp)
                     Text(java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(p.taken) + " · " + p.album, color = Color.White.copy(alpha = 0.6f), fontSize = 12.sp)
                 }
-                Icon(Icons.Rounded.Info, "info", tint = Color.White, modifier = Modifier.size(40.dp).tilt { info = !info }.padding(8.dp))
+                Icon(Icons.Rounded.Info, "info", tint = Color.White, modifier = Modifier.size(40.dp).tap { info = !info }.padding(8.dp))
             }
             Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(Color.Black.copy(alpha = 0.45f)).navigationBarsPadding().padding(vertical = 8.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly) {
                 @Composable fun act(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, f: () -> Unit) {
-                    Column(Modifier.tilt { f() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)); Text(label, color = Color.White, fontSize = 11.sp)
+                    Column(Modifier.tap { f() }.padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(icon, null, tint = Color.White, modifier = Modifier.size(24.dp)); Text(cap(label), color = Color.White, fontSize = 11.sp)
                     }
                 }
-                act(if (p.fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "favourite") {
+                act(if (p.fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "like") {
                     runCatching { req.launch(IntentSenderRequest.Builder(MediaStore.createFavoriteRequest(ctx.contentResolver, listOf(p.uri), !p.fav).intentSender).build()) } }
                 act(Icons.Rounded.Edit, "edit") { onEdit(p) }
                 act(Icons.Rounded.Share, "share") {
@@ -122,7 +122,7 @@ private fun PhotoViewer(items: List<Photo>, start: Int, slideshow: Boolean, acce
                 act(Icons.Rounded.Delete, "delete") {
                     runCatching { req.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, listOf(p.uri), true).intentSender).build()) } }
             }
-            if (info) Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.8f)).padding(16.dp)) {
+            if (info) Column(Modifier.align(Alignment.Center).clip(R12).background(Color.Black.copy(alpha = 0.85f)).padding(18.dp)) {
                 Text(p.name, color = Color.White, fontSize = 15.sp)
                 Text("${p.w} × ${p.h} · ${"%.1f".format(p.size / 1_048_576.0)} MB", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
                 Text(p.rel, color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
@@ -281,7 +281,7 @@ object PhotoFx {
 }
 
 @Composable
-private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
+private fun PhotoEditor(p: Photo, close: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var src by remember { mutableStateOf<Bitmap?>(null) }
     var preview by remember { mutableStateOf<Bitmap?>(null) }
@@ -306,12 +306,12 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         Row(Modifier.fillMaxWidth().statusBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Rounded.Close, "cancel", tint = Color.White, modifier = Modifier.size(40.dp).tilt { close() }.padding(8.dp))
-            Text("Edit", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Light, modifier = Modifier.weight(1f).padding(start = 6.dp))
+            Icon(Icons.Rounded.Close, "cancel", tint = Color.White, modifier = Modifier.size(40.dp).tap { close() }.padding(8.dp))
+            Text("Edit", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).padding(start = 6.dp))
             Icon(Icons.Rounded.Undo, "undo", tint = if (history.isEmpty()) Color.Gray else Color.White,
-                modifier = Modifier.size(40.dp).tilt { history.removeLastOrNull()?.let { edit = it } }.padding(8.dp))
-            Text(if (saving) "saving…" else "save copy", color = Color.White, fontSize = 15.sp, modifier = Modifier.mbg(accent).tilt {
-                if (saving) return@tilt
+                modifier = Modifier.size(40.dp).tap { history.removeLastOrNull()?.let { edit = it } }.padding(8.dp))
+            Text(if (saving) "Saving…" else "Save copy", color = Color.Black, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.clip(Pill).background(Color.White).tap {
+                if (saving) return@tap
                 saving = true
                 kotlinx.coroutines.MainScope().launch2 {
                     val ok = withContext(Dispatchers.Default) {
@@ -372,19 +372,19 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
         when (tool) {
             "tune", "details", "vignette" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(params) { k -> val v = edit.get(k).roundToInt()
-                    Text("$k ${if (v > 0) "+" else ""}$v", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(if (k == param) accent else Color.White.copy(alpha = 0.1f))
-                        .tilt { param = k }.padding(horizontal = 10.dp, vertical = 6.dp))
+                    Text(cap("$k ${if (v > 0) "+" else ""}$v"), color = if (k == param) Color.Black else Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(if (k == param) Color.White else Color.White.copy(alpha = 0.1f))
+                        .tap { param = k }.padding(horizontal = 14.dp, vertical = 9.dp))
                 }
             }
             "filters" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filters) { f -> Text(f, color = Color.White, fontSize = 13.sp, modifier = Modifier.background(if (edit.filter == f) accent else Color.White.copy(alpha = 0.1f))
-                    .tilt { commit(edit.copy(filter = f)) }.padding(horizontal = 12.dp, vertical = 7.dp)) }
+                items(filters) { f -> Text(cap(f), color = if (edit.filter == f) Color.Black else Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(if (edit.filter == f) Color.White else Color.White.copy(alpha = 0.1f))
+                    .tap { commit(edit.copy(filter = f)) }.padding(horizontal = 14.dp, vertical = 9.dp)) }
             }
             "crop" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("Rotate ⟳", color = Color.White, fontSize = 13.sp, modifier = Modifier.background(Color.White.copy(alpha = 0.1f))
-                    .tilt { commit(edit.copy(rotate = (edit.rotate + 90) % 360)) }.padding(horizontal = 12.dp, vertical = 7.dp)) }
-                items(listOf("free", "1:1", "4:3", "3:4", "16:9", "9:16")) { c -> Text(if (c == "free") "original" else c, color = Color.White, fontSize = 13.sp,
-                    modifier = Modifier.background(if (edit.crop == c) accent else Color.White.copy(alpha = 0.1f)).tilt { commit(edit.copy(crop = c)) }.padding(horizontal = 12.dp, vertical = 7.dp)) }
+                item { Text("Rotate", color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(Color.White.copy(alpha = 0.1f))
+                    .tap { commit(edit.copy(rotate = (edit.rotate + 90) % 360)) }.padding(horizontal = 14.dp, vertical = 9.dp)) }
+                items(listOf("free", "1:1", "4:3", "3:4", "16:9", "9:16")) { c -> Text(if (c == "free") "Original" else c, color = if (edit.crop == c) Color.Black else Color.White, fontSize = 13.sp,
+                    modifier = Modifier.clip(Pill).background(if (edit.crop == c) Color.White else Color.White.copy(alpha = 0.1f)).tap { commit(edit.copy(crop = c)) }.padding(horizontal = 14.dp, vertical = 9.dp)) }
             }
             "heal" -> Text("Tap a spot to remove it · hold to compare", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(12.dp))
         }
@@ -392,10 +392,10 @@ private fun PhotoEditor(p: Photo, accent: Color, close: () -> Unit) {
         Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             listOf("tune" to Icons.Rounded.Tune, "details" to Icons.Rounded.Details, "filters" to Icons.Rounded.FilterVintage, "crop" to Icons.Rounded.Crop,
                 "vignette" to Icons.Rounded.Vignette, "heal" to Icons.Rounded.Healing).forEach { (k, ic) ->
-                Column(Modifier.tilt { tool = k; (when (k) { "tune" -> tuneParams; "details" -> detailParams; "vignette" -> listOf("vignette"); else -> null })?.let { param = it.first() } }
+                Column(Modifier.tap { tool = k; (when (k) { "tune" -> tuneParams; "details" -> detailParams; "vignette" -> listOf("vignette"); else -> null })?.let { param = it.first() } }
                     .padding(6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Icon(ic, k, tint = if (tool == k) accent else Color.White, modifier = Modifier.size(24.dp))
-                    Text(k, color = if (tool == k) accent else Color.White, fontSize = 11.sp)
+                    Icon(ic, k, tint = if (tool == k) Color.White else Color.Gray, modifier = Modifier.size(24.dp))
+                    Text(cap(k), color = if (tool == k) Color.White else Color.Gray, fontSize = 11.sp)
                 }
             }
         }

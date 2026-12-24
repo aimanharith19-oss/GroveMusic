@@ -4,7 +4,14 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
 
-/** Switches the launcher icon to the one matching the chosen accent colour. */
+/** the colours the app icon comes in (one launcher entry each) */
+private val Accents = listOf(
+    0xFFA4C400, 0xFF60A917, 0xFF008A00, 0xFF00ABA9, 0xFF1BA1E2, 0xFF0050EF, 0xFF6A00FF,
+    0xFFAA00FF, 0xFFF472D0, 0xFFD80073, 0xFFA20025, 0xFFE51400, 0xFFFA6800, 0xFFF0A30A,
+    0xFFE3C800, 0xFF825A2C, 0xFF6D8764, 0xFF647687, 0xFF76608A, 0xFF87794E,
+).map { it.toInt() }
+
+/** Switches the launcher icon to the chosen style. */
 object IconSwitcher {
     val styles = listOf("colour", "neon", "mono", "glass")
     fun apply(ctx: Context, accent: Int) {
