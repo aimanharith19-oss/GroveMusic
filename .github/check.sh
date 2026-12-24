@@ -30,7 +30,7 @@ start 25; adb root; sleep 6; adb wait-for-device; V=$P/com.grove.music.VideoActi
 tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 60; shot 01-episode
 resume() { adb shell am start -n $V --ez resume true >/dev/null 2>&1; }
 home() { adb shell input keyevent 3; }
-down() { adb shell input swipe 540 300 540 1500 250; }
+down() { adb shell input swipe 540 300 540 1500 700; }
 down; shot 02a-swiping; sleep 1; shot 02-swiping; sleep 6; shot 03-mini
 t "Next" 0 12; shot 04-mini-next
 t "S01 E02" 0 1; shot 05-opening; sleep 1; shot 05b-opening; sleep 5; shot 06-full-again
