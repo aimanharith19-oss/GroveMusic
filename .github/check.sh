@@ -73,11 +73,30 @@ try:
 except Exception as e: print('page does not answer',repr(e))
 PY
 look() { adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); python3 ev.py 2>&1 | cut -c1-600; }
-B=org.grove.guard; pid() { echo "$1: mosaic $(adb shell pidof $P) bastion $(adb shell pidof $B)"; }
-pid start; adb shell kill -STOP $(adb shell pidof $B); echo "--- bastion asleep"; look; shot 03-asleep; pid asleep
-adb shell kill -CONT $(adb shell pidof $B); sleep 2; echo "--- bastion awake"; look; shot 04-awake; pid awake
-adb shell am force-stop $B; sleep 4; pid "bastion closed"; shot 05-closed; adb shell am start -n $P/.MainActivity >/dev/null; sleep 5; echo "--- after"; look; shot 06-after; pid after
-R=$(adb shell ps -A | grep sandboxed | awk '{print $2}' | head -3); echo renderers $R; for r in $R; do adb shell kill -9 $r; done; sleep 12; shot 07-page-killed; pid killed; sleep 8; look; shot 08-recovered
+cat > ab.py <<'PY'
+import json,urllib.request,websocket,time,base64
+t=[x for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json')) if x['type']=='page'][-1]
+w=websocket.create_connection(t['webSocketDebuggerUrl'],suppress_origin=True); w.settimeout(40); k=[0]
+def c(m,p={}):
+    k[0]+=1; w.send(json.dumps({'id':k[0],'method':m,'params':p}))
+    while True:
+        r=json.loads(w.recv())
+        if r.get('id')==k[0]: return r.get('result',r)
+NOJS="Object.defineProperty(window,'__ggsl',{value:1});"
+NOCSS="setInterval(function(){var s=document.getElementById('bastion');if(s&&s.textContent)s.textContent=''},50);"
+VIS="""(function(){var o=[];for(var y=60;y<innerHeight;y+=60){var e=document.elementFromPoint(innerWidth/3,y);o.push(e?(e.tagName+'.'+String(e.className).slice(0,25)):'-')}
+var s=document.getElementById('bastion'),hits=[];if(s&&s.sheet)for(var i=0;i<s.sheet.cssRules.length;i++){var r=s.sheet.cssRules[i];if(r.selectorText)r.selectorText.split(',').forEach(function(q){try{var n=document.querySelectorAll(q);if(n.length)hits.push(q+' x'+n.length+' '+r.style.cssText.slice(0,60))}catch(e){}})}
+return JSON.stringify({all:document.querySelectorAll('*').length,css:s?s.textContent.length:-1,js:!!window.__ggsl,items:document.querySelectorAll('ytmusic-carousel-shelf-renderer').length,seen:o,hits:hits.slice(0,20)})})()"""
+c('Page.enable')
+for name,src in [('both',''),('nojs',NOJS),('nocss',NOCSS),('none',NOJS+NOCSS),('both2',''),('nocss2',NOCSS)]:
+    i=c('Page.addScriptToEvaluateOnNewDocument',{'source':src or ';'}).get('identifier')
+    c('Page.reload'); time.sleep(16)
+    print('AB',name,c('Runtime.evaluate',{'expression':VIS,'returnByValue':True}).get('result',{}).get('value'))
+    d=c('Page.captureScreenshot').get('data')
+    if d: open('5-'+name+'.png','wb').write(base64.b64decode(d))
+    c('Page.removeScriptToEvaluateOnNewDocument',{'identifier':i})
+PY
+adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); python3 ab.py 2>&1 | cut -c1-2500
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
