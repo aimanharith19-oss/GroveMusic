@@ -265,7 +265,7 @@ object YtWeb {
     fun readDial() {
         val v = view ?: return
         v.evaluateJavascript("""(function(){
-            var all=[].slice.call(document.querySelectorAll('ytmusic-section-list-renderer>#contents>*')),name=function(s){var h=s.querySelector('h2')||s.querySelector('.title');return h?h.textContent.trim():''};
+            var all=[].slice.call(document.querySelectorAll('ytmusic-section-list-renderer>#contents>*')),name=function(s){var h=s.data&&s.data.header,k=h&&Object.keys(h)[0],t=k&&h[k]&&h[k].title,e;if(t)return (t.runs||[]).map(function(x){return x.text}).join('')||t.simpleText||'';e=s.querySelector('.title');return e?e.textContent.trim():''};
             var best=null;[/speed dial|dail (pantas|laju)|panggilan (pantas|laju)/i,/listen again|dengar (lagi|semula)/i,/quick picks|pilihan (pantas|cepat|segera)/i].some(function(w){best=all.filter(function(s){return w.test(name(s))})[0];return !!best});
             if(!best)return null;
             var find=function(o,k,d){if(!o||typeof o!='object'||d>12)return null;if(o[k])return o[k];for(var x in o){var y=find(o[x],k,d+1);if(y)return y}return null};
