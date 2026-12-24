@@ -73,7 +73,11 @@ try:
 except Exception as e: print('page does not answer',repr(e))
 PY
 look() { adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); python3 ev.py 2>&1 | cut -c1-600; }
-look; shot 03-reloaded; sleep 60; look; shot 04-later; adb shell dumpsys activity processes | grep -c sandboxed
+B=org.grove.guard; pid() { echo "$1: mosaic $(adb shell pidof $P) bastion $(adb shell pidof $B)"; }
+pid start; adb shell kill -STOP $(adb shell pidof $B); echo "--- bastion asleep"; look; shot 03-asleep; pid asleep
+adb shell kill -CONT $(adb shell pidof $B); sleep 2; echo "--- bastion awake"; look; shot 04-awake; pid awake
+adb shell am force-stop $B; sleep 4; pid "bastion closed"; shot 05-closed; adb shell am start -n $P/.MainActivity >/dev/null; sleep 5; echo "--- after"; look; shot 06-after; pid after
+R=$(adb shell ps -A | grep sandboxed | awk '{print $2}' | head -3); echo renderers $R; for r in $R; do adb shell kill -9 $r; done; sleep 12; shot 07-page-killed; pid killed; sleep 8; look; shot 08-recovered
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
