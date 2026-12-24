@@ -41,16 +41,39 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-pip install -q websocket-client; tab music 5; shot 01-music; t YouTube 0 25; shot 02-youtube
-adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
-yt() { python3 .github/yt.py $1 2>&1 | tail -2; }
-st() { adb shell dumpsys media_session | grep -A14 "Mosaic YouTube" | grep -E "state=|description" | head -2; }
-echo 'var v=document.querySelector("video");[v.paused,v.currentTime]' > where.js
-yt .github/fake.js; sleep 5; shot 03-bar; t "Test Song" 0 4; shot 04-player; t "Next" 0 4; shot 05-next; t "Play or pause" 0 3; shot 06-paused; yt where.js; t "Play or pause" 0 3
-adb shell input keyevent 3; sleep 15; st; yt where.js; sleep 30; st; yt where.js; adb shell cmd statusbar expand-notifications; sleep 3; shot 07-notification; adb shell cmd statusbar collapse
-adb shell cmd media_session dispatch next; sleep 3; st; adb shell cmd media_session dispatch pause; sleep 3; st; yt where.js; adb shell cmd media_session dispatch play; sleep 3; yt where.js
-start 5; shot 08-back; back; tab music 4; t Songs 0 3; t "Blue Hour" 0 5; shot 09-own-music; yt where.js; st
-back; tab home 4; t "You" 0 3; shot 10-menu; t "Settings" 0 4; shot 11-settings; t "Music folders" 0 4; shot 12-folders; back; shot 13-back
+pip install -q websocket-client; curl -sL -o b.apk https://github.com/aimanharith19-oss/GroveGuard/raw/HEAD/apk/Bastion-4.0.2.apk; ls -l b.apk; adb install -r -g b.apk
+adb shell monkey -p org.grove.guard -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 60; shot 01-bastion
+start 4; tab music 5; t YouTube 0 20; shot 02-first; adb shell uptime
+cat > ev.py <<'PY'
+import json,urllib.request,websocket,sys,time
+t=[x for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json')) if x['type']=='page'][-1]
+print('page',t['url'])
+w=websocket.create_connection(t['webSocketDebuggerUrl'],suppress_origin=True); w.settimeout(25)
+def c(i,m,p={}): w.send(json.dumps({'id':i,'method':m,'params':p}))
+c(1,'Runtime.enable'); c(2,'Log.enable'); c(3,'Network.enable'); c(4,'Page.reload')
+url={}; bad=[]; ex=[]; n=0; end=time.time()+25
+try:
+  while time.time()<end:
+    r=json.loads(w.recv()); m=r.get('method'); p=r.get('params',{})
+    if m=='Network.requestWillBeSent': url[p['requestId']]=p['request']['url'][:150]; n+=1
+    if m=='Network.responseReceived' and (p['response'].get('mimeType')=='text/plain' or p['response']['status']>=400): bad.append((p['type'],p['response']['status'],url.get(p['requestId'])))
+    if m=='Network.loadingFailed': bad.append(('fail',p.get('errorText'),url.get(p['requestId'])))
+    if m=='Runtime.exceptionThrown': ex.append(json.dumps(p['exceptionDetails'])[:500])
+    if m=='Log.entryAdded': ex.append(json.dumps(p['entry'])[:300])
+except Exception as e: print('ended',repr(e))
+print('requests',n)
+for b in bad[:40]: print('blocked',b)
+for b in ex[:15]: print('problem',b)
+w.settimeout(10)
+try:
+  c(9,'Runtime.evaluate',{'expression':'document.readyState+" "+document.body.innerText.length+" "+document.querySelectorAll("*").length','returnByValue':True})
+  while True:
+    r=json.loads(w.recv())
+    if r.get('id')==9: print('state',r.get('result')); break
+except Exception as e: print('page does not answer',repr(e))
+PY
+look() { adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); python3 ev.py 2>&1 | cut -c1-600; }
+look; shot 03-reloaded; sleep 60; look; shot 04-later; adb shell dumpsys activity processes | grep -c sandboxed
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
