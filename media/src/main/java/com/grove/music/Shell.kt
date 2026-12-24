@@ -180,7 +180,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                 val top = stack.last()
                 // a comic or book page fills the screen on its own
                 val deep = top == Screen.Home && page == "read" && BookBridge.deep.values.any { it }
-                Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+                Column(if (top == Screen.Playing) Modifier.fillMaxSize() else Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
                     AnimatedContent(top, Modifier.weight(1f).fillMaxWidth(), transitionSpec = {
                         val up = tween<androidx.compose.ui.unit.IntOffset>(260)
                         when {
@@ -189,7 +189,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                             else -> fadeIn(tween(160)) togetherWith fadeOut(tween(90))
                         }
                     }, label = "nav") { s ->
-                        saved.SaveableStateProvider(if (s == Screen.Home) "home" else "${s::class.simpleName}:${s.hashCode()}") {
+                        saved.SaveableStateProvider(if (s == Screen.Home) "home" else "${s::class.simpleName}:${s.hashCode()}") { Box(if (s == Screen.Playing) Modifier else Modifier.statusBarsPadding()) {
                             when (s) {
                                 Screen.Home -> MainTabs(page, vm, conn, open) { permLauncher.launch(perms) }
                                 Screen.Playing -> if (YtNow.active.value) YtPlayingScreen() else NowPlayingScreen(vm, conn, prefs, open)
@@ -205,7 +205,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                                 Screen.Duplicates -> DuplicatesScreen(vm)
                                 Screen.NoInfo -> NoInfoScreen(vm)
                                 is Screen.PlaylistView -> PlaylistScreen(s.id, vm, conn, open, back)
-                            }
+                            } }
                         }
                     }
                     // a video goes on in the mini player on every page

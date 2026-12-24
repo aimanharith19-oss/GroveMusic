@@ -26,7 +26,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
-import androidx.compose.material.icons.automirrored.rounded.QueueMusic
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -50,8 +50,10 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.media3.common.Player
 import coil.imageLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 private fun fmt(ms: Long): String {
@@ -63,6 +65,13 @@ private fun fmt(ms: Long): String {
 fun coverRequest(ctx: android.content.Context, uri: Uri) = coil.request.ImageRequest.Builder(ctx)
     .data(uri).size(1080, 1080).memoryCacheKey("cover:$uri").placeholderMemoryCacheKey("cover:$uri")
     .crossfade(false).allowHardware(true).build()
+
+/** a cover filling the top of the player */
+@Composable
+fun Cover(model: Any?, modifier: Modifier = Modifier) = Box(modifier.fillMaxSize().background(BW.fill), contentAlignment = Alignment.Center) {
+    Icon(Icons.Rounded.MusicNote, null, tint = BW.dim, modifier = Modifier.size(110.dp))
+    if (model != null) coil.compose.AsyncImage(model, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
+}
 
 /** Now playing: cover (or lyrics), name, seek bar, buttons. Swipe the cover sideways to change song, down to close. */
 @Composable
@@ -108,7 +117,6 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, o
     val goPrev by rememberUpdatedState({ dir = -1; conn.prev() })
     val drag = remember { Animatable(0f) }
     LaunchedEffect(item.mediaId) { drag.snapTo(0f) }
-    val down = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     val curId by rememberUpdatedState(item.mediaId)
     val swipeMini = remember { prefs.swipeMini }
@@ -117,84 +125,68 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, o
     LaunchedEffect(item.mediaId, ahead) { ahead.forEach { ctx.imageLoader.enqueue(coverRequest(ctx, it)) } }
     val artists = remember(artist) { ArtistRepository.split(artist) }
 
-    Column(Modifier.fillMaxSize().graphicsLayer { translationY = down.value; alpha = 1f - (down.value / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.5f }.background(BW.bg)
-        .pointerInput(swipeMini, showLyrics) {
-            if (!swipeMini) return@pointerInput
-            detectVerticalDragGestures(onDragEnd = { if (down.value > size.height * 0.16f) back() else scope.launch { down.animateTo(0f, tween(220)) } },
-                onDragCancel = { scope.launch { down.animateTo(0f, tween(220)) } }) { ch, d -> ch.consume(); scope.launch { down.snapTo((down.value + d).coerceAtLeast(0f)) } }
-        }) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Icons.Rounded.KeyboardArrowDown, "Close", size = 30, onClick = back)
-            Sub(album, Modifier.weight(1f).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally))
-            IconBtn(Icons.Rounded.MoreHoriz, "More") {
-                Menu.show(null, buildList {
-                    if (song != null) add(Triple(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { AddTo.target.value = listOf(song.id) })
-                    if (song != null) add(Triple(Icons.Rounded.Radio, "Start radio from this song") { conn.startRadio(Radio.build(song, vm.songs.value)); toast(ctx, "Radio from ${song.title}") })
-                    artists.forEach { a -> add(Triple(Icons.Rounded.Person, "Go to $a") { open(Screen.Artist(a)) }) }
-                    song?.let { s -> vm.songs.value.filter { it.albumId == s.albumId }.takeIf { it.size > 1 }?.let { l ->
-                        add(Triple(Icons.Rounded.Album, "Go to album") { open(Screen.Detail(s.album, s.artist, l.sortedWith(compareBy({ it.track }, { it.title })))) }) } }
-                    add(Triple(Icons.Rounded.Repeat, "Repeat a part (A–B)") { loopOpen = true })
-                    add(Triple(Icons.Rounded.Lyrics, "Use my own .lrc lyrics file") { pickLrc.launch(arrayOf("*/*")) })
-                    if (song != null) add(Triple(Icons.Rounded.Edit, "Edit info and picture") { vm.editTags?.invoke(song.id) })
-                })
-            }
+    val color by rememberPageColor(md.artworkUri)
+    var plays by remember(item.mediaId) { mutableIntStateOf(0) }
+    LaunchedEffect(song?.id) { val s = song?.id; if (s != null) plays = withContext(Dispatchers.IO) { StatsLog.read(ctx).count { it.id == s && it.ms >= 30_000 } } }
+    val album1 = song?.let { s -> vm.songs.value.filter { it.albumId == s.albumId }.takeIf { it.size > 1 } }
+    val openAlbum: (() -> Unit)? = if (song != null && album1 != null) ({ open(Screen.Detail(song.album, song.artist, album1.sortedWith(compareBy({ it.track }, { it.title })))) }) else null
+
+    PlayerPage(color, showLyrics, back, swipeMini, picture = {
+        AnimatedContent(item.mediaId to md.artworkUri, contentKey = { it.first }, transitionSpec = {
+            (slideInHorizontally(tween(260)) { it * dir } + fadeIn(tween(160))) togetherWith (slideOutHorizontally(tween(220)) { -it * dir } + fadeOut(tween(200)))
+        }, label = "cover") { (id, uri) -> Cover(uri?.let { coverRequest(ctx, it) }, Modifier.graphicsLayer { translationX = if (id == curId) drag.value else 0f }) }
+    }, top = {
+        TwoWay(Icons.Rounded.MusicNote, "Cover", Icons.Rounded.Lyrics, "Lyrics", showLyrics) { showLyrics = it }
+        IconBtn(Icons.Rounded.MoreVert, "More") {
+            Menu.show(null, buildList {
+                if (song != null) add(Triple(Icons.Rounded.Radio, "Start radio from this song") { conn.startRadio(Radio.build(song, vm.songs.value)); toast(ctx, "Radio from ${song.title}") })
+                artists.forEach { a -> add(Triple(Icons.Rounded.Person, "Go to $a") { open(Screen.Artist(a)) }) }
+                if (openAlbum != null) add(Triple(Icons.Rounded.Album, "Go to album", openAlbum))
+                add(Triple(Icons.Rounded.Repeat, "Repeat a part (A–B)") { loopOpen = true })
+                add(Triple(Icons.Rounded.Lyrics, "Use my own .lrc lyrics file") { pickLrc.launch(arrayOf("*/*")) })
+                if (song != null) add(Triple(Icons.Rounded.Edit, "Edit info and picture") { vm.editTags?.invoke(song.id) })
+            })
         }
-        // the cover, or the lyrics in its place
-        Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (showLyrics) LyricsView(lyrics, lyricsLoading, { posS.longValue }, conn::seekTo, { pickLrc.launch(arrayOf("*/*")) }, Modifier.fillMaxSize().padding(horizontal = 24.dp))
-            else AnimatedContent(item.mediaId to md.artworkUri, contentKey = { it.first }, transitionSpec = {
-                (slideInHorizontally(tween(260)) { it * dir } + fadeIn(tween(160))) togetherWith (slideOutHorizontally(tween(220)) { -it * dir } + fadeOut(tween(200)))
-            }, label = "cover") { (id, uri) ->
-                BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-                    Pic(uri?.let { coverRequest(ctx, it) }, Modifier.size(minOf(maxWidth, maxHeight)).graphicsLayer { translationX = if (id == curId) drag.value else 0f }
-                        .pointerInput(Unit) { detectTapGestures { showLyrics = true } }
-                        .pointerInput(Unit) {
-                            detectHorizontalDragGestures(onDragEnd = {
-                                val v = drag.value
-                                scope.launch {
-                                    if (abs(v) > size.width * 0.22f) { val was = curId; if (v < 0) goNext() else goPrev(); delay(900); if (curId == was) drag.animateTo(0f, tween(220)) }
-                                    else drag.animateTo(0f, tween(220))
-                                }
-                            }, onDragCancel = { scope.launch { drag.animateTo(0f, tween(220)) } }) { ch, d -> ch.consume(); scope.launch { drag.snapTo(drag.value + d) } }
-                        })
-                }
+    }, middle = {
+        if (showLyrics) LyricsView(lyrics, lyricsLoading, { posS.longValue }, conn::seekTo, { pickLrc.launch(arrayOf("*/*")) }, Modifier.fillMaxSize().padding(horizontal = 20.dp))
+        else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showLyrics = true } }
+            .pointerInput(Unit) {
+                detectHorizontalDragGestures(onDragEnd = {
+                    val v = drag.value
+                    scope.launch {
+                        if (abs(v) > size.width * 0.22f) { val was = curId; if (v < 0) goNext() else goPrev(); delay(900); if (curId == was) drag.animateTo(0f, tween(220)) }
+                        else drag.animateTo(0f, tween(220))
+                    }
+                }, onDragCancel = { scope.launch { drag.animateTo(0f, tween(220)) } }) { ch, d -> ch.consume(); scope.launch { drag.snapTo(drag.value + d) } }
+            })
+    }, controls = {
+        BigTitle(md.title?.toString().orEmpty(), openAlbum)
+        T(artist, Modifier.tap { open(Screen.Artist(artists.firstOrNull() ?: artist)) }.padding(top = 2.dp, bottom = 4.dp), 16, BW.fg.copy(alpha = 0.7f))
+        LiveLyric(if (showLyrics) null else lyrics, { posS.longValue }) { showLyrics = true }
+        Pills(Modifier.padding(top = 8.dp, bottom = 6.dp)) {
+            if (song != null) {
+                PillBtn(Icons.Rounded.PlayArrow, "Times played", "$plays")
+                val liked = vm.playlists.lists.value.let { l -> song.id in (l.firstOrNull { it.id == PlaylistStore.LIKED }?.ids ?: emptyList()) }
+                PillBtn(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", if (liked) "Liked" else "Like") { vm.playlists.toggleLike(song.id) }
             }
+            PillBtn(Icons.Rounded.Lyrics, "Lyrics", "Lyrics") { showLyrics = !showLyrics }
+            if (song != null) PillBtn(Icons.AutoMirrored.Rounded.PlaylistAdd, "Add to playlist") { AddTo.target.value = listOf(song.id) }
         }
-        Column(Modifier.padding(horizontal = 24.dp)) {
-            LiveLyric(if (showLyrics) null else lyrics, { posS.longValue }) { showLyrics = true }
-            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    T(md.title?.toString().orEmpty(), size = 21, bold = true, max = 2)
-                    T(artist, Modifier.tap { open(Screen.Artist(artists.firstOrNull() ?: artist)) }.padding(vertical = 4.dp), 16, BW.dim)
-                }
-                if (song != null) LikeButton(vm.playlists, song.id)
-            }
-            Spacer(Modifier.height(6.dp))
-            SeekBar(posS, durS, onSeek = conn::seekTo)
-            TimeRow(posS, durS, listOf(song?.format ?: md.extras?.getString("fmt").orEmpty(), cap(AudioOut.status.value)).filter { it.isNotBlank() }.joinToString(" · "))
-            if (loopOpen) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Btn(la?.let { "From ${fmt(it)}" } ?: "Start here", main = la != null) { la = posS.longValue; lb = null }
-                Btn(lb?.let { "To ${fmt(it)}" } ?: "End here", main = lb != null) { val x = la; if (x == null) toast(ctx, "Set the start first") else if (posS.longValue > x + 500) lb = posS.longValue }
-                Spacer(Modifier.weight(1f))
-                IconBtn(Icons.Rounded.Close, "Stop repeating") { la = null; lb = null; loopOpen = false }
-            }
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Rounded.Shuffle, "Shuffle", tint = if (conn.shuffle.value) BW.fg else BW.dim) { conn.toggleShuffle() }
-                IconBtn(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(56.dp), size = 40) { goPrev() }
-                Box(Modifier.size(72.dp).tap { conn.playPause() }.clip(CircleShape).background(BW.fg), contentAlignment = Alignment.Center) {
-                    Icon(if (conn.isPlaying.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause", tint = BW.bg, modifier = Modifier.size(40.dp)) }
-                IconBtn(Icons.Rounded.SkipNext, "Next", Modifier.size(56.dp), size = 40) { goNext() }
-                IconBtn(if (conn.repeatMode.intValue == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat",
-                    tint = if (conn.repeatMode.intValue != Player.REPEAT_MODE_OFF) BW.fg else BW.dim) { conn.cycleRepeat() }
-            }
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Rounded.Lyrics, "Lyrics", tint = if (showLyrics) BW.fg else BW.dim) { showLyrics = !showLyrics }
-                val n = conn.upNext.value.firstOrNull()?.mediaMetadata
-                Sub(if (n == null) "End of the list" else "Next: ${n.title ?: ""}", Modifier.weight(1f).tap { showQueue = true }.padding(horizontal = 8.dp, vertical = 12.dp).wrapContentWidth(Alignment.CenterHorizontally))
-                IconBtn(Icons.AutoMirrored.Rounded.QueueMusic, "Up next", tint = BW.dim) { showQueue = true }
-            }
+        SeekBar(posS, durS, off = BW.fg.copy(alpha = 0.25f), onSeek = conn::seekTo)
+        TimeRow(posS, durS, listOf(song?.format ?: md.extras?.getString("fmt").orEmpty(), cap(AudioOut.status.value)).filter { it.isNotBlank() }.joinToString(" · "))
+        if (loopOpen) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Btn(la?.let { "From ${fmt(it)}" } ?: "Start here", main = la != null) { la = posS.longValue; lb = null }
+            Btn(lb?.let { "To ${fmt(it)}" } ?: "End here", main = lb != null) { val x = la; if (x == null) toast(ctx, "Set the start first") else if (posS.longValue > x + 500) lb = posS.longValue }
+            Spacer(Modifier.weight(1f))
+            IconBtn(Icons.Rounded.Close, "Stop repeating") { la = null; lb = null; loopOpen = false }
         }
-    }
+        BigControls(conn.isPlaying.value, conn::playPause, goPrev, goNext,
+            { IconBtn(Icons.Rounded.Shuffle, "Shuffle", tint = if (conn.shuffle.value) BW.fg else BW.fg.copy(alpha = 0.5f), size = 26) { conn.toggleShuffle() } },
+            { IconBtn(if (conn.repeatMode.intValue == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", size = 26,
+                tint = if (conn.repeatMode.intValue != Player.REPEAT_MODE_OFF) BW.fg else BW.fg.copy(alpha = 0.5f)) { conn.cycleRepeat() } })
+        val n = conn.upNext.value.firstOrNull()?.mediaMetadata
+        NextUp(n?.title?.toString(), n?.artist?.toString(), n?.artworkUri) { showQueue = true }
+    })
     Sheet(showQueue, { showQueue = false }) { Queue(conn) }
 }
 
@@ -228,23 +220,16 @@ private fun ColumnScope.Queue(conn: PlayerConnection) {
     }
 }
 
-/** Heart: tap to add or remove the song from "liked songs". */
-@Composable
-fun LikeButton(store: PlaylistStore, songId: Long) {
-    val liked = store.lists.value.let { songId in (it.firstOrNull { p -> p.id == PlaylistStore.LIKED }?.ids ?: emptyList()) }
-    IconBtn(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", size = 28) { store.toggleLike(songId) }
-}
-
 /** The line being sung right now; tap for all the lyrics. */
 @Composable
 fun LiveLyric(lyrics: Lyrics?, pos: () -> Long, onOpen: () -> Unit) {
     if (lyrics == null || !lyrics.synced || lyrics.lines.isEmpty()) return
     val cur by remember(lyrics) { derivedStateOf { lyrics.lines.indexOfLast { it.time <= pos() + 150 } } }
-    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(onOpen), contentAlignment = Alignment.Center) {
-        AnimatedContent(cur, transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "live") { i ->
-            Text(lyrics.lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪", color = BW.fg, fontSize = 17.sp, lineHeight = 23.sp, fontWeight = FontWeight.Medium, maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.fillMaxWidth())
+    Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).tap(onOpen), verticalAlignment = Alignment.CenterVertically) {
+        AnimatedContent(cur, Modifier.weight(1f), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "live") { i ->
+            T(lyrics.lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪", Modifier.fillMaxWidth(), 16, bold = true)
         }
+        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = BW.fg, modifier = Modifier.size(24.dp))
     }
 }
 

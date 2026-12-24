@@ -17,6 +17,11 @@ import android.media.session.PlaybackState
 import android.os.IBinder
 import android.util.Log
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -36,6 +41,9 @@ import androidx.compose.ui.unit.dp
 import coil.imageLoader
 import coil.request.ImageRequest
 
+/** one song in the website's own list */
+data class YtNext(val title: String, val artist: String, val art: String?, val now: Boolean)
+
 /** What the YouTube Music page is playing, for Mosaic's own player, small bar and notification. */
 object YtNow {
     /** it was the last thing played: Mosaic's player shows it (not the phone's own music) */
@@ -49,6 +57,19 @@ object YtNow {
     var at = 0L
     /** the song was paused (by the web engine or the site) because Mosaic was left */
     val held = mutableStateOf(false)
+    /** the website's list, the song playing now included */
+    val queue = mutableStateOf<List<YtNext>>(emptyList())
+    val views = mutableStateOf<String?>(null)
+    val likes = mutableStateOf<String?>(null)
+    /** "LIKE", "DISLIKE" or nothing */
+    val mine = mutableStateOf("")
+    /** "NONE", "ALL" or "ONE" */
+    val repeat = mutableStateOf("")
+    /** from the line under the song's name ("Artist • 409K views • 2.1K likes") and the page's buttons */
+    fun extra(line: String, like: String, rep: String) {
+        fun n(words: String) = Regex("([\\d.,]+\\s?[KMB]?)\\s*(?:$words)", RegexOption.IGNORE_CASE).find(line)?.groupValues?.get(1)?.trim()
+        views.value = n("views|plays|tontonan|main"); likes.value = n("likes?|suka"); mine.value = like; repeat.value = rep
+    }
     val dur = mutableLongStateOf(0L)
 
     fun set(ctx: Context, t: String, a: String, pic: String?, on: Boolean, p: Long, d: Long) {
@@ -63,7 +84,7 @@ object YtNow {
         if (active.value && changed) YtService.update(ctx)
     }
     /** something else plays now, or the page was closed */
-    fun clear(ctx: Context) { active.value = false; playing.value = false; held.value = false; YtService.stop() }
+    fun clear(ctx: Context) { active.value = false; playing.value = false; held.value = false; queue.value = emptyList(); YtService.stop() }
 }
 
 /** Keeps the page alive while you use other apps, with the phone's usual media controls. */
@@ -115,7 +136,7 @@ class YtService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "YouTube playback", NotificationManager.IMPORTANCE_LOW))
         fun act(icon: Int, name: String, a: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), name,
             PendingIntent.getService(this, a.hashCode(), Intent(this, YtService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)).build()
-        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(if (YtNow.held.value) "Paused in the background. Goes on when you open Mosaic" else YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
+        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(if (YtNow.held.value) "Paused in the background. Press play to go on" else YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
             .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).putExtra("openPlaying", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addAction(act(R.drawable.ic_n_prev, "Previous", PREV)).addAction(if (on) act(R.drawable.ic_n_pause, "Pause", PAUSE) else act(R.drawable.ic_n_play, "Play", PLAY))
             .addAction(act(R.drawable.ic_n_next, "Next", NEXT)).addAction(act(R.drawable.ic_n_close, "Close", CLOSE))
@@ -178,31 +199,47 @@ fun YtPlayingScreen() {
     // the page is asked once a second; the lyrics follow smoothly in between
     val now = remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) { while (true) { now.longValue = YtNow.pos.longValue + if (YtNow.playing.value) (android.os.SystemClock.elapsedRealtime() - YtNow.at).coerceIn(0, 3000) else 0; delay(100) } }
-    Column(Modifier.fillMaxSize().background(BW.bg)) {
-        Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconBtn(Icons.Rounded.KeyboardArrowDown, "Close", size = 30, onClick = back)
-            Sub("YouTube Music", Modifier.weight(1f).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally))
-            IconBtn(Icons.Rounded.MoreHoriz, "More") { Menu.show(null, listOf(
-                Triple(Icons.Rounded.Language, "Show in the YouTube tab") { UiMemory.tabs["music"] = "youtube"; HomeNav.goto.value = "music" },
-                Triple(Icons.Rounded.Close, "Stop YouTube Music") { back(); YtWeb.stop() })) }
+    LaunchedEffect(id) { while (true) { YtWeb.readQueue(); delay(3000) } }
+    val queue = YtNow.queue.value
+    val at = queue.indexOfFirst { it.now }.let { if (it >= 0) it else queue.indexOfFirst { q -> q.title == title } }
+    val next = queue.getOrNull(at + 1)
+    var showQueue by remember { mutableStateOf(false) }
+    val color by rememberPageColor(YtNow.art.value)
+    val website = { UiMemory.tabs["music"] = "youtube"; HomeNav.goto.value = "music" }
+    PlayerPage(color, showLyrics, back, picture = { Cover(YtNow.art.value) }, top = {
+        TwoWay(Icons.Rounded.MusicNote, "Cover", Icons.Rounded.Lyrics, "Lyrics", showLyrics) { showLyrics = it }
+        IconBtn(Icons.Rounded.MoreVert, "More") { Menu.show(null, listOf(
+            Triple(Icons.Rounded.Language, "Show in the YouTube tab", website),
+            Triple(Icons.Rounded.Lyrics, "Use my own .lrc lyrics file") { pick.launch(arrayOf("*/*")) },
+            Triple(Icons.Rounded.Close, "Stop YouTube Music") { back(); YtWeb.stop() })) }
+    }, middle = {
+        if (showLyrics) LyricsView(lyrics, loading, { now.longValue }, YtWeb::seek, { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxSize().padding(horizontal = 20.dp))
+        else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showLyrics = true } })
+    }, controls = {
+        BigTitle(title, website)
+        T(artist, Modifier.padding(top = 2.dp, bottom = 4.dp), 16, BW.fg.copy(alpha = 0.7f))
+        LiveLyric(if (showLyrics) null else lyrics, { now.longValue }) { showLyrics = true }
+        Pills(Modifier.padding(top = 8.dp, bottom = 6.dp)) {
+            YtNow.views.value?.let { PillBtn(Icons.Rounded.PlayArrow, "Views", it) }
+            VotePill(YtNow.likes.value, YtNow.mine.value, { YtWeb.like(true) }, { YtWeb.like(false) })
+            PillBtn(Icons.Rounded.Lyrics, "Lyrics", "Lyrics") { showLyrics = !showLyrics }
         }
-        if (showLyrics) LyricsView(lyrics, loading, { now.longValue }, YtWeb::seek, { pick.launch(arrayOf("*/*")) }, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp))
-        else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Pic(YtNow.art.value, Modifier.size(minOf(maxWidth, maxHeight)).tap { showLyrics = true }) }
-        Column(Modifier.padding(horizontal = 24.dp)) {
-            LiveLyric(if (showLyrics) null else lyrics, { now.longValue }) { showLyrics = true }
-            T(YtNow.title.value, Modifier.padding(top = 10.dp), 21, bold = true, max = 2)
-            T(YtNow.artist.value, Modifier.padding(vertical = 4.dp), 16, BW.dim)
-            Spacer(Modifier.height(6.dp))
-            SeekBar(now, YtNow.dur, onSeek = YtWeb::seek)
-            TimeRow(now, YtNow.dur, "YouTube")
-            Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
-                IconBtn(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(56.dp), size = 40) { YtWeb.previous() }
-                Box(Modifier.size(72.dp).tap { YtWeb.toggle() }.clip(CircleShape).background(BW.fg), contentAlignment = Alignment.Center) {
-                    Icon(if (YtNow.playing.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause", tint = BW.bg, modifier = Modifier.size(40.dp)) }
-                IconBtn(Icons.Rounded.SkipNext, "Next", Modifier.size(56.dp), size = 40) { YtWeb.next() }
+        SeekBar(now, YtNow.dur, off = BW.fg.copy(alpha = 0.25f), onSeek = YtWeb::seek)
+        TimeRow(now, YtNow.dur, "YouTube")
+        BigControls(YtNow.playing.value, YtWeb::toggle, YtWeb::previous, YtWeb::next,
+            { IconBtn(Icons.Rounded.Shuffle, "Shuffle", size = 26) { YtWeb.shuffle(); toast(ctx, "Next songs shuffled") } },
+            { IconBtn(if (YtNow.repeat.value == "ONE") Icons.Rounded.RepeatOne else Icons.Rounded.Repeat, "Repeat", size = 26,
+                tint = if (YtNow.repeat.value == "ONE" || YtNow.repeat.value == "ALL") BW.fg else BW.fg.copy(alpha = 0.5f)) { YtWeb.repeat() } })
+        NextUp(next?.title, next?.artist, next?.art) { showQueue = true }
+    })
+    Sheet(showQueue, { showQueue = false }) {
+        T("Next", size = 20, bold = true)
+        Sub(if (queue.isEmpty()) "YouTube has no list for this song" else "From YouTube Music. Tap a song to play it", Modifier.padding(bottom = 6.dp))
+        val list = rememberLazyListState(at.coerceAtLeast(0))
+        LazyColumn(Modifier.weight(1f, false), list) {
+            itemsIndexed(queue) { i, q ->
+                Item(q.title, q.artist, bold = i == at, lead = { Pic(q.art, Modifier.size(44.dp)) }, tail = { if (i == at) Sub("Playing") }) { if (i != at) YtWeb.playFrom(i, q.title) }
             }
-            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { IconBtn(Icons.Rounded.Lyrics, "Lyrics", tint = if (showLyrics) BW.fg else BW.dim) { showLyrics = !showLyrics } }
         }
     }
 }

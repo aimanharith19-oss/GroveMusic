@@ -196,7 +196,8 @@ object YtWeb {
     private const val READ = "(function(){var v=document.querySelector('video');if(!v||!v.duration)return null;var b=document.querySelector('ytmusic-player-bar');" +
         "var p=document.getElementById('movie_player'),d={};try{d=p.getVideoData()||{}}catch(e){}" +
         "var q=function(s){var e=b&&b.querySelector(s);return e?e.textContent.trim():''};var i=b&&(b.querySelector('img.image')||b.querySelector('img'));" +
-        "return {t:q('.title')||d.title||'',a:q('.byline')||d.author||'',i:(i&&i.src)||'',v:d.video_id||'',on:!v.paused&&!v.ended,p:v.currentTime,d:isFinite(v.duration)?v.duration:0}})()"
+        "return {t:q('.title')||d.title||'',a:q('.byline')||d.author||'',i:(i&&i.src)||'',v:d.video_id||'',on:!v.paused&&!v.ended,p:v.currentTime,d:isFinite(v.duration)?v.duration:0," +
+        "b:q('.byline'),r:(b&&b.getAttribute('repeat-mode'))||'',l:(function(){var e=b&&b.querySelector('ytmusic-like-button-renderer');return (e&&e.getAttribute('like-status'))||''})()}})()"
     private val look: Runnable = Runnable {
         val v = view ?: return@Runnable
         soon(5000) // looks again even if the page doesn't answer this time
@@ -205,6 +206,7 @@ object YtWeb {
             if (r != null && r != "null") try {
                 val o = org.json.JSONObject(r)
                 val pic = o.optString("i").takeIf { it.startsWith("https") }?.replace(Regex("=w\\d+-h\\d+"), "=w544-h544") ?: o.optString("v").takeIf { it.isNotEmpty() }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
+                YtNow.extra(o.optString("b"), o.optString("l"), o.optString("r"))
                 if (o.optString("t").isNotEmpty()) YtNow.set(v.context.applicationContext, o.optString("t"), o.optString("a").split("•").first().trim(), pic, o.optBoolean("on"),
                     (o.optDouble("p", 0.0) * 1000).toLong(), (o.optDouble("d", 0.0) * 1000).toLong())
             } catch (e: org.json.JSONException) { Log.w("Mosaic", "couldn't read what YouTube plays", e) }
@@ -228,6 +230,31 @@ object YtWeb {
     fun toggle() = if (YtNow.playing.value) pause() else play()
     fun next() = js("(function(){var b=document.querySelector('ytmusic-player-bar .next-button');if(b)b.click()})()")
     fun previous() = js("(function(){var b=document.querySelector('ytmusic-player-bar .previous-button');if(b)b.click()})()")
+    private fun bar(sel: String) = js("(function(){var b=document.querySelector('ytmusic-player-bar');b=b&&b.querySelector('$sel');if(b)(b.querySelector('button')||b).click()})()")
+    fun shuffle() = bar(".shuffle")
+    fun repeat() = bar(".repeat")
+    /** thumbs up or down, as the website's own buttons do (it asks you to sign in when you aren't) */
+    fun like(up: Boolean) = bar(if (up) "ytmusic-like-button-renderer .like" else "ytmusic-like-button-renderer .dislike")
+    // the website's own "up next" list: rows can be wrapped, and carry their video in .data
+    private const val ROWS = "var rows=[],seen=[];document.querySelectorAll('ytmusic-player-queue #contents>*,ytmusic-player-queue #automix-contents>*').forEach(function(e){" +
+        "var i=e.matches('ytmusic-player-queue-item')?e:(e.querySelector('#primary-renderer ytmusic-player-queue-item')||e.querySelector('ytmusic-player-queue-item'));if(i&&seen.indexOf(i)<0){seen.push(i);rows.push(i)}});" +
+        "var tx=function(i,s){var e=i.querySelector(s);return e?e.textContent.trim():''};"
+    /** reads what the website plays next into [YtNow.queue] */
+    fun readQueue() {
+        val v = view ?: return
+        v.evaluateJavascript("(function(){$ROWS return rows.slice(0,200).map(function(i){var d=i.data||{};return {t:tx(i,'.song-title'),a:tx(i,'.byline'),v:d.videoId||''," +
+            "n:i.hasAttribute('selected')||['playing','paused','loading'].indexOf(i.getAttribute('play-button-state'))>=0}})})()") { r ->
+            if (v !== view || r == null || r == "null") return@evaluateJavascript
+            try {
+                val a = org.json.JSONArray(r)
+                val l = (0 until a.length()).map { a.getJSONObject(it) }.map { o -> YtNext(o.optString("t"), o.optString("a").split("•").first().trim(),
+                    o.optString("v").takeIf { it.isNotEmpty() }?.let { "https://i.ytimg.com/vi/$it/mqdefault.jpg" }, o.optBoolean("n")) }.filter { it.title.isNotEmpty() }
+                if (l != YtNow.queue.value) YtNow.queue.value = l
+            } catch (e: org.json.JSONException) { Log.w("Mosaic", "couldn't read YouTube's next songs", e) }
+        }
+    }
+    fun playFrom(i: Int, t: String) { val name = org.json.JSONObject.quote(t)
+        js("(function(){$ROWS rows=rows.filter(function(i){return tx(i,'.song-title')});var i=rows[$i];if(!i||tx(i,'.song-title')!=$name)i=rows.filter(function(r){return tx(r,'.song-title')==$name})[0];if(i)(i.querySelector('ytmusic-play-button-renderer')||i).click()})()") }
     fun seek(ms: Long) { YtNow.pos.longValue = ms; js("(function(){var v=document.querySelector('video');if(v)v.currentTime=${ms / 1000.0}})()") }
     /** stop playing and put the controls away; the page itself stays */
     fun stop() { pause(); view?.let { YtNow.clear(it.context.applicationContext) } }
