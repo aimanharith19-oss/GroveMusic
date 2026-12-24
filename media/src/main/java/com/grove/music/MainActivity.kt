@@ -22,6 +22,8 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(this)
         BW.init(this)
         GroveFolders.ensure(this)
+        // made before the first page is drawn: made by another thread while drawing, reading them crashed the app at start
+        vm.playlists.lists.value.size; TvPick.version.intValue; MvPick.version.intValue
         VideoNow.stay = { floatUpdate(false) }
         setContent {
             androidx.compose.runtime.LaunchedEffect(VideoNow.audio.value, VideoNow.picture.value, VideoNow.playing.value, VideoNow.ratio.floatValue) { floatUpdate() }
