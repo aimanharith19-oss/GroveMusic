@@ -123,13 +123,13 @@ object YtWeb {
     private fun style(v: WebView, id: String, css: String) = v.evaluateJavascript("(function(){var s=document.getElementById('$id');if(!s){s=document.createElement('style');s.id='$id';" +
         "var r=document.head||document.documentElement;if(!r)return;r.appendChild(s)}s.textContent=${org.json.JSONObject.quote(css)}})()", null)
 
-    /** Bastion's rules for the page, then Mosaic's black */
+    /** Mosaic's black, and Bastion's scripts against ads (its long list of things to hide has nothing for this site, so it's left out) */
     private fun dress(v: WebView) {
         style(v, "mosaic-look", CSS)
         val h = page ?: return; val c = v.context.applicationContext
         Thread {
             val b = AdGuard.page(c, h) ?: return@Thread
-            v.post { if (v === view && page == h && !AdGuard.off) { b.getString("js")?.let { v.evaluateJavascript(it, null) }; b.getString("css")?.let { style(v, "bastion", it) } } }
+            v.post { if (v === view && page == h && !AdGuard.off) { b.getString("js")?.let { v.evaluateJavascript(it, null) }; } }
         }.start()
     }
 
