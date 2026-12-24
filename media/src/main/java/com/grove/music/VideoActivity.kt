@@ -19,7 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.awaitVerticalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -840,7 +840,6 @@ class VideoActivity : ComponentActivity() {
             preview?.let { p -> frame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { p.at(t) } ?: frame }
         }
         LaunchedEffect(show, playing, scrub) { if (show && playing && scrub == null) { delay(3500); show = false } }
-        val swipeMini = true // swipe down always shrinks to picture-in-picture (like YouTube)
         var downY by remember { mutableFloatStateOf(0f) }
         // never leave the player shrunk after a swipe-down → PiP → back
         LaunchedEffect(inPip.value) { downY = 0f }
@@ -864,17 +863,33 @@ class VideoActivity : ComponentActivity() {
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
         val f = (downY / screenH).coerceIn(0f, 1f)
         val scope = rememberCoroutineScope()
-        Column(Modifier.fillMaxSize().pointerInput(swipeMini) {
-            if (!swipeMini) return@pointerInput
-            // swipe down = GroveMedia's own mini player, like YouTube. Measured here, outside the moving layer,
-            // so the drag follows your finger; a scroll in the episode list wins over it.
-            detectVerticalDragGestures(onDragEnd = {
-                val go = downY > screenH * 0.12f
-                if (go) toMini()
-                else scope.launch {
-                    androidx.compose.animation.core.animate(downY, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 600f)) { v, _ -> downY = v }
+        Column(Modifier.fillMaxSize().pointerInput(Unit) {
+            // swipe down = the mini player. Measured here, outside the moving layer, from where the finger went down to where it is:
+            // a busy moment (video starting) or another control taking a touch no longer loses the swipe. A list scroll wins over it.
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                val speed = androidx.compose.ui.input.pointer.util.VelocityTracker()
+                speed.addPosition(down.uptimeMillis, down.position)
+                val first = awaitVerticalTouchSlopOrCancellation(down.id) { c, _ -> if (c.position.y > down.position.y) c.consume() } ?: return@awaitEachGesture
+                var moved = first.position.y - down.position.y
+                downY = moved.coerceAtLeast(0f)
+                speed.addPosition(first.uptimeMillis, first.position)
+                while (true) {
+                    val ev = awaitPointerEvent()
+                    if (ev.changes.count { it.pressed } > 1) { moved = 0f; break } // a second finger: pinching, not swiping
+                    val c = ev.changes.firstOrNull { it.id == down.id } ?: break
+                    moved = c.position.y - down.position.y
+                    downY = moved.coerceAtLeast(0f)
+                    speed.addPosition(c.uptimeMillis, c.position)
+                    c.consume()
+                    if (!c.pressed) break
                 }
-            }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
+                val fast = speed.calculateVelocity().y
+                if (moved > screenH * 0.12f || (moved > 60f && fast > 1500f)) toMini()
+                else { android.util.Log.i("Mosaic", "swipe down let go: $moved px, $fast px/s"); scope.launch {
+                    androidx.compose.animation.core.animate(downY, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 600f)) { v, _ -> downY = v }
+                } }
+            }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
         Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBarsIgnoringVisibility).only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black)
             .onGloballyPositioned { c ->
