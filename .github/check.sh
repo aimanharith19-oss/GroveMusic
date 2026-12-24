@@ -41,54 +41,17 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-pip install -q websocket-client; curl -sL -o b.apk https://github.com/aimanharith19-oss/GroveGuard/raw/dcfdc4d/apk/Bastion-4.0.2.apk; ls -l b.apk; adb install -r -g b.apk
-adb shell monkey -p org.grove.guard -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 60; shot 01-bastion
-start 4; tab music 5; t YouTube 0 20; shot 02-first; adb shell uptime
-cat > ev.py <<'PY'
-import json,urllib.request,websocket,sys,time
-t=[x for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json')) if x['type']=='page'][-1]
-print('page',t['url'])
-w=websocket.create_connection(t['webSocketDebuggerUrl'],suppress_origin=True); w.settimeout(25)
-def c(i,m,p={}): w.send(json.dumps({'id':i,'method':m,'params':p}))
-c(1,'Runtime.enable'); c(2,'Log.enable'); c(3,'Network.enable'); c(4,'Page.reload')
-url={}; bad=[]; ex=[]; n=0; end=time.time()+25
-try:
-  while time.time()<end:
-    r=json.loads(w.recv()); m=r.get('method'); p=r.get('params',{})
-    if m=='Network.requestWillBeSent': url[p['requestId']]=p['request']['url'][:150]; n+=1
-    if m=='Network.responseReceived' and (p['response'].get('mimeType')=='text/plain' or p['response']['status']>=400): bad.append((p['type'],p['response']['status'],url.get(p['requestId'])))
-    if m=='Network.loadingFailed': bad.append(('fail',p.get('errorText'),url.get(p['requestId'])))
-    if m=='Runtime.exceptionThrown': ex.append(json.dumps(p['exceptionDetails'])[:500])
-    if m=='Log.entryAdded': ex.append(json.dumps(p['entry'])[:300])
-except Exception as e: print('ended',repr(e))
-print('requests',n)
-for b in bad[:40]: print('blocked',b)
-for b in ex[:15]: print('problem',b)
-w.settimeout(10)
-try:
-  c(9,'Runtime.evaluate',{'expression':'document.readyState+" "+document.body.innerText.length+" "+document.querySelectorAll("*").length','returnByValue':True})
-  while True:
-    r=json.loads(w.recv())
-    if r.get('id')==9: print('state',r.get('result')); break
-except Exception as e: print('page does not answer',repr(e))
-PY
-look() { adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); python3 ev.py 2>&1 | cut -c1-600; }
-cat > vis.py <<'PY'
-import json,urllib.request,websocket
-t=[x for x in json.load(urllib.request.urlopen('http://127.0.0.1:9333/json')) if x['type']=='page'][-1]
-w=websocket.create_connection(t['webSocketDebuggerUrl'],suppress_origin=True); w.settimeout(20)
-w.send(json.dumps({'id':1,'method':'Runtime.evaluate','params':{'returnByValue':True,'expression':"""(function(){var b=document.querySelector('ytmusic-browse-response'),c=document.querySelector('ytmusic-carousel-shelf-renderer'),x=c&&c.getBoundingClientRect(),o=[];for(var e=c;e;e=e.parentElement){var g=getComputedStyle(e),q=e.getBoundingClientRect();if(q.height<60||g.display=='none'||g.visibility!='visible'||g.opacity=='0')o.push(e.tagName+'#'+e.id+' '+Math.round(q.height)+' '+g.display+' '+g.overflow)}
-return JSON.stringify({all:document.querySelectorAll('*').length,js:!!window.__ggsl,y:x&&Math.round(x.top),h:x&&Math.round(x.height),bad:o})})()"""}}))
-while True:
-    r=json.loads(w.recv())
-    if r.get('id')==1: print('VIS',r['result'].get('result',{}).get('value')); break
-PY
-for i in 0 1 2 3 4 5 6 7 8 9; do
-adb shell pm clear $P >/dev/null; for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_IMAGES POST_NOTIFICATIONS; do adb shell pm grant $P android.permission.$p; done
-start 6; tab music 4; t YouTube 0 22; shot 1$i-fresh; adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); echo "ROUND $i"; python3 vis.py 2>&1 | tail -1; done
-adb shell pm enable org.grove.guard >/dev/null; sleep 3; adb shell monkey -p org.grove.guard -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 6
-adb shell am force-stop $P; start 5; tab music 3; adb shell kill -STOP $(adb shell pidof org.grove.guard); t YouTube 0 22; shot 20-asleep; echo "ROUND asleep"; adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r'); python3 vis.py | tail -1
-adb shell am force-stop org.grove.guard; sleep 8; echo "alive after Bastion closed: $(adb shell pidof $P)"; shot 21-closed
+pip install -q websocket-client; tab music 5; t YouTube 0 25; shot 01-youtube
+adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
+yt() { echo "$2: $(python3 .github/yt.py $1 2>&1 | tail -1)"; }
+echo 'var v=document.querySelector("video");JSON.stringify([v.paused,v.currentTime,document.visibilityState,window.__ev])' > where.js
+yt .github/fake.js start; sleep 4; yt where.js playing; shot 02-playing
+t Songs 0 6; yt where.js "songs tab"; shot 03-songs; tab videos 5; yt where.js "videos page"; tab music 3; t YouTube 0 4; yt where.js "youtube again"; shot 04-youtube-again
+t "Yesterday" 0 14; shot 05-player; t "Lyrics" 0 5; shot 06-lyrics; sleep 5; shot 07-lyrics-later; back; sleep 2; shot 08-back
+adb shell input keyevent 3; sleep 12; yt where.js "home 12s"; adb shell cmd statusbar expand-notifications; sleep 3; shot 09-notification; adb shell cmd statusbar collapse; sleep 20; yt where.js "home 35s"
+start 6; yt where.js "returned"; shot 10-returned; adb shell input swipe 540 1700 540 700 300; sleep 3; shot 11-scrolled; adb shell input tap 440 560; sleep 3; shot 12-tapped
+tab photos 3; adb shell input keyevent 3; sleep 6; yt where.js "home from photos"; start 5; yt where.js "returned to photos"; tab music 4; shot 13-music
+t Artists 0 2; shot 14-artists; t YouTube 0 3; shot 15-youtube
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

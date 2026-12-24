@@ -23,7 +23,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,9 +45,14 @@ object YtNow {
     val art = mutableStateOf<String?>(null)
     val playing = mutableStateOf(false)
     val pos = mutableLongStateOf(0L)
+    /** when [pos] was read, so lyrics can follow in between */
+    var at = 0L
+    /** the site itself stopped the song because Mosaic was left */
+    val held = mutableStateOf(false)
     val dur = mutableLongStateOf(0L)
 
     fun set(ctx: Context, t: String, a: String, pic: String?, on: Boolean, p: Long, d: Long) {
+        at = android.os.SystemClock.elapsedRealtime(); if (on) held.value = false
         val began = on && !playing.value
         val changed = t != title.value || a != artist.value || pic != art.value || on != playing.value || d != dur.longValue || kotlin.math.abs(p - pos.longValue) > 4000
         title.value = t; artist.value = a; art.value = pic; playing.value = on; pos.longValue = p; dur.longValue = d
@@ -53,7 +63,7 @@ object YtNow {
         if (active.value && changed) YtService.update(ctx)
     }
     /** something else plays now, or the page was closed */
-    fun clear(ctx: Context) { active.value = false; playing.value = false; YtService.stop() }
+    fun clear(ctx: Context) { active.value = false; playing.value = false; held.value = false; YtService.stop() }
 }
 
 /** Keeps the page alive while you use other apps, with the phone's usual media controls. */
@@ -105,7 +115,7 @@ class YtService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "YouTube playback", NotificationManager.IMPORTANCE_LOW))
         fun act(icon: Int, name: String, a: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), name,
             PendingIntent.getService(this, a.hashCode(), Intent(this, YtService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)).build()
-        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
+        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(if (YtNow.held.value) "Paused by YouTube. It goes on when you open Mosaic" else YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
             .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).putExtra("openPlaying", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addAction(act(R.drawable.ic_n_prev, "Previous", PREV)).addAction(if (on) act(R.drawable.ic_n_pause, "Pause", PAUSE) else act(R.drawable.ic_n_play, "Play", PLAY))
             .addAction(act(R.drawable.ic_n_next, "Next", NEXT)).addAction(act(R.drawable.ic_n_close, "Close", CLOSE))
@@ -139,10 +149,35 @@ fun YtBar(onOpen: () -> Unit) {
     }
 }
 
+/** "Song (Official Video) [4K]" → "Song", for finding lyrics */
+private fun plainTitle(t: String) = t.replace(Regex("""\s*[(\[][^)\]]*(official|video|audio|lyric|visuali[sz]er|remaster|4k|hd|mv|m/v)[^)\]]*[)\]]""", RegexOption.IGNORE_CASE), "").trim().ifEmpty { t }
+
 /** Mosaic's own Now playing page for YouTube Music */
 @Composable
 fun YtPlayingScreen() {
     val back = LocalBack.current
+    val ctx = LocalContext.current
+    val title = YtNow.title.value; val artist = YtNow.artist.value
+    val id = "yt:$artist - $title"
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var reload by remember { mutableIntStateOf(0) }
+    var lyrics by remember(id) { mutableStateOf<Lyrics?>(null) }
+    var loading by remember(id) { mutableStateOf(true) }
+    LaunchedEffect(id, reload) {
+        loading = true
+        var n = 0; while (YtNow.dur.longValue <= 0 && n++ < 20) delay(200) // the length helps to find the right version
+        lyrics = LyricsRepository.load(ctx, TrackKey(id, null, null, plainTitle(title), artist, null, YtNow.dur.longValue, plainTitle(title)))
+        loading = false
+    }
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            try { ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) } catch (e: SecurityException) { Log.w("Mosaic", "lyrics file permission", e) }
+            Prefs(ctx).setLyricsFor(id, uri.toString()); reload++
+        }
+    }
+    // the page is asked once a second; the lyrics follow smoothly in between
+    val now = remember { mutableLongStateOf(0L) }
+    LaunchedEffect(Unit) { while (true) { now.longValue = YtNow.pos.longValue + if (YtNow.playing.value) (android.os.SystemClock.elapsedRealtime() - YtNow.at).coerceIn(0, 3000) else 0; delay(100) } }
     Column(Modifier.fillMaxSize().background(BW.bg)) {
         Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             IconBtn(Icons.Rounded.KeyboardArrowDown, "Close", size = 30, onClick = back)
@@ -151,21 +186,23 @@ fun YtPlayingScreen() {
                 Triple(Icons.Rounded.Language, "Show in the YouTube tab") { UiMemory.tabs["music"] = "youtube"; HomeNav.goto.value = "music" },
                 Triple(Icons.Rounded.Close, "Stop YouTube Music") { back(); YtWeb.stop() })) }
         }
-        BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
-            Pic(YtNow.art.value, Modifier.size(minOf(maxWidth, maxHeight))) }
+        if (showLyrics) LyricsView(lyrics, loading, { now.longValue }, YtWeb::seek, { pick.launch(arrayOf("*/*")) }, Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp))
+        else BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {
+            Pic(YtNow.art.value, Modifier.size(minOf(maxWidth, maxHeight)).tap { showLyrics = true }) }
         Column(Modifier.padding(horizontal = 24.dp)) {
+            LiveLyric(if (showLyrics) null else lyrics, { now.longValue }) { showLyrics = true }
             T(YtNow.title.value, Modifier.padding(top = 10.dp), 21, bold = true, max = 2)
             T(YtNow.artist.value, Modifier.padding(vertical = 4.dp), 16, BW.dim)
             Spacer(Modifier.height(6.dp))
-            SeekBar(YtNow.pos, YtNow.dur, onSeek = YtWeb::seek)
-            TimeRow(YtNow.pos, YtNow.dur, "YouTube")
+            SeekBar(now, YtNow.dur, onSeek = YtWeb::seek)
+            TimeRow(now, YtNow.dur, "YouTube")
             Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
                 IconBtn(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(56.dp), size = 40) { YtWeb.previous() }
                 Box(Modifier.size(72.dp).tap { YtWeb.toggle() }.clip(CircleShape).background(BW.fg), contentAlignment = Alignment.Center) {
                     Icon(if (YtNow.playing.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause", tint = BW.bg, modifier = Modifier.size(40.dp)) }
                 IconBtn(Icons.Rounded.SkipNext, "Next", Modifier.size(56.dp), size = 40) { YtWeb.next() }
             }
-            Spacer(Modifier.height(24.dp))
+            Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) { IconBtn(Icons.Rounded.Lyrics, "Lyrics", tint = if (showLyrics) BW.fg else BW.dim) { showLyrics = !showLyrics } }
         }
     }
 }

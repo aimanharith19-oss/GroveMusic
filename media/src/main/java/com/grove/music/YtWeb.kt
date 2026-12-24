@@ -30,6 +30,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +42,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.ByteArrayInputStream
@@ -114,6 +124,10 @@ object YtWeb {
         }
     }
     val canBack = mutableStateOf(false)
+    /** the YouTube tab was opened once: from then on the page stays in Mosaic's window */
+    val wanted = mutableStateOf(false)
+    /** where the YouTube tab is on screen, null while another page is shown */
+    val slot = mutableStateOf<androidx.compose.ui.geometry.Rect?>(null)
     @Volatile private var page: String? = null
 
     private const val CSS = "html,body,ytmusic-app,#nav-bar-background,ytmusic-player-bar,#player-bar-background{background-color:#000!important}" +
@@ -144,6 +158,7 @@ object YtWeb {
             setBackgroundColor(android.graphics.Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) // it keeps running while music plays
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() { override fun onProgressChanged(v: WebView, p: Int) { YtWeb.progress.intValue = p } }
             webViewClient = object : WebViewClient() {
@@ -183,6 +198,7 @@ object YtWeb {
         "return {t:q('.title')||d.title||'',a:q('.byline')||d.author||'',i:(i&&i.src)||'',v:d.video_id||'',on:!v.paused&&!v.ended,p:v.currentTime,d:isFinite(v.duration)?v.duration:0}})()"
     private val look: Runnable = Runnable {
         val v = view ?: return@Runnable
+        soon(5000) // looks again even if the page doesn't answer this time
         v.evaluateJavascript(READ) { r ->
             if (v !== view) return@evaluateJavascript
             if (r != null && r != "null") try {
@@ -192,14 +208,22 @@ object YtWeb {
                     (o.optDouble("p", 0.0) * 1000).toLong(), (o.optDouble("d", 0.0) * 1000).toLong())
             } catch (e: org.json.JSONException) { Log.w("Mosaic", "couldn't read what YouTube plays", e) }
             // nothing plays and Mosaic isn't on screen: no more looking (saves battery)
-            if (YtNow.playing.value || VideoNow.under.get() > 0) soon(if (YtNow.playing.value) 1000 else 1500)
+            val away = VideoNow.under.get() == 0
+            if (YtNow.playing.value) stay = true
+            else if (away && stay && YtNow.active.value && !YtNow.held.value) {
+                Log.i("Mosaic", "YouTube Music stopped the song after leaving Mosaic"); YtNow.held.value = true; YtService.update(v.context.applicationContext) }
+            if (YtNow.playing.value || !away) soon(if (YtNow.playing.value) 1000 else 1500) else main.removeCallbacks(look)
         }
     }
     private fun soon(ms: Long) { main.removeCallbacks(look); main.postDelayed(look, ms) }
+    /** it should be playing: nobody pressed pause */
+    private var stay = false
     fun watch() { if (view != null) soon(300) }
+    /** back in Mosaic: a song that the site stopped when you left goes on */
+    fun shown() { if (view == null) return; if (YtNow.held.value) { YtNow.held.value = false; play() } else watch() }
     private fun js(s: String) { view?.evaluateJavascript(s, null); soon(250) }
-    fun play() = js("(function(){var v=document.querySelector('video');if(v)v.play()})()")
-    fun pause() { if (view != null) js("(function(){var v=document.querySelector('video');if(v)v.pause()})()") }
+    fun play() { stay = true; YtNow.held.value = false; js("(function(){var v=document.querySelector('video');if(v)v.play()})()") }
+    fun pause() { stay = false; if (view != null) js("(function(){var v=document.querySelector('video');if(v)v.pause()})()") }
     fun toggle() = if (YtNow.playing.value) pause() else play()
     fun next() = js("(function(){var b=document.querySelector('ytmusic-player-bar .next-button');if(b)b.click()})()")
     fun previous() = js("(function(){var b=document.querySelector('ytmusic-player-bar .previous-button');if(b)b.click()})()")
@@ -218,19 +242,42 @@ object YtWeb {
     fun close() { main.removeCallbacks(look); view?.let { YtNow.clear(it.context.applicationContext); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; view = null; canBack.value = false }
 }
 
+/** The YouTube tab: only its place on the page. The website itself lies over it ([YtHost]) and is never taken out of the window. */
 @Composable
 fun YoutubeTab() {
-    val ctx = LocalContext.current
     BackHandler(YtWeb.canBack.value) { YtWeb.back() }
-    // clipped: the website draws over its edges otherwise, and cut the tab names in half
-    Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
-        if (!YtWeb.failed.value || YtWeb.alive()) key(YtWeb.made.intValue) { AndroidView({ YtWeb.get(ctx) }, Modifier.fillMaxSize()) }
+    LaunchedEffect(Unit) { YtWeb.wanted.value = true }
+    DisposableEffect(Unit) { onDispose { YtWeb.slot.value = null } }
+    Column(Modifier.fillMaxSize().background(Color.Black)) {
         val p = YtWeb.progress.intValue
-        if (p in 1..99) Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(BW.fg))
-        if (YtWeb.failed.value) Column(Modifier.fillMaxSize().background(BW.bg).padding(horizontal = Edge), Arrangement.Center, Alignment.CenterHorizontally) {
-            T("Couldn't open YouTube Music", size = 17, bold = true); Sub(YtWeb.why.value.ifBlank { "Check your internet connection" }, Modifier.padding(top = 4.dp, bottom = 16.dp), max = 4)
-            Btn("Try again", icon = Icons.Rounded.Refresh) { AdGuard.off = false; YtWeb.reload() }
-            if (!AdGuard.off) Btn("Open without Bastion", Modifier.padding(top = 10.dp), main = false) { AdGuard.off = true; YtWeb.reload() }
+        Box(Modifier.fillMaxWidth().height(2.dp)) { if (p in 1..99) Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(BW.fg)) }
+        Box(Modifier.fillMaxSize().onGloballyPositioned { YtWeb.slot.value = it.boundsInRoot() }) {
+            if (YtWeb.failed.value) Column(Modifier.fillMaxSize().background(BW.bg).padding(horizontal = Edge), Arrangement.Center, Alignment.CenterHorizontally) {
+                T("Couldn't open YouTube Music", size = 17, bold = true); Sub(YtWeb.why.value.ifBlank { "Check your internet connection" }, Modifier.padding(top = 4.dp, bottom = 16.dp), max = 4)
+                Btn("Try again", icon = Icons.Rounded.Refresh) { AdGuard.off = false; YtWeb.reload() }
+                if (!AdGuard.off) Btn("Open without Bastion", Modifier.padding(top = 10.dp), main = false) { AdGuard.off = true; YtWeb.reload() }
+            }
         }
+    }
+}
+
+/**
+ * The website, part of Mosaic's window all the time: over the YouTube tab while that is open ([here]), beside the screen otherwise.
+ * Taking it out of the window on every tab change made the web engine treat it as closed: the song stopped and the page hung.
+ */
+@Composable
+fun YtHost(here: Boolean) {
+    if (!YtWeb.wanted.value) return
+    val ctx = LocalContext.current
+    val slot = YtWeb.slot.value
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    if (slot != null && slot.width >= 1f && slot.height >= 1f) IntSize(slot.width.toInt(), slot.height.toInt()).let { if (size != it) size = it }
+    if (size == IntSize.Zero || YtWeb.failed.value && !YtWeb.alive()) return
+    val show = here && slot != null && !YtWeb.failed.value
+    key(YtWeb.made.intValue) {
+        AndroidView({ YtWeb.get(ctx) }, Modifier.layout { m, _ ->
+            val p = m.measure(Constraints.fixed(size.width, size.height))
+            layout(p.width, p.height) { if (show) p.place(slot!!.left.toInt(), slot.top.toInt()) else p.place(20_000, 0) }
+        }.clipToBounds())
     }
 }

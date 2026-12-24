@@ -237,7 +237,7 @@ fun LikeButton(store: PlaylistStore, songId: Long) {
 
 /** The line being sung right now; tap for all the lyrics. */
 @Composable
-private fun LiveLyric(lyrics: Lyrics?, pos: () -> Long, onOpen: () -> Unit) {
+fun LiveLyric(lyrics: Lyrics?, pos: () -> Long, onOpen: () -> Unit) {
     if (lyrics == null || !lyrics.synced || lyrics.lines.isEmpty()) return
     val cur by remember(lyrics) { derivedStateOf { lyrics.lines.indexOfLast { it.time <= pos() + 150 } } }
     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).tap(onOpen), contentAlignment = Alignment.Center) {

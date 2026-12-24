@@ -224,6 +224,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                         }
                     }
                 }
+                YtHost(top == Screen.Home && page == "music")
                 Sheet(addTarget != null, { addTarget = null }) { AddToPlaylist(vm, addTarget ?: emptyList()) { addTarget = null } }
                 PeekOverlay()
                 MenuHost()

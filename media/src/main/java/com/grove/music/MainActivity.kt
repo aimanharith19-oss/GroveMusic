@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) VideoNow.send(this, VideoActivity.ACT_STOP)
     }
 
-    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet(); YtWeb.watch() }
+    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet(); YtWeb.shown() }
 
     override fun onStop() {
         super.onStop()
