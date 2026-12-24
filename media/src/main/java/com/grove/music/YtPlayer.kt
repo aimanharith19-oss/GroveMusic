@@ -47,7 +47,7 @@ object YtNow {
     val pos = mutableLongStateOf(0L)
     /** when [pos] was read, so lyrics can follow in between */
     var at = 0L
-    /** the site itself stopped the song because Mosaic was left */
+    /** the song was paused (by the web engine or the site) because Mosaic was left */
     val held = mutableStateOf(false)
     val dur = mutableLongStateOf(0L)
 
@@ -115,7 +115,7 @@ class YtService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "YouTube playback", NotificationManager.IMPORTANCE_LOW))
         fun act(icon: Int, name: String, a: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), name,
             PendingIntent.getService(this, a.hashCode(), Intent(this, YtService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)).build()
-        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(if (YtNow.held.value) "Paused by YouTube. It goes on when you open Mosaic" else YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
+        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(if (YtNow.held.value) "Paused in the background. Goes on when you open Mosaic" else YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
             .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).putExtra("openPlaying", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addAction(act(R.drawable.ic_n_prev, "Previous", PREV)).addAction(if (on) act(R.drawable.ic_n_pause, "Pause", PAUSE) else act(R.drawable.ic_n_play, "Play", PLAY))
             .addAction(act(R.drawable.ic_n_next, "Next", NEXT)).addAction(act(R.drawable.ic_n_close, "Close", CLOSE))

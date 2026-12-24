@@ -212,7 +212,7 @@ object YtWeb {
             val away = VideoNow.under.get() == 0
             if (YtNow.playing.value) stay = true
             else if (away && stay && YtNow.active.value && !YtNow.held.value) {
-                Log.i("Mosaic", "YouTube Music stopped the song after leaving Mosaic"); YtNow.held.value = true; YtService.update(v.context.applicationContext) }
+                Log.i("Mosaic", "YouTube Music song was paused after leaving Mosaic"); YtNow.held.value = true; YtService.update(v.context.applicationContext) }
             if (YtNow.playing.value || !away) soon(if (YtNow.playing.value) 1000 else 1500) else main.removeCallbacks(look)
         }
     }
@@ -220,7 +220,7 @@ object YtWeb {
     /** it should be playing: nobody pressed pause */
     private var stay = false
     fun watch() { if (view != null) soon(300) }
-    /** back in Mosaic: a song that the site stopped when you left goes on */
+    /** back in Mosaic: a song that was paused because you left goes on */
     fun shown() { if (view == null) return; if (YtNow.held.value) { YtNow.held.value = false; play() } else watch() }
     private fun js(s: String) { view?.evaluateJavascript(s, null); soon(250) }
     fun play() { stay = true; YtNow.held.value = false; js("(function(){var v=document.querySelector('video');if(v)v.play()})()") }
