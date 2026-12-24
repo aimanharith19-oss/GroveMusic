@@ -173,7 +173,7 @@ object YtWeb {
                     return true
                 }
                 override fun onPageStarted(v: WebView, url: String?, i: Bitmap?) { failed.value = false; main.removeCallbacks(stuck); main.postDelayed(stuck, 20_000); page = Uri.parse(url.orEmpty()).host; dress(v) }
-                override fun onPageFinished(v: WebView, url: String?) { dress(v); watch(); CookieManager.getInstance().flush() }
+                override fun onPageFinished(v: WebView, url: String?) { dress(v); watch(); main.postDelayed({ readDial() }, 5000); main.postDelayed({ readDial() }, 15_000); CookieManager.getInstance().flush() }
                 override fun doUpdateVisitedHistory(v: WebView, url: String?, again: Boolean) { canBack.value = v.canGoBack() }
                 override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
                     if (r.isForMainFrame) { Log.w("Mosaic", "YouTube Music: ${e.description}"); main.removeCallbacks(stuck); why.value = e.description.toString(); failed.value = true } }
@@ -187,7 +187,7 @@ object YtWeb {
                     if (crashes.size >= 3) { why.value = if (d.didCrash()) "Android's web engine crashed. Updating Android System WebView in the Play Store may help" else "The phone is low on memory"; failed.value = true }
                     made.intValue++; return true }
             }
-            loadUrl(HOME)
+            loadUrl(first ?: HOME); first = null
         }
     }
 
@@ -203,6 +203,14 @@ object YtWeb {
         soon(5000) // looks again even if the page doesn't answer this time
         v.evaluateJavascript(READ) { r ->
             if (v !== view) return@evaluateJavascript
+            // a song chosen on Home is still loading: what the old page says doesn't count
+            val want = opening
+            if (want != null) {
+                val here = r != null && r.contains("\"v\":\"$want\"")
+                if (!here && android.os.SystemClock.elapsedRealtime() < openBy) { soon(700); return@evaluateJavascript }
+                opening = null
+                if (here && !r!!.contains("\"on\":true")) play()
+            }
             if (r != null && r != "null") try {
                 val o = org.json.JSONObject(r)
                 val pic = o.optString("i").takeIf { it.startsWith("https") }?.replace(Regex("=w\\d+-h\\d+"), "=w544-h544") ?: o.optString("v").takeIf { it.isNotEmpty() }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }
@@ -253,6 +261,38 @@ object YtWeb {
             } catch (e: org.json.JSONException) { Log.w("Mosaic", "couldn't read YouTube's next songs", e) }
         }
     }
+    /** the website's own speed dial (or "listen again" / "quick picks" when it has none), kept for Mosaic's Home */
+    fun readDial() {
+        val v = view ?: return
+        v.evaluateJavascript("""(function(){
+            var all=[].slice.call(document.querySelectorAll('ytmusic-section-list-renderer>#contents>*')),name=function(s){var h=s.querySelector('h2')||s.querySelector('.title');return h?h.textContent.trim():''};
+            var best=null;[/speed dial|dail (pantas|laju)|panggilan (pantas|laju)/i,/listen again|dengar (lagi|semula)/i,/quick picks|pilihan (pantas|cepat|segera)/i].some(function(w){best=all.filter(function(s){return w.test(name(s))})[0];return !!best});
+            if(!best)return null;
+            var find=function(o,k,d){if(!o||typeof o!='object'||d>12)return null;if(o[k])return o[k];for(var x in o){var y=find(o[x],k,d+1);if(y)return y}return null};
+            var out=[],had={};best.querySelectorAll('ytmusic-two-row-item-renderer,ytmusic-responsive-list-item-renderer,ytmusic-multi-row-list-item-renderer,ytmusic-speed-dial-item-renderer').forEach(function(e){
+                var d=e.data||{},n=d.navigationEndpoint||{},w=n.watchEndpoint,b=n.browseEndpoint,t=e.querySelector('.title'),u=e.querySelector('.subtitle,.secondary-flex-columns'),g=e.querySelector('img');
+                if(!w&&!b)w=(d.playlistItemData&&d.playlistItemData.videoId)?{videoId:d.playlistItemData.videoId}:find(d.overlay,'watchEndpoint',0);
+                var to=w&&w.videoId?'watch?v='+w.videoId+(w.playlistId?'&list='+w.playlistId:''):b&&b.browseId?'browse/'+b.browseId:null;
+                if(!to){var a=e.querySelector('a[href*="watch?v="],a[href*="playlist?list="]');if(a)to=(a.getAttribute('href')||'').replace(/^(https:..music.youtube.com)?.?\/?/,'')}
+                var p=find(d,'thumbnails',0),i=p&&p.length?p[p.length-1].url:(g&&g.src)||'';
+                if(!to||had[to]||!t)return;had[to]=1;out.push({t:t.textContent.trim(),a:u?u.textContent.trim().replace(/\s+/g,' '):'',i:i,to:to})});
+            return out.slice(0,27)})()""") { r ->
+            if (v !== view || r == null || r == "null" || r == "[]") return@evaluateJavascript
+            YtDial.save(v.context.applicationContext, r)
+        }
+    }
+    private var opening: String? = null
+    private var openBy = 0L
+    /** plays (or shows) something picked outside the website */
+    fun open(c: Context, d: YtDial) {
+        wanted.value = true; opening = if (d.plays) d.to.substringAfter("v=").substringBefore('&') else null; openBy = android.os.SystemClock.elapsedRealtime() + 25_000
+        if (d.plays) { YtNow.queue.value = emptyList(); YtNow.title.value = d.title; YtNow.artist.value = d.artist; YtNow.art.value = d.art; YtNow.pos.longValue = 0; YtNow.dur.longValue = 0; YtNow.playing.value = false; YtNow.active.value = true
+            PlaybackService.pauseMusic(); VideoNow.send(c, VideoActivity.ACT_PAUSE) }
+        failed.value = false
+        val v = view; if (v == null) first = HOME + d.to else v.loadUrl(HOME + d.to)
+    }
+    /** the page to begin with when the website isn't open yet */
+    private var first: String? = null
     fun playFrom(i: Int, t: String) { val name = org.json.JSONObject.quote(t)
         js("(function(){$ROWS rows=rows.filter(function(i){return tx(i,'.song-title')});var i=rows[$i];if(!i||tx(i,'.song-title')!=$name)i=rows.filter(function(r){return tx(r,'.song-title')==$name})[0];if(i)(i.querySelector('ytmusic-play-button-renderer')||i).click()})()") }
     fun seek(ms: Long) { YtNow.pos.longValue = ms; js("(function(){var v=document.querySelector('video');if(v)v.currentTime=${ms / 1000.0}})()") }
@@ -270,12 +310,27 @@ object YtWeb {
     fun close() { main.removeCallbacks(look); view?.let { YtNow.clear(it.context.applicationContext); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; view = null; canBack.value = false }
 }
 
+/** one tile of YouTube Music's speed dial; [to] is its address on the website */
+data class YtDial(val title: String, val artist: String, val art: String?, val to: String) {
+    val plays get() = to.startsWith("watch")
+    companion object {
+        val list = mutableStateOf<List<YtDial>?>(null)
+        private fun sp(c: Context) = c.getSharedPreferences("grove", Context.MODE_PRIVATE)
+        private fun parse(s: String) = try { val a = org.json.JSONArray(s); (0 until a.length()).map { a.getJSONObject(it) }.map { YtDial(it.optString("t"), it.optString("a").substringAfter("Song • ").substringBefore(" • "),
+            it.optString("i").takeIf { u -> u.startsWith("https") }?.replace(Regex("=w\\d+-h\\d+"), "=w400-h400"), it.optString("to")) } }
+            catch (e: org.json.JSONException) { Log.w("Mosaic", "couldn't read YouTube's speed dial", e); emptyList() }
+        fun load(c: Context): List<YtDial> = list.value ?: parse(sp(c).getString("yt_dial", "[]") ?: "[]").also { list.value = it }
+        fun save(c: Context, s: String) { val l = parse(s); if (l.isEmpty() || l == list.value) return; list.value = l; sp(c).edit().putString("yt_dial", s).apply() }
+        fun clear(c: Context) { list.value = emptyList(); sp(c).edit().remove("yt_dial").apply() }
+    }
+}
+
 /** The YouTube tab: only its place on the page. The website itself lies over it ([YtHost]) and is never taken out of the window. */
 @Composable
 fun YoutubeTab() {
     BackHandler(YtWeb.canBack.value) { YtWeb.back() }
     LaunchedEffect(Unit) { YtWeb.wanted.value = true }
-    DisposableEffect(Unit) { onDispose { YtWeb.slot.value = null } }
+    DisposableEffect(Unit) { onDispose { YtWeb.slot.value = null; YtWeb.readDial() } }
     Column(Modifier.fillMaxSize().background(Color.Black)) {
         val p = YtWeb.progress.intValue
         Box(Modifier.fillMaxWidth().height(2.dp)) { if (p in 1..99) Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(BW.fg)) }
@@ -300,7 +355,9 @@ fun YtHost(here: Boolean) {
     val slot = YtWeb.slot.value
     var size by remember { mutableStateOf(IntSize.Zero) }
     if (slot != null && slot.width >= 1f && slot.height >= 1f) IntSize(slot.width.toInt(), slot.height.toInt()).let { if (size != it) size = it }
-    if (size == IntSize.Zero || YtWeb.failed.value && !YtWeb.alive()) return
+    // started from Home: the tab wasn't on screen yet, so the page gets the usual size of it
+    if (size == IntSize.Zero) { val m = ctx.resources.displayMetrics; size = IntSize(m.widthPixels, m.heightPixels * 2 / 3) }
+    if (YtWeb.failed.value && !YtWeb.alive()) return
     val show = here && slot != null && !YtWeb.failed.value
     key(YtWeb.made.intValue) {
         AndroidView({ YtWeb.get(ctx) }, Modifier.layout { m, _ ->

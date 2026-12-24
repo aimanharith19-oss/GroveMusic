@@ -22,6 +22,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -156,12 +158,15 @@ class YtService : Service() {
     }
 }
 
+/** YouTube's larger still pictures have black bars above and below; this size hasn't */
+private fun noBars(u: String?) = u?.replace(Regex("(i\\d*\\.ytimg\\.com/vi/[^/]+)/(hq|sd|)default\\.jpg.*"), "$1/mqdefault.jpg")
+
 /** the small bar above the bottom icons, while YouTube Music plays */
 @Composable
 fun YtBar(onOpen: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(R12).background(BW.bg).border(1.dp, BW.line, R12)) {
         Row(Modifier.fillMaxWidth().tap(onOpen).padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Pic(YtNow.art.value, Modifier.size(42.dp))
+            Pic(noBars(YtNow.art.value), Modifier.size(42.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { T(YtNow.title.value, bold = true); Sub(YtNow.artist.value, size = 12) }
             IconBtn(if (YtNow.playing.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause", size = 28) { YtWeb.toggle() }
             IconBtn(Icons.Rounded.SkipNext, "Next", size = 28) { YtWeb.next() }
@@ -204,9 +209,9 @@ fun YtPlayingScreen() {
     val at = queue.indexOfFirst { it.now }.let { if (it >= 0) it else queue.indexOfFirst { q -> q.title == title } }
     val next = queue.getOrNull(at + 1)
     var showQueue by remember { mutableStateOf(false) }
-    val color by rememberPageColor(YtNow.art.value)
+    val color by rememberPageColor(noBars(YtNow.art.value))
     val website = { UiMemory.tabs["music"] = "youtube"; HomeNav.goto.value = "music" }
-    PlayerPage(color, showLyrics, back, picture = { Cover(YtNow.art.value) }, top = {
+    PlayerPage(color, showLyrics, back, picture = { YtNow.art.value.let { u -> Cover(u, if (noBars(u) != u) Modifier.clipToBounds().graphicsLayer { scaleX = 1.36f; scaleY = 1.36f } else Modifier) } }, top = {
         TwoWay(Icons.Rounded.MusicNote, "Cover", Icons.Rounded.Lyrics, "Lyrics", showLyrics) { showLyrics = it }
         IconBtn(Icons.Rounded.MoreVert, "More") { Menu.show(null, listOf(
             Triple(Icons.Rounded.Language, "Show in the YouTube tab", website),

@@ -59,7 +59,7 @@ fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit
             IconBtn(Icons.Rounded.Search, "Search") { open(Screen.Search) }
             IconBtn(Icons.Rounded.Shuffle, "Shuffle all") { if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } else toast(ctx, "No music found yet") }
         }
-        val tabs = listOf("songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists", "youtube" to "YouTube")
+        val tabs = listOf("youtube" to "YouTube", "songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists")
         LaunchedEffect(Unit) { if (tabs.none { it.first == sec }) sec = "songs" } // was left on a tab that is gone
         TextTabs(tabs, sec) { sec = it }
         // (the website has its own sideways lists, so swiping there stays inside it)

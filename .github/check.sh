@@ -41,18 +41,19 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-pip install -q websocket-client; tab music 5; t YouTube 0 25; shot 01-youtube
+pip install -q websocket-client; tab home 3; shot 00-home; t "YouTube Music" 0 25; shot 01-youtube
 adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
 yt() { echo "$2: $(python3 .github/yt.py $1 2>&1 | tail -1)"; }
 echo 'var v=document.querySelector("video");JSON.stringify([v.paused,v.currentTime,document.visibilityState,window.__ev])' > where.js
-yt .github/tapsong.js "real song"; shot 02-real
+adb shell input swipe 540 1700 540 500 300; sleep 4; yt .github/dial.js shelves; t Songs 0 4; tab home 3; shot 02-home-dial; t "Show all" 0 2; shot 02b-home-all
+t "From YouTube Music" 0 3; shot 02c-chosen; sleep 15; yt .github/tapsong.js "real song"; sleep 4; shot 02d-real-player; t "Open" 0 4; shot 02e-real-next; back; back; tab music 2; t YouTube 0 3; shot 02f-real-page
 yt .github/fake.js start; sleep 4; yt where.js playing
 echo 'window.__fakeq?"made-up list":"real list"' > q.js; yt q.js list
 t "Yesterday" 0 14; shot 03-player; t "Open" 0 4; shot 04-next; t "Second Song" 0 4; echo 'String(window.__clicked)' > c.js; yt c.js clicked; back; sleep 2; t "Lyrics" 0 4; shot 05-lyrics; back; sleep 2
 adb shell input keyevent 3; sleep 10; yt where.js "home"; adb shell cmd media_session dispatch play; sleep 8; yt where.js "after play 8s"; sleep 30; yt where.js "after play 38s"; adb shell cmd statusbar expand-notifications; sleep 3; shot 06-notification; adb shell cmd statusbar collapse
 start 6; yt where.js returned; shot 07-back-home
 t Songs 0 3; t "Echo Park" 0 6; shot 08-music-bar; t "Echo Park" 1 5; shot 09-music; t "Lyrics" 0 4; shot 10-music-lyrics; t "Cover" 0 3; adb shell input swipe 900 700 150 700 200; sleep 4; shot 11-music-next; t "Open" 0 3; shot 12-queue; back; sleep 2; adb shell input swipe 540 500 540 1900 250; sleep 3; shot 13-closed
-tab videos 6; t Others 0 4; t "Garden tour" 0 14; shot 14-video; adb shell input tap 540 350; sleep 1; shot 15-video-tapped; t "Forward 10 seconds" 0 1; adb shell input swipe 300 1150 700 1150 900 & sleep 0.6; shot 16-video-drag; wait; sleep 3; shot 17-video-later
+tab videos 6; t Others 0 4; t "Garden tour" 0 40; shot 14-video; adb shell input tap 540 350; sleep 1; shot 15-video-tapped; t "Forward 10 seconds" 0 1; adb shell input swipe 300 1150 700 1150 900 & sleep 0.6; shot 16-video-drag; wait; sleep 3; shot 17-video-later
 adb shell cmd uimode night no; adb shell am force-stop $P; adb shell "sed -i '/name=\"bw\"/d;s#</map>#<string name=\"bw\">white</string></map>#' $F"; start 12; tab music 3; t Songs 0 3; t "Kites" 0 5; t "Kites" 1 5; shot 18-white
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3

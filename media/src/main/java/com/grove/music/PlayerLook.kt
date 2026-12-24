@@ -80,7 +80,7 @@ fun PlayerPage(color: Color, lyricsOpen: Boolean, onClose: () -> Unit, swipe: Bo
             detectVerticalDragGestures(onDragEnd = { if (down.value > size.height * 0.16f) onClose() else scope.launch { down.animateTo(0f, tween(220)) } },
                 onDragCancel = { scope.launch { down.animateTo(0f, tween(220)) } }) { ch, d -> ch.consume(); scope.launch { down.snapTo((down.value + d).coerceAtLeast(0f)) } }
         }) {
-        Box(Modifier.fillMaxWidth().height(minOf(maxWidth * 1.2f, maxHeight * 0.55f))) {
+        Box(Modifier.fillMaxWidth().height(minOf(maxWidth * 1.2f, maxHeight * 0.55f)).clip(androidx.compose.ui.graphics.RectangleShape)) {
             picture()
             // the buttons at the top stay readable on any picture; the bottom melts into the page
             Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(listOf(BW.bg.copy(alpha = 0.5f), Color.Transparent))))
