@@ -114,7 +114,13 @@ class VideoActivity : ComponentActivity() {
     private var target: VLCVideoLayout? = null
     private var ownScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
     private val placeNow = Runnable { placeOnce() }
-    private val uncover = Runnable { VideoNow.cover.value = null }
+    /** takes the last frame away once VLC has really drawn in the new view (after 5 seconds at the latest) */
+    private var coverUntil = 0L
+    private val uncover: Runnable = object : Runnable { override fun run() {
+        val drawn = vlcView?.let { textureOf(it) }?.surfaceTexture?.timestamp ?: 0L
+        if (drawn != 0L || android.os.SystemClock.uptimeMillis() > coverUntil) handler.postDelayed({ VideoNow.cover.value = null }, 200)
+        else handler.postDelayed(this, 60)
+    } }
 
     /** draw the picture in this view from now on (this screen's, the mini player's, or the small window over a comic) */
     fun showIn(l: VLCVideoLayout) { target = l; handler.removeCallbacks(placeNow); placeOnce() }
@@ -138,9 +144,14 @@ class VideoActivity : ComponentActivity() {
             }
             if (t != null) {
                 vlcScale = if (t === ownView) ownScale else MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
-                if (picturePlaced) handler.postDelayed({ if (vlcView === t) vlc(Unit) { player.setVideoTrackEnabled(true) } }, 200)
+                if (picturePlaced) handler.postDelayed({ if (vlcView === t) vlc(Unit) {
+                    player.setVideoTrackEnabled(true)
+                    // decoding must begin at a whole frame: carrying on in between two of them showed green or grey blocks
+                    val at = player.time; if (at > 0) player.time = at
+                } }, 150)
                 picturePlaced = true
-                handler.removeCallbacks(uncover); if (playingNow()) handler.postDelayed(uncover, 4000)
+                coverUntil = android.os.SystemClock.uptimeMillis() + 5000
+                handler.removeCallbacks(uncover); handler.postDelayed(uncover, 200)
                 fitPicture()
             }
         } catch (e: Exception) { android.util.Log.w("Mosaic", "couldn't move the picture", e) }
@@ -388,7 +399,7 @@ class VideoActivity : ComponentActivity() {
             isActive = true
         }
         player.setEventListener { e ->
-            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) { vlcSize(); loading.value = false; handler.removeCallbacks(uncover); handler.postDelayed(uncover, 250) } }
+            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) { vlcSize(); loading.value = false;} }
             // VLC's spinning cone while the video opens or buffers
             if (e.type == MediaPlayer.Event.Opening) loading.value = true
             if (e.type == MediaPlayer.Event.Buffering) loading.value = e.buffering < 100f && !(pPlaying && vouts > 0)
@@ -397,7 +408,6 @@ class VideoActivity : ComponentActivity() {
             // the track's real size (and pixel shape) is often known only a moment later: ask again
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.ESSelected || e.type == MediaPlayer.Event.Vout) {
                 vlcSize(); handler.postDelayed({ vlcSize() }, 400); handler.postDelayed({ vlcSize() }, 1500) }
-            if (e.type == MediaPlayer.Event.Playing) { handler.removeCallbacks(uncover); handler.postDelayed(uncover, 4000) }
             if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 1800)
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
@@ -866,8 +876,7 @@ class VideoActivity : ComponentActivity() {
                 }
             }, onDragCancel = { downY = 0f }) { ch, d -> ch.consume(); downY = (downY + d).coerceAtLeast(0f) }
         }.graphicsLayer { translationY = downY }.background(Color.Black.copy(alpha = 1f - f * 0.9f))) {
-        Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Top))
-                .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility.only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black)
+        Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBarsIgnoringVisibility).only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize()).background(Color.Black)
             .onGloballyPositioned { c ->
                 // where the video really is on screen: picture-in-picture (swipe home or swipe down) grows from here
                 val b = c.boundsInWindow()

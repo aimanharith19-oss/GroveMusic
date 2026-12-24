@@ -31,9 +31,9 @@ tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 60; shot 01-episode
 resume() { adb shell am start -n $V --ez resume true >/dev/null 2>&1; }
 home() { adb shell input keyevent 3; }
 down() { adb shell input swipe 540 300 540 1500 250; }
-down; sleep 1; shot 02-swiping; sleep 6; shot 03-mini
+down; shot 02a-swiping; sleep 1; shot 02-swiping; sleep 6; shot 03-mini
 t "Next" 0 12; shot 04-mini-next
-t "S01 E02" 0 1; shot 05-opening; sleep 6; shot 06-full-again
+t "S01 E02" 0 1; shot 05-opening; sleep 1; shot 05b-opening; sleep 5; shot 06-full-again
 down; sleep 7; tab home 5; shot 07-mini-home; t "Play or pause" 0 4; shot 08-mini-paused; t "Play or pause" 0 4
 home; sleep 6; shot 09-left-app; start 6; shot 10-back-in-app
 t "S01 E02" 0 7; home; sleep 5; shot 11-player-pip; resume; sleep 6; shot 12-back-from-pip
