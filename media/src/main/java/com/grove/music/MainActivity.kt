@@ -25,6 +25,10 @@ class MainActivity : ComponentActivity() {
         // made before the first page is drawn: made by another thread while drawing, reading them crashed the app at start
         vm.playlists.lists.value.size; TvPick.version.intValue; MvPick.version.intValue
         VideoNow.stay = { floatUpdate(false) }
+        VideoNow.turned = { side ->
+            val want = if (side) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (requestedOrientation != want) requestedOrientation = want
+        }
         setContent {
             androidx.compose.runtime.LaunchedEffect(VideoNow.audio.value, VideoNow.picture.value, VideoNow.playing.value, VideoNow.ratio.floatValue) { floatUpdate() }
             androidx.compose.foundation.layout.Box {
@@ -148,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        conn.release(); VideoNow.stay = {}; VideoNow.floating.value = false
+        conn.release(); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
         super.onDestroy()
     }
 }

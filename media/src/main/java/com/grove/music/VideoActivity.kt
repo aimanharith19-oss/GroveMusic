@@ -197,7 +197,7 @@ class VideoActivity : ComponentActivity() {
         }
     }
     /** the last frame lies behind the picture for the instant it needs to appear in its new place */
-    private val uncover = Runnable { VideoNow.cover.value = null; VideoNow.bar.value = false }
+    private val uncover = Runnable { VideoNow.cover.value = null }
     private fun grabCover() {
         val x = vlcView?.let { textureOf(it) } ?: return
         if (!x.isAvailable || x.width <= 0 || x.height <= 0) return
@@ -243,18 +243,6 @@ class VideoActivity : ComponentActivity() {
         handler.post(step)
     }
     private val away = mutableStateOf(false)
-    /** see-through (the app shows behind while the player moves), except turned sideways: there the app behind would turn too */
-    private val clear = Runnable { if (!dead && Build.VERSION.SDK_INT >= 30 && portraitNow()) { setTranslucent(true); handler.postDelayed(clearCheck, 900) } }
-    private val clearCheck: Runnable = Runnable {
-        if (dead || docked || !portraitNow() || inPip.value || VideoNow.under.get() > 0 || !hasWindowFocus() || Build.VERSION.SDK_INT < 30) return@Runnable
-        android.util.Log.i("Mosaic", "page behind not shown yet, asking again")
-        setTranslucent(false); handler.postDelayed({ if (!dead && portraitNow()) setTranslucent(true) }, 60)
-    }
-    private fun seeThrough() {
-        handler.removeCallbacks(clear); handler.removeCallbacks(clearCheck)
-        if (Build.VERSION.SDK_INT < 30) return
-        if (portraitNow()) handler.postDelayed(clear, 500) else setTranslucent(false)
-    }
     /** waits until a frame of this screen has really been drawn; false if none was for a while */
     private suspend fun drawn(): Boolean = kotlinx.coroutines.withTimeoutOrNull(120) {
         kotlinx.coroutines.suspendCancellableCoroutine<Unit> { c ->
@@ -268,9 +256,9 @@ class VideoActivity : ComponentActivity() {
     /** the picture grows from the mini player. Each step waits for the one before to be on screen, so it's never skipped */
     private suspend fun grow() {
         val began = android.os.SystemClock.uptimeMillis()
-        kotlinx.coroutines.withTimeoutOrNull(500) { shown.await() }
+        kotlinx.coroutines.withTimeoutOrNull(250) { shown.await() }
         var ok = 0
-        while (ok < 3 && android.os.SystemClock.uptimeMillis() - began < 900) if (drawn()) ok++
+        while (ok < 2 && android.os.SystemClock.uptimeMillis() - began < 600) if (drawn()) ok++
         val ease = androidx.compose.animation.core.FastOutSlowInEasing
         var t = 0f; var last = System.nanoTime()
         while (t < 1f) {
@@ -848,7 +836,7 @@ class VideoActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyBars(newConfig); seeThrough()
+        applyBars(newConfig); VideoNow.turned(!portraitNow()) // the app behind turns along
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -912,7 +900,7 @@ class VideoActivity : ComponentActivity() {
         dead = true
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(pipReceiver) }
-        if (current === this || current == null) { VideoNow.audio.value = false; VideoNow.id.longValue = 0; VideoNow.cover.value = null }
+        if (current === this || current == null) { VideoNow.audio.value = false; VideoNow.id.longValue = 0; VideoNow.cover.value = null; VideoNow.bar.value = false; VideoNow.turned(false) }
         VideoService.stop(this); session?.release(); if (current === this) current = null
         preview?.close()
         runCatching { exo?.release() }; exo = null
@@ -1268,6 +1256,8 @@ object VideoNow {
     val floating = androidx.compose.runtime.mutableStateOf(false)
     /** set by Mosaic's main screen: opening the full player must not make the app float */
     var stay: () -> Unit = {}
+    /** set by Mosaic's main screen: the full player is turned sideways (it lies on top, so both must turn) */
+    var turned: (Boolean) -> Unit = {}
     fun send(ctx: Context, action: String) = ctx.sendBroadcast(Intent(action).setPackage(ctx.packageName))
 }
 
