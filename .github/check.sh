@@ -27,22 +27,14 @@ tab() { adb shell am start -n $P/.MainActivity --es tab $1 >/dev/null 2>&1; slee
 left() { adb shell input swipe 950 1300 150 1300 200; sleep 2; }; right() { adb shell input swipe 150 1300 950 1300 200; sleep 2; }
 if [ -f .github/quick ]; then
 start 25; adb root; sleep 6; adb wait-for-device; V=$P/com.grove.music.VideoActivity
-tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 60; shot 01-episode
-resume() { adb shell am start -n $V --ez resume true >/dev/null 2>&1; }
-home() { adb shell input keyevent 3; }
-down() { adb shell input swipe 540 300 540 1500 700; }
-for i in 1 2 3; do down; sleep 5; shot 02-swipe$i; resume; sleep 4; done
-adb shell input swipe 540 300 540 800 120; sleep 2; shot 02-flick; sleep 6; shot 03-mini
-t "Next" 0 12; shot 04-mini-next
-t "S01 E02" 0 1; shot 05-opening; sleep 1; shot 05b-opening; sleep 5; shot 06-full-again
-down; sleep 7; tab home 5; shot 07-mini-home; t "Play or pause" 0 4; shot 08-mini-paused; t "Play or pause" 0 4
-home; sleep 6; shot 09-left-app; start 6; shot 10-back-in-app
-t "S01 E02" 0 7; home; sleep 5; shot 11-player-pip; resume; sleep 6; shot 12-back-from-pip
-adb shell input tap 540 400; sleep 1; dump; adb shell input tap 992 555; sleep 7; shot 13-full-screen; adb shell input keyevent 4; sleep 7; shot 14-portrait-again
-down; sleep 5; t "Stop" 0 4; shot 15-stopped
-tab videos 4; t TV 0 5; shot 16-tv-continue; t "Harbour Lights" 1 5; shot 17-show-continue; t "Continue S" 0 20; shot 18-continued
-adb shell input keyevent 4; sleep 5; t "Stop" 0 2; back
-adb shell am force-stop $P; start 10; tab videos 5; shot 19-foryou; up; sleep 2; shot 20-foryou-more
+# crossfade 4 s, then song changes by hand (slow, then quick after each other) and one by itself at the end of a song
+F=/data/data/$P/shared_prefs/grove.xml
+adb shell am force-stop $P; sleep 1; adb shell "grep -q '\"crossfade\"' $F || sed -i 's#</map>#<int name=\"crossfade\" value=\"4\" /></map>#' $F; grep crossfade $F"
+start 12; t "Shuffle all" 0 15; shot 01-playing
+nx() { adb shell cmd media_session dispatch next; }
+for i in 1 2 3 4 5 6; do nx; sleep 9; done; shot 02-after-skips
+nx; sleep 1; nx; sleep 1; nx; sleep 9; shot 03-quick-skips
+adb shell cmd media_session dispatch pause; sleep 2; nx; sleep 2; adb shell cmd media_session dispatch play; sleep 150; shot 04-by-itself
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

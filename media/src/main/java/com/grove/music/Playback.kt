@@ -240,43 +240,81 @@ class PlaybackService : MediaLibraryService() {
     private var blendJob: kotlinx.coroutines.Job? = null
     private lateinit var xPrefs: Prefs
 
-    /** fade the current song out on the side player while [skip] moves the main player on and fades in */
-    private fun blend(player: ExoPlayer, skip: () -> Unit) {
-        val f = fader
-        val ms = xPrefs.crossfade * 1000L
-        val item = player.currentMediaItem
-        if (f == null || ms <= 0 || perfectNow || !player.isPlaying || item == null) { skip(); return }
-        blendJob?.cancel(); f.stop(); player.volume = 1f
-        val from = player.currentPosition
-        blendJob = scope.launch {
-            f.setMediaItem(item, from); f.volume = 1f; f.playWhenReady = false; f.prepare()
-            var waited = 0
-            while (f.playbackState != Player.STATE_READY && waited < 600) { kotlinx.coroutines.delay(20); waited += 20 }
-            if (f.playbackState != Player.STATE_READY) { f.stop(); skip(); return@launch }
-            f.seekTo(player.currentPosition); f.play()
-            player.volume = 0f
-            skip()
-            try {
-                val steps = (ms / 50).coerceAtLeast(1)
-                for (i in 1..steps) {
-                    kotlinx.coroutines.delay(50)
-                    if (!player.playWhenReady) { f.pause(); while (!player.playWhenReady) kotlinx.coroutines.delay(100); f.play() }
-                    val x = i.toFloat() / steps
-                    // equal-power curve keeps the loudness steady through the blend
-                    // the two volumes always add up to 100%, so loud songs never clip while both play
-                    val e = x * x * (3 - 2 * x)
-                    f.volume = 1f - e
-                    player.volume = e
-                }
-            } finally { f.stop(); f.clearMediaItems(); player.volume = 1f; warm(player) }
+    /** how far ahead the side player must be started to come out in step (learned from the last time) */
+    private var lead = 200L
+
+    /**
+     * Gets the side player running silently in exact step with the main one, so the old song can move over unheard.
+     * (Only roughly in step, you heard the same moment of the song twice.) False if it can't within [limit] ms.
+     */
+    private suspend fun inStep(player: ExoPlayer, f: ExoPlayer, item: MediaItem, limit: Long): Boolean {
+        val end = android.os.SystemClock.elapsedRealtime() + limit
+        fun late() = android.os.SystemClock.elapsedRealtime() > end || !player.isPlaying || player.currentMediaItem?.mediaId != item.mediaId
+        f.volume = 0f
+        if (f.currentMediaItem?.mediaId != item.mediaId || f.playbackState == Player.STATE_IDLE) { f.setMediaItem(item, player.currentPosition + lead); f.prepare() }
+        while (!late()) {
+            val to = player.currentPosition + lead
+            f.seekTo(to); f.play()
+            while (!late() && !(f.isPlaying && f.currentPosition > to + 30)) kotlinx.coroutines.delay(10)
+            // the difference, once it has settled (Android's clock for a new sound needs a moment)
+            val d = ArrayDeque<Long>()
+            while (!late()) {
+                d.addLast(f.currentPosition - player.currentPosition); if (d.size > 6) d.removeFirst()
+                if (d.size == 6 && d.max() - d.min() <= 5) break
+                kotlinx.coroutines.delay(10)
+            }
+            if (d.size < 6 || d.max() - d.min() > 5) break
+            val off = d.average().toLong()
+            android.util.Log.i("Mosaic", "crossfade: side player off by $off ms, lead $lead ms")
+            if (off in -12L..12L) return true
+            lead = (lead - off).coerceIn(0L, 1500L)
+        }
+        return false
+    }
+
+    /** the old song (now on the side player) fades out while the new one fades in */
+    private suspend fun mix(player: ExoPlayer, f: ExoPlayer, ms: Long) {
+        val steps = (ms / 40).coerceAtLeast(1)
+        for (i in 1..steps) {
+            kotlinx.coroutines.delay(40)
+            if (!player.playWhenReady) { f.pause(); while (!player.playWhenReady) kotlinx.coroutines.delay(100); f.play() }
+            // the two volumes always add up to 100%, so loud songs never clip while both play
+            val x = i.toFloat() / steps
+            val e = x * x * (3 - 2 * x)
+            f.volume = 1f - e
+            player.volume = e
         }
     }
 
-    /**
-     * manual change (next / previous / tapping a song): the same crossfade as between songs.
-     * The new song starts at once (title and cover follow straight away) and fades in, while the old one
-     * carries on from where it was on the side player and fades out.
-     */
+    /** wait until the new song is really playing (it may still be loading) */
+    private suspend fun started(player: ExoPlayer) {
+        var waited = 0
+        val t = player.currentPosition
+        while ((player.playbackState != Player.STATE_READY || player.currentPosition <= t + 80 && player.currentPosition < 150) && waited < 2500) {
+            kotlinx.coroutines.delay(10); waited += 10
+        }
+    }
+
+    /** end of a song: fade it out on the side player while [skip] moves the main player on and fades in */
+    private fun blend(player: ExoPlayer, skip: () -> Unit) {
+        val f = fader ?: return
+        val ms = xPrefs.crossfade * 1000L
+        val item = player.currentMediaItem ?: return
+        if (ms <= 0 || perfectNow || !player.isPlaying) return
+        blendJob?.cancel()
+        blendJob = scope.launch {
+            try {
+                // not possible (or paused, or changed by hand meanwhile): the next song simply follows by itself
+                if (!inStep(player, f, item, 1500)) return@launch
+                f.volume = 1f; player.volume = 0f
+                skip()
+                started(player)
+                mix(player, f, ms)
+            } finally { f.volume = 0f; f.pause(); player.volume = 1f; warm(player) }
+        }
+    }
+
+    /** manual change (next / previous / tapping a song): the same crossfade as between songs */
     private fun dip(player: ExoPlayer, skip: () -> Unit) {
         val f = fader
         val ms = xPrefs.crossfade * 1000L
@@ -284,42 +322,26 @@ class PlaybackService : MediaLibraryService() {
         if (f == null || ms <= 0 || perfectNow || !player.isPlaying || item == null) { blendJob?.cancel(); player.volume = 1f; skip(); return }
         blendJob?.cancel()
         blendJob = scope.launch {
+            var skipped = false
             try {
-                // 1. the old song keeps playing on the main player while the side player gets ready at the same spot
-                //    (it was loaded in advance, so this is usually instant) — no silence, no stop
-                if (f.currentMediaItem?.mediaId != item.mediaId || f.playbackState == Player.STATE_IDLE) {
-                    f.setMediaItem(item, player.currentPosition); f.prepare()
+                // the old song keeps playing on the main player until the side player has it, so there is no silence
+                if (inStep(player, f, item, 900)) {
+                    f.volume = 1f; player.volume = 0f
+                    skipped = true; skip()
+                    started(player)
+                    mix(player, f, ms)
+                } else {
+                    // couldn't be lined up: a quick fade on the one player, never two copies
+                    f.volume = 0f; f.pause()
+                    for (i in 7 downTo 0) { player.volume = i / 8f; kotlinx.coroutines.delay(15) }
+                    skipped = true; skip()
+                    started(player)
+                    for (i in 1..15) { player.volume = i / 15f; kotlinx.coroutines.delay(20) }
                 }
-                f.volume = 1f
-                var waited = 0
-                while (f.playbackState != Player.STATE_READY && waited < 1500) { kotlinx.coroutines.delay(10); waited += 10 }
-                if (f.playbackState != Player.STATE_READY) { skip(); return@launch }
-                // start the side player silently and wait until its sound is really coming out
-                // (Android takes a moment to start a second audio stream — handing over before that left a gap)
-                f.volume = 0f
-                val start = player.currentPosition + 250
-                f.seekTo(start); f.play()
-                waited = 0
-                while (f.currentPosition < start + 120 && waited < 1500) { kotlinx.coroutines.delay(10); waited += 10 }
-                // 2. hand over in one step: the side player now carries the old song at full volume
-                f.volume = 1f; player.volume = 0f
-                skip()
-                // 3. wait until the new song is really playing before fading it in (it may still be loading)
-                waited = 0
-                val t = player.currentPosition
-                while ((player.playbackState != Player.STATE_READY || player.currentPosition <= t + 80 && player.currentPosition < 150) && waited < 2500) {
-                    kotlinx.coroutines.delay(10); waited += 10
-                }
-                val steps = (ms / 40).coerceAtLeast(1)
-                for (i in 1..steps) {
-                    kotlinx.coroutines.delay(40)
-                    val x = i.toFloat() / steps
-                    // the two volumes always add up to 100%, so loud songs never clip while both play
-                    val e = x * x * (3 - 2 * x)
-                    f.volume = 1f - e
-                    player.volume = e
-                }
-            } finally { f.pause(); f.volume = 1f; player.volume = 1f; warm(player) }
+            } finally {
+                f.volume = 0f; f.pause(); player.volume = 1f; warm(player)
+                if (!skipped) android.util.Log.i("Mosaic", "song change replaced by a newer one")
+            }
         }
     }
 
@@ -332,28 +354,13 @@ class PlaybackService : MediaLibraryService() {
         f.playWhenReady = false; f.setMediaItem(item, player.currentPosition.coerceAtLeast(0)); f.prepare()
     }
 
-    /** old quick dip (kept for reference, unused) */
-    @Suppress("unused") private fun quickDip(player: ExoPlayer, skip: () -> Unit) {
-        val ms = xPrefs.crossfade * 1000L
-        if (ms <= 0 || perfectNow || !player.isPlaying) { blendJob?.cancel(); player.volume = 1f; skip(); return }
-        blendJob?.cancel(); fader?.stop()
-        val half = (ms / 4).coerceIn(150L, 350L)
-        blendJob = scope.launch {
-            try {
-                val steps = (half / 20).toInt().coerceAtLeast(1)
-                // change song straight away (the cover and title follow instantly), then fade the new one in
-                player.volume = 0f
-                skip()
-                var waited = 0
-                while (player.playbackState == Player.STATE_BUFFERING && waited < 1500) { kotlinx.coroutines.delay(20); waited += 20 }
-                for (i in 1..steps) { kotlinx.coroutines.delay(20); player.volume = i.toFloat() / steps }
-            } finally { player.volume = 1f }
-        }
-    }
+    /** MP3s jump to the exact moment (their built-in table is only a guess, up to a second off) */
+    private fun sources() = androidx.media3.exoplayer.source.DefaultMediaSourceFactory(GroveDataSource.Factory(this),
+        androidx.media3.extractor.DefaultExtractorsFactory().setMp3ExtractorFlags(androidx.media3.extractor.mp3.Mp3Extractor.FLAG_ENABLE_INDEX_SEEKING))
 
     private fun startCrossfade(player: ExoPlayer, prefs: Prefs) {
         xPrefs = prefs
-        fader = ExoPlayer.Builder(this, renderers(prefs)).setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(GroveDataSource.Factory(this))).setAudioAttributes(
+        fader = ExoPlayer.Builder(this, renderers(prefs)).setMediaSourceFactory(sources()).setAudioAttributes(
             AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(), false
         ).build()
         // automatic: near the end of a song
@@ -368,9 +375,9 @@ class PlaybackService : MediaLibraryService() {
                     if (next != null && next == player.mediaMetadata.albumTitle && next != "unknown album") continue
                 }
                 val dur = player.duration
-                if (dur <= 0 || dur < ms * 2 || dur - player.currentPosition > ms) continue
+                if (dur <= 0 || dur < ms * 2 || dur - player.currentPosition > ms + 700) continue
                 blend(player) { player.seekToNextMediaItem() }
-                kotlinx.coroutines.delay(ms + 300)
+                kotlinx.coroutines.delay(ms + 1500)
             }
         }
     }
@@ -475,7 +482,7 @@ class PlaybackService : MediaLibraryService() {
         super.onCreate()
         val prefs0 = Prefs(this)
         val player = ExoPlayer.Builder(this, renderers(prefs0))
-            .setMediaSourceFactory(androidx.media3.exoplayer.source.DefaultMediaSourceFactory(GroveDataSource.Factory(this)))
+            .setMediaSourceFactory(sources())
             .setAudioAttributes(
                 AudioAttributes.Builder().setUsage(C.USAGE_MEDIA).setContentType(C.AUDIO_CONTENT_TYPE_MUSIC).build(),
                 true
