@@ -209,6 +209,7 @@ object YtWeb {
                 val here = r != null && r.contains("\"v\":\"$want\"")
                 if (!here && android.os.SystemClock.elapsedRealtime() < openBy) { soon(700); return@evaluateJavascript }
                 opening = null
+                if (!here && !YtNow.playing.value) toast(v.context.applicationContext, "YouTube didn't start the song. Open the YouTube tab: it may want you to sign in", true)
                 if (here && !r!!.contains("\"on\":true")) play()
             }
             if (r != null && r != "null") try {
