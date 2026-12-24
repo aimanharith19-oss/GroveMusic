@@ -193,7 +193,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                             when (s) {
                                 Screen.Home -> MainTabs(page, vm, conn, open) { permLauncher.launch(perms) }
                                 Screen.Playing -> NowPlayingScreen(vm, conn, prefs, open)
-                                Screen.Settings -> SettingsScreen(vm, prefs, open)
+                                Screen.Settings -> SettingsScreen(vm, conn, prefs, open)
                                 Screen.Stats -> StatsPage(vm)
                                 is Screen.Artist -> ArtistScreen(s.name, vm, conn, open)
                                 is Screen.Detail -> DetailScreen(s, conn, open)

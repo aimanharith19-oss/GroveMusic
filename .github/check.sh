@@ -41,18 +41,9 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 100; shot 05-playing
-B=2240 # the mini player on a page without the bottom icons
-adb shell input swipe 540 300 540 1500 700; sleep 4; adb shell input tap 540 $B; sleep 5; shot 05b-full
-film 06f-swipe 5; adb shell input swipe 540 300 540 1500 1200; strip 06f-swipe 20; shot 07-mini
-film 08f-tap 5; adb shell input tap 540 $B; strip 08f-tap 20; shot 09-full
-adb shell input swipe 540 300 540 700 90; sleep 3; shot 10-flick; adb shell input tap 540 $B; sleep 4
-adb shell input swipe 540 300 540 420 600; sleep 2; shot 13-let-go
-adb shell input keyevent 3; sleep 5; shot 14-pip; adb shell am start -n $V --ez resume true >/dev/null; sleep 5; shot 15-from-pip
-adb shell input swipe 540 300 540 1500 700; sleep 6; shot 16-mini-after-pip; tab videos 4; adb shell input tap 540 2080; sleep 4; shot 17-full
-adb shell input tap 540 400; sleep 1; adb shell input tap 992 600; sleep 6; shot 19-sideways; adb shell input keyevent 4; sleep 6; shot 20-upright
-film 21f-swipe 5; adb shell input swipe 540 300 540 1500 500; strip 21f-swipe 20; shot 22-mini
-film 23f-tap 5; adb shell input tap 540 2080; strip 23f-tap 20; adb shell input keyevent 4; sleep 4; shot 24-back-key; t "Stop" 0 2; tab music 4; t YouTube 0 25; shot 25-youtube; adb shell input swipe 900 1500 200 1500 300; sleep 2; shot 26-youtube-swiped; t Songs 0 3; shot 27-songs; t YouTube 0 4; shot 28-youtube-again
+tab music 5; shot 01-music; t YouTube 0 25; shot 02-youtube; adb shell input swipe 540 1700 540 700 300; sleep 3; shot 03-youtube-scrolled
+adb shell input swipe 540 900 540 1900 300; sleep 2; adb shell input tap 380 1420; sleep 20; shot 04-youtube-playing
+t Playlists 0 3; shot 05-playlists; tab home 4; t "You" 0 1; adb shell input tap 985 215; sleep 4; shot 06-profile; t "Settings" 0 4; shot 07-settings; t "Music folders" 0 4; shot 08-folders; t "Music" 1 3; shot 09-in; back; shot 10-back
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

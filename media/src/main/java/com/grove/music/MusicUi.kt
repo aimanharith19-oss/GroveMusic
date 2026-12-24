@@ -48,7 +48,7 @@ fun SongRow(s: Song, sub: String = "${s.artist} · ${s.album}", modifier: Modifi
         tail = { IconBtn(Icons.Rounded.MoreHoriz, "More", tint = BW.dim) { more() } }, onLong = { more() }, onClick = onClick)
 }
 
-/** Music: songs, artists, albums, playlists, genres, folders, songs with no info */
+/** Music: songs, artists, albums, playlists, YouTube Music (folders are in Settings) */
 @Composable
 fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit, askPerms: () -> Unit) {
     val ctx = LocalContext.current
@@ -59,7 +59,8 @@ fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit
             IconBtn(Icons.Rounded.Search, "Search") { open(Screen.Search) }
             IconBtn(Icons.Rounded.Shuffle, "Shuffle all") { if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } else toast(ctx, "No music found yet") }
         }
-        val tabs = listOf("songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists", "genres" to "Genres", "folders" to "Folders", "youtube" to "YouTube")
+        val tabs = listOf("songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists", "youtube" to "YouTube")
+        LaunchedEffect(Unit) { if (tabs.none { it.first == sec }) sec = "songs" } // was left on a tab that is gone
         TextTabs(tabs, sec) { sec = it }
         // (the website has its own sideways lists, so swiping there stays inside it)
         SwipeTabs(tabs.map { it.first }, sec, { sec = it }, Modifier.weight(1f), swipe = sec != "youtube") { s ->
@@ -67,9 +68,7 @@ fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit
                 "artists" -> Artists(vm) { open(Screen.Artist(it)) }
                 "albums" -> Albums(songs) { l -> open(Screen.Detail(l[0].album, l[0].artist, albumOrder(l))) }
                 "playlists" -> Playlists(vm, { n, l -> open(Screen.Detail(n, "Radio mix", l)) }) { open(Screen.PlaylistView(it)) }
-                "genres" -> Genres(vm) { n, l -> open(Screen.Detail(cap(n), "Genre", l)) }
                 "youtube" -> if (sec == "youtube") YoutubeTab()
-                "folders" -> MusicFolders(vm, { l, i -> conn.playSongs(l, i); open(Screen.Playing) })
                 else -> Songs(songs, vm.loading.value, askPerms, { open(Screen.NoInfo) }) { conn.playSongs(songs, it); open(Screen.Playing) }
             }
         }
@@ -144,19 +143,6 @@ private fun BoxScope.Mosaic(l: List<Song>) {
 }
 
 @Composable
-private fun Genres(vm: MusicViewModel, onOpen: (String, List<Song>) -> Unit) {
-    val ctx = LocalContext.current
-    val groups = remember(vm.songs.value, vm.metaTick.intValue) {
-        vm.songs.value.groupBy { Meta.genreOf(ctx, it) }.entries.sortedWith(compareBy({ it.key == "other" || it.key == "unknown" }, { -it.value.size })).map { it.key to it.value }
-    }
-    LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
-        vm.metaSync.value?.let { s -> item { Sub("Finding genres online, ${s.first} of ${s.second}", EdgePad.padding(bottom = 10.dp)) } }
-        if (groups.isEmpty()) item { Empty("No genres yet") }
-        grid(groups, 2) { (n, l), m -> Card(cap(n), songsN(l.size), m, onClick = { onOpen(n, l) }) { Mosaic(l) } }
-    }
-}
-
-@Composable
 private fun Playlists(vm: MusicViewModel, onMix: (String, List<Song>) -> Unit, onOpen: (String) -> Unit) {
     val ctx = LocalContext.current; val store = vm.playlists
     val mixes = remember(vm.songs.value, store.liked.ids, vm.mixSalt.intValue, vm.metaTick.intValue) {
@@ -191,7 +177,7 @@ fun NameAsk(title: String, start: String, yes: String, close: () -> Unit, done: 
 
 /** Browse your music by folder: tap into folders, play everything inside, back goes up a level. */
 @Composable
-private fun MusicFolders(vm: MusicViewModel, onPlay: (List<Song>, Int) -> Unit) {
+fun MusicFolders(vm: MusicViewModel, onPlay: (List<Song>, Int) -> Unit) {
     val songs = vm.songs.value
     val root = remember(songs) {
         // deepest folder that contains every music folder (usually /storage/emulated/0)

@@ -35,6 +35,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -146,7 +147,8 @@ object YtWeb {
 fun YoutubeTab() {
     val ctx = LocalContext.current
     BackHandler(YtWeb.canBack.value) { YtWeb.back() }
-    Box(Modifier.fillMaxSize().background(Color.Black)) {
+    // clipped: the website draws over its edges otherwise, and cut the tab names in half
+    Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
         key(YtWeb.made.intValue) { AndroidView({ YtWeb.get(ctx) }, Modifier.fillMaxSize()) }
         val p = YtWeb.progress.intValue
         if (p in 1..99) Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(BW.fg))

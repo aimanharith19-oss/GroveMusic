@@ -23,15 +23,16 @@ import kotlinx.coroutines.launch
 
 /** Settings: a short list; every line opens its own page */
 @Composable
-fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, open: (Screen) -> Unit) {
+fun SettingsScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, open: (Screen) -> Unit) {
     val ctx = LocalContext.current
     var page by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(page != null) { page = null }
     val back = LocalBack.current
     Column(Modifier.fillMaxSize()) {
-        PageHeader(when (page) { "look" -> "Black or white"; "music" -> "Music"; "lyrics" -> "Lyrics"; "videos" -> "Videos"; "read" -> "Comics and books"; "files" -> "Files and clean up"; "backup" -> "Backup"; "about" -> "About"; else -> "Settings" },
+        PageHeader(when (page) { "look" -> "Black or white"; "music" -> "Music"; "folders" -> "Music folders"; "lyrics" -> "Lyrics"; "videos" -> "Videos"; "read" -> "Comics and books"; "files" -> "Files and clean up"; "backup" -> "Backup"; "about" -> "About"; else -> "Settings" },
             { if (page != null) page = null else back() })
-        key(page) {
+        if (page == "folders") Box(Modifier.weight(1f)) { MusicFolders(vm) { l, i -> conn.playSongs(l, i); open(Screen.Playing) } }
+        else key(page) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = Edge).padding(bottom = 24.dp)) {
                 when (page) {
                     "look" -> LookPage(prefs)
@@ -45,6 +46,7 @@ fun SettingsScreen(vm: MusicViewModel, prefs: Prefs, open: (Screen) -> Unit) {
                         MenuRow(Icons.Rounded.BarChart, "My stats") { open(Screen.Stats) }
                         MenuRow(Icons.Rounded.Contrast, "Black or white", "Background and app icon") { page = "look" }
                         MenuRow(Icons.Rounded.MusicNote, "Music", "Sound, crossfade, song info") { page = "music" }
+                        MenuRow(Icons.Rounded.LibraryMusic, "Music folders", "Play songs folder by folder") { page = "folders" }
                         MenuRow(Icons.Rounded.Lyrics, "Lyrics", "Online lyrics, folder, car") { page = "lyrics" }
                         MenuRow(Icons.Rounded.Movie, "Videos", "Player, folders, movie info") { page = "videos" }
                         MenuRow(Icons.AutoMirrored.Rounded.MenuBook, "Comics and books", "Reader, downloads, sources") { UiMemory.tabs["comics"] = "more"; BookBridge.comicsSub.value = "more"; HomeNav.goto.value = "comics" }
@@ -199,7 +201,7 @@ private val CHANGES = listOf(
     "videos" to "VLC player, picture-in-picture, audio-only, pinch zoom-to-fill, immersive full screen",
     "video info" to "posters, cast and episodes from TMDB / TVmaze, rename files",
     "open with" to "set Mosaic as default player for music and video files",
-    "music" to "songs · artists · albums · playlists, album covers on every song, genres in albums",
+    "music" to "songs · artists · albums · playlists, album covers on every song",
     "lyrics" to "synced lyrics from LRCLIB, NetEase, Kugou and QQ Music, plus .lrc files and lyrics tags in any song file — the line being sung glows",
     "radio & mixes" to "endless radio from any song, daily mixes, rediscover",
     "crossfade" to "smooth crossfade between songs; skipping does a quick fade with no jump",

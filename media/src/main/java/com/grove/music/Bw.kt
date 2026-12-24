@@ -162,7 +162,7 @@ fun TextTabs(items: List<Pair<String, String>>, sel: String, badge: (String) -> 
         val counted = items.count { badge(it.first) > 0 }
         val room = with(density) { (maxWidth - 12.dp * items.size - 34.dp * counted).toPx() }
         val size = remember(items, room, density, base) {
-            (16 downTo 9).firstOrNull { sp -> items.sumOf { measure.measure(it.second, base.copy(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width + 1 } <= room } ?: 9
+            (17 downTo 9).firstOrNull { sp -> items.sumOf { measure.measure(it.second, base.copy(fontSize = sp.sp), softWrap = false, maxLines = 1).size.width + 1 } <= room } ?: 9
         }
         // a few tabs sit together on the left; many spread over the whole width
         Row(Modifier.fillMaxWidth(), horizontalArrangement = if (items.size > 4) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
