@@ -55,24 +55,41 @@ object AdGuard {
     private val ads = listOf("doubleclick.net", "googlesyndication.com", "googleadservices.com", "google-analytics.com", "googletagmanager.com",
         "googletagservices.com", "adservice.google.com", "imasdk.googleapis.com", "ads.youtube.com", "2mdn.net", "moatads.com", "scorecardresearch.com")
 
-    private fun ask(c: Context, method: String, arg: String?, extras: Bundle? = null): Bundle? {
-        if (System.currentTimeMillis() < retryAt) return null
-        return try { c.contentResolver.call(uri, method, arg, extras).also { linked.value = it != null } }
-        catch (e: Exception) { // not installed, or it only answers the launcher
-            Log.i("Mosaic", "Bastion doesn't answer Mosaic, using the short ad list: ${e.message}")
-            linked.value = false; retryAt = System.currentTimeMillis() + 300_000; null
+    // One helper asks; the page never waits long for it. "Unstable": when Bastion is closed or updated, Android doesn't close Mosaic with it.
+    private val asker = java.util.concurrent.ThreadPoolExecutor(0, 3, 20, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.SynchronousQueue()) { r -> Thread(r, "bastion") }
+    @Volatile private var client: android.content.ContentProviderClient? = null
+    private val known = java.util.Collections.synchronizedMap(object : LinkedHashMap<String, Boolean>(256, 0.75f, true) {
+        override fun removeEldestEntry(e: MutableMap.MutableEntry<String, Boolean>?) = size > 600 })
+    /** set after the page broke: this time without Bastion */
+    @Volatile var off = false
+
+    private fun ask(c: Context, method: String, arg: String?, extras: Bundle?, wait: Long): Bundle? {
+        if (off || System.currentTimeMillis() < retryAt) return null
+        return try {
+            asker.submit(java.util.concurrent.Callable {
+                try { (client ?: c.contentResolver.acquireUnstableContentProviderClient(uri)?.also { client = it })?.call(method, arg, extras) }
+                catch (e: android.os.DeadObjectException) { Log.i("Mosaic", "Bastion was just closed"); client = null; null }
+            }).get(wait, java.util.concurrent.TimeUnit.MILLISECONDS).also { linked.value = it != null; if (it == null) retryAt = System.currentTimeMillis() + 5_000 }
+        } catch (e: java.util.concurrent.RejectedExecutionException) { null } // all helpers are busy: don't wait
+        catch (e: Exception) { // asleep, not installed, or it doesn't know Mosaic
+            val why = (e as? java.util.concurrent.ExecutionException)?.cause ?: e
+            Log.i("Mosaic", "Bastion doesn't answer, using the short ad list: $why")
+            linked.value = false; retryAt = System.currentTimeMillis() + if (e is java.util.concurrent.TimeoutException) 30_000 else 300_000; null
         }
     }
 
     /** not on the main thread */
     fun blocks(c: Context, url: Uri, page: String?): Boolean {
         val host = url.host?.lowercase() ?: return false
-        val a = ask(c, "checkRequest", url.toString(), Bundle().apply { putString("page", page); putBoolean("main", false) })
-        return a?.getBoolean("block") ?: ads.any { host == it || host.endsWith(".$it") }
+        if (ads.any { host == it || host.endsWith(".$it") }) return true
+        val k = host + url.path
+        known[k]?.let { return it }
+        val a = ask(c, "checkRequest", url.toString(), Bundle().apply { putString("page", page); putBoolean("main", false) }, 400) ?: return false
+        return a.getBoolean("block").also { known[k] = it }
     }
 
     /** what Bastion's lists hide on this site; not on the main thread */
-    fun page(c: Context, host: String): Bundle? = ask(c, "cosmetic", host)
+    fun page(c: Context, host: String): Bundle? = ask(c, "cosmetic", host, null, 3000)
 }
 
 /** YouTube Music's own website in a tab, on the web engine that is already part of Android. One view, so it goes on playing on other pages. */
@@ -84,6 +101,18 @@ object YtWeb {
     val made = mutableIntStateOf(0)
     val progress = mutableIntStateOf(0)
     val failed = mutableStateOf(false)
+    /** why the page couldn't be shown, in words for the screen */
+    val why = mutableStateOf("")
+    private val crashes = ArrayList<Long>()
+    /** the page started but nothing came: once more without Bastion, then say so */
+    private val stuck: Runnable = Runnable {
+        val v = view ?: return@Runnable
+        v.evaluateJavascript("(document.body?document.body.innerText.length:0)") { r ->
+            if (v !== view || failed.value || (r?.toIntOrNull() ?: 0) > 40) return@evaluateJavascript
+            if (!AdGuard.off) { Log.w("Mosaic", "YouTube Music stayed empty, loading it without Bastion"); AdGuard.off = true; v.loadUrl(HOME) }
+            else { why.value = "The page stayed empty"; failed.value = true }
+        }
+    }
     val canBack = mutableStateOf(false)
     @Volatile private var page: String? = null
 
@@ -92,7 +121,7 @@ object YtWeb {
         "#progress-bar #primaryProgress,#sliderBar #primaryProgress,.slider-knob-inner{background:#fff!important;border-color:#fff!important}"
 
     private fun style(v: WebView, id: String, css: String) = v.evaluateJavascript("(function(){var s=document.getElementById('$id');if(!s){s=document.createElement('style');s.id='$id';" +
-        "(document.head||document.documentElement).appendChild(s)}s.textContent=${org.json.JSONObject.quote(css)}})()", null)
+        "var r=document.head||document.documentElement;if(!r)return;r.appendChild(s)}s.textContent=${org.json.JSONObject.quote(css)}})()", null)
 
     /** Bastion's rules for the page, then Mosaic's black */
     private fun dress(v: WebView) {
@@ -100,14 +129,14 @@ object YtWeb {
         val h = page ?: return; val c = v.context.applicationContext
         Thread {
             val b = AdGuard.page(c, h) ?: return@Thread
-            v.post { if (v === view && page == h) { b.getString("js")?.let { v.evaluateJavascript(it, null) }; b.getString("css")?.let { style(v, "bastion", it) } } }
+            v.post { if (v === view && page == h && !AdGuard.off) { b.getString("js")?.let { v.evaluateJavascript(it, null) }; b.getString("css")?.let { style(v, "bastion", it) } } }
         }.start()
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     fun get(ctx: Context): WebView {
         view?.let { host?.baseContext = ctx; (it.parent as? ViewGroup)?.removeView(it); return it }
-        val w = MutableContextWrapper(ctx); host = w; failed.value = false
+        val w = MutableContextWrapper(ctx); host = w
         return WebView(w).apply {
             view = this
             setBackgroundColor(android.graphics.Color.BLACK)
@@ -125,14 +154,20 @@ object YtWeb {
                     try { v.context.startActivity(Intent(Intent.ACTION_VIEW, u).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { Log.w("Mosaic", "no browser for $h", e) }
                     return true
                 }
-                override fun onPageStarted(v: WebView, url: String?, i: Bitmap?) { failed.value = false; page = Uri.parse(url.orEmpty()).host; dress(v) }
+                override fun onPageStarted(v: WebView, url: String?, i: Bitmap?) { failed.value = false; main.removeCallbacks(stuck); main.postDelayed(stuck, 20_000); page = Uri.parse(url.orEmpty()).host; dress(v) }
                 override fun onPageFinished(v: WebView, url: String?) { dress(v); watch(); CookieManager.getInstance().flush() }
                 override fun doUpdateVisitedHistory(v: WebView, url: String?, again: Boolean) { canBack.value = v.canGoBack() }
                 override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-                    if (r.isForMainFrame) { Log.w("Mosaic", "YouTube Music: ${e.description}"); failed.value = true } }
+                    if (r.isForMainFrame) { Log.w("Mosaic", "YouTube Music: ${e.description}"); main.removeCallbacks(stuck); why.value = e.description.toString(); failed.value = true } }
                 override fun onRenderProcessGone(v: WebView, d: RenderProcessGoneDetail): Boolean {
-                    // Android closed the web page to free memory: start it again instead of closing the app
-                    Log.w("Mosaic", "YouTube Music page was closed by Android"); (v.parent as? ViewGroup)?.removeView(v); v.destroy(); YtNow.clear(v.context.applicationContext); view = null; made.intValue++; return true }
+                    // the web page itself crashed, or Android closed it for memory: start it again instead of closing the app
+                    val now = System.currentTimeMillis(); crashes.removeAll { now - it > 120_000 }; crashes += now
+                    Log.w("Mosaic", "YouTube Music page was closed (crashed: ${d.didCrash()}, ${crashes.size} in 2 minutes)")
+                    main.removeCallbacks(look); main.removeCallbacks(stuck); YtNow.clear(v.context.applicationContext)
+                    (v.parent as? ViewGroup)?.removeView(v); v.destroy(); view = null
+                    if (crashes.size == 2) AdGuard.off = true // maybe a rule breaks it: next try without Bastion
+                    if (crashes.size >= 3) { why.value = if (d.didCrash()) "Android's web engine crashed. Updating Android System WebView in the Play Store may help" else "The phone is low on memory"; failed.value = true }
+                    made.intValue++; return true }
             }
             loadUrl(HOME)
         }
@@ -174,8 +209,9 @@ object YtWeb {
     /** Mosaic's main screen goes away, the page goes on without it */
     fun letGo(c: Context) { host?.baseContext = c.applicationContext }
 
+    fun alive() = view != null
     fun back() { view?.goBack() }
-    fun reload() { failed.value = false; view?.let { if (it.url.isNullOrBlank()) it.loadUrl(HOME) else it.reload() } }
+    fun reload() { failed.value = false; crashes.clear(); val v = view; if (v == null) made.intValue++ else v.loadUrl(HOME) }
     /** closes the page and its sound */
     fun close() { main.removeCallbacks(look); view?.let { YtNow.clear(it.context.applicationContext); (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; view = null; canBack.value = false }
 }
@@ -186,12 +222,13 @@ fun YoutubeTab() {
     BackHandler(YtWeb.canBack.value) { YtWeb.back() }
     // clipped: the website draws over its edges otherwise, and cut the tab names in half
     Box(Modifier.fillMaxSize().clipToBounds().background(Color.Black)) {
-        key(YtWeb.made.intValue) { AndroidView({ YtWeb.get(ctx) }, Modifier.fillMaxSize()) }
+        if (!YtWeb.failed.value || YtWeb.alive()) key(YtWeb.made.intValue) { AndroidView({ YtWeb.get(ctx) }, Modifier.fillMaxSize()) }
         val p = YtWeb.progress.intValue
         if (p in 1..99) Box(Modifier.fillMaxWidth(p / 100f).height(2.dp).background(BW.fg))
         if (YtWeb.failed.value) Column(Modifier.fillMaxSize().background(BW.bg).padding(horizontal = Edge), Arrangement.Center, Alignment.CenterHorizontally) {
-            T("Couldn't open YouTube Music", size = 17, bold = true); Sub("Check your internet connection", Modifier.padding(top = 4.dp, bottom = 16.dp))
-            Btn("Try again", icon = Icons.Rounded.Refresh) { YtWeb.reload() }
+            T("Couldn't open YouTube Music", size = 17, bold = true); Sub(YtWeb.why.value.ifBlank { "Check your internet connection" }, Modifier.padding(top = 4.dp, bottom = 16.dp), max = 4)
+            Btn("Try again", icon = Icons.Rounded.Refresh) { AdGuard.off = false; YtWeb.reload() }
+            if (!AdGuard.off) Btn("Open without Bastion", Modifier.padding(top = 10.dp), main = false) { AdGuard.off = true; YtWeb.reload() }
         }
     }
 }

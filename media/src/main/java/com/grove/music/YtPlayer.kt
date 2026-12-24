@@ -53,7 +53,7 @@ object YtNow {
         if (active.value && changed) YtService.update(ctx)
     }
     /** something else plays now, or the page was closed */
-    fun clear(ctx: Context) { active.value = false; playing.value = false; YtService.stop(ctx) }
+    fun clear(ctx: Context) { active.value = false; playing.value = false; YtService.stop() }
 }
 
 /** Keeps the page alive while you use other apps, with the phone's usual media controls. */
@@ -61,10 +61,11 @@ class YtService : Service() {
     private lateinit var session: MediaSession
     private var cover: Bitmap? = null
     private var coverOf: String? = null
+    private var seen = false
     override fun onBind(i: Intent?): IBinder? = null
 
     override fun onCreate() {
-        super.onCreate()
+        super.onCreate(); live = this
         session = MediaSession(this, "Mosaic YouTube").apply {
             setCallback(object : MediaSession.Callback() {
                 override fun onPlay() = YtWeb.play()
@@ -80,7 +81,7 @@ class YtService : Service() {
 
     override fun onStartCommand(i: Intent?, flags: Int, id: Int): Int {
         when (i?.action) { PLAY -> YtWeb.play(); PAUSE -> YtWeb.pause(); NEXT -> YtWeb.next(); PREV -> YtWeb.previous(); CLOSE -> YtWeb.stop() }
-        show()
+        show(); seen = true
         if (!YtNow.active.value) { stopForeground(STOP_FOREGROUND_REMOVE); stopSelf() }
         return START_NOT_STICKY
     }
@@ -112,13 +113,15 @@ class YtService : Service() {
         try { startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK) } catch (e: Exception) { Log.w("Mosaic", "YouTube controls couldn't be shown", e) }
     }
 
-    override fun onDestroy() { session.release(); super.onDestroy() }
+    override fun onDestroy() { live = null; session.release(); super.onDestroy() }
 
     companion object {
         private const val CH = "youtube"; private const val ID = 7702
         const val PLAY = "grove.yt.PLAY"; const val PAUSE = "grove.yt.PAUSE"; const val NEXT = "grove.yt.NEXT"; const val PREV = "grove.yt.PREV"; const val CLOSE = "grove.yt.CLOSE"
         fun update(c: Context) { try { c.startForegroundService(Intent(c, YtService::class.java)) } catch (e: Exception) { Log.w("Mosaic", "YouTube can't go on in the background", e) } }
-        fun stop(c: Context) { c.stopService(Intent(c, YtService::class.java)) }
+        private var live: YtService? = null
+        /** a start that is still on its way ends itself (stopping it from outside at that moment would crash the app) */
+        fun stop() { live?.let { it.stopForeground(STOP_FOREGROUND_REMOVE); if (it.seen) it.stopSelf() } }
     }
 }
 
