@@ -234,6 +234,7 @@ class VideoActivity : ComponentActivity() {
             if (!taken && VideoNow.under.get() > 0 && android.os.SystemClock.uptimeMillis() - t0 < 600) { handler.postDelayed(step, 16); return@Runnable }
             handler.postDelayed({ if (docked && !dead) {
                 away.value = true
+                shown = kotlinx.coroutines.CompletableDeferred()
                 if (VideoNow.under.get() > 0) handler.postDelayed({ if (docked && !dead) moveTaskToBack(true) }, 40)
                 else startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                     android.app.ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle())
@@ -242,8 +243,9 @@ class VideoActivity : ComponentActivity() {
         handler.post(step)
     }
     private val away = mutableStateOf(false)
-    /** see-through (the app shows behind while the player moves), except when turned sideways */
-    private fun seeThrough(c: Configuration) { if (Build.VERSION.SDK_INT >= 30) setTranslucent(c.orientation == Configuration.ORIENTATION_PORTRAIT) }
+    /** Android shows this screen only some time after it was asked for: the growing starts once it is really there */
+    private var shown = kotlinx.coroutines.CompletableDeferred<Unit>()
+    override fun onEnterAnimationComplete() { super.onEnterAnimationComplete(); shown.complete(Unit) }
 
     /** how much has been watched, for the mini player's line */
     fun fraction(): Float { val l = pLen; return if (l > 0) (pTime.toFloat() / l).coerceIn(0f, 1f) else 0f }
@@ -503,7 +505,6 @@ class VideoActivity : ComponentActivity() {
         val f = android.content.IntentFilter().apply { addAction(VideoService.ACT_TOGGLE); addAction(ACT_AUDIO); addAction(ACT_STOP); addAction(ACT_NEXT); addAction(ACT_PAUSE) }
         registerReceiver(pipReceiver, f, RECEIVER_NOT_EXPORTED)
         load(intent)
-        seeThrough(resources.configuration)
         setContent { Screen() }
         pipParams(true)
     }
@@ -809,7 +810,7 @@ class VideoActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyBars(newConfig); seeThrough(newConfig)
+        applyBars(newConfig)
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -931,7 +932,7 @@ class VideoActivity : ComponentActivity() {
             if (dockGo.intValue == 0) return@LaunchedEffect
             val (to, v) = dockTo.value
             // coming up from the mini player: the page is laid out first, so the growing itself isn't skipped
-            if (to == 0f && dock.floatValue == 1f) { var last = withFrameNanos { it }; for (i in 0 until 12) { val n = withFrameNanos { it }; if (i > 0 && n - last < 40_000_000L) break; last = n } }
+            if (to == 0f && dock.floatValue == 1f) { kotlinx.coroutines.withTimeoutOrNull(700) { shown.await() }; withFrameNanos { }; withFrameNanos { } }
             androidx.compose.animation.core.animate(dock.floatValue, to, v, androidx.compose.animation.core.spring(stiffness = 420f, visibilityThreshold = 0.001f)) { x, _ -> dock.floatValue = x.coerceIn(0f, 1f) }
             if (to == 1f) dockDone() else VideoNow.bar.value = false
         }
