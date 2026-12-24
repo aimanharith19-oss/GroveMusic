@@ -20,6 +20,8 @@
             android:label="Mosaic"
             android:exported="true"
             android:launchMode="singleTask"
+            android:supportsPictureInPicture="true" android:resizeableActivity="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
             android:screenOrientation="portrait">
             <intent-filter>
                 <action android:name="android.intent.action.MUSIC_PLAYER" />

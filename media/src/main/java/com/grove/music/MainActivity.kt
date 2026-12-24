@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.fillMaxSize
 
 class MainActivity : ComponentActivity() {
     private val vm: MusicViewModel by viewModels()
@@ -21,7 +22,14 @@ class MainActivity : ComponentActivity() {
         val prefs = Prefs(this)
         BW.init(this)
         GroveFolders.ensure(this)
-        setContent { GroveApp(vm, conn, prefs) }
+        VideoNow.stay = { floatUpdate(false) }
+        setContent {
+            androidx.compose.runtime.LaunchedEffect(VideoNow.audio.value, VideoNow.picture.value, VideoNow.playing.value, VideoNow.ratio.floatValue) { floatUpdate() }
+            androidx.compose.foundation.layout.Box {
+                GroveApp(vm, conn, prefs)
+                if (VideoNow.floating.value) MiniPicture(androidx.compose.ui.Modifier.fillMaxSize())
+            }
+        }
         if (savedInstanceState == null) handle(intent)
         Thread { runCatching { addShortcuts() } }.start()
     }
@@ -57,9 +65,32 @@ class MainActivity : ComponentActivity() {
         window.attributes = window.attributes.apply { preferredDisplayModeId = best.modeId; preferredRefreshRate = best.refreshRate }
     }
 
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        miniToPip(this)
+    // ── leaving Mosaic while a video plays in the mini player: it floats over other apps ──
+    private fun canFloat() = android.os.Build.VERSION.SDK_INT >= 26 && VideoNow.audio.value && VideoNow.picture.value && VideoNow.playing.value
+    private fun floatParams(auto: Boolean): android.app.PictureInPictureParams {
+        val b = android.app.PictureInPictureParams.Builder().setAspectRatio(android.util.Rational((VideoNow.ratio.floatValue * 1000).toInt(), 1000))
+        fun act(icon: Int, t: String, a: String) = android.app.RemoteAction(android.graphics.drawable.Icon.createWithResource(this, icon), t, t,
+            android.app.PendingIntent.getBroadcast(this, a.hashCode() + 1, Intent(a).setPackage(packageName), android.app.PendingIntent.FLAG_IMMUTABLE))
+        val on = VideoNow.playing.value
+        b.setActions(listOf(act(if (on) R.drawable.ic_n_pause else R.drawable.ic_n_play, if (on) "Pause" else "Play", VideoService.ACT_TOGGLE)))
+        if (android.os.Build.VERSION.SDK_INT >= 31) b.setAutoEnterEnabled(auto).setSeamlessResizeEnabled(false)
+        return b.build()
+    }
+    /** keeps Android told whether leaving should float the video (called when that changes) */
+    fun floatUpdate(auto: Boolean = canFloat()) {
+        if (android.os.Build.VERSION.SDK_INT < 26) return
+        try { setPictureInPictureParams(floatParams(auto)) } catch (e: Exception) { android.util.Log.w("Mosaic", "floating window settings", e) }
+    }
+    /** back on the first page while a video plays: float it. False when there is nothing to float */
+    fun floatNow(): Boolean = canFloat() && try { enterPictureInPictureMode(floatParams(true)) } catch (e: Exception) { android.util.Log.w("Mosaic", "couldn't float the video", e); false }
+
+    override fun onResume() { super.onResume(); floatUpdate() }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        VideoNow.floating.value = isInPictureInPictureMode
+        // closed with its X: stop the video
+        if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) VideoNow.send(this, VideoActivity.ACT_STOP)
     }
 
     override fun onStop() {
@@ -112,7 +143,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        conn.release()
+        conn.release(); VideoNow.stay = {}; VideoNow.floating.value = false
         super.onDestroy()
     }
 }

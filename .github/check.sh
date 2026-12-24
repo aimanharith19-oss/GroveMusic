@@ -30,13 +30,18 @@ start 25; adb root; sleep 6; adb wait-for-device; V=$P/com.grove.music.VideoActi
 tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 60; shot 01-episode
 resume() { adb shell am start -n $V --ez resume true >/dev/null 2>&1; }
 home() { adb shell input keyevent 3; }
-home; sleep 5; shot 02-pip; resume; sleep 6; shot 03-back-from-pip
-# next episode while in the small window, and coming back while it is still switching
-home; sleep 4; adb shell am broadcast -a grove.video.NEXT -p $P; sleep 1; resume; sleep 12; shot 04-back-while-switching
-home; sleep 4; adb shell am broadcast -a grove.video.NEXT -p $P; sleep 10; shot 05-pip-next; resume; sleep 6; shot 06-back-after-next
-for i in 1 2 3 4; do home; sleep 1; resume; sleep 1; done; sleep 5; shot 07-quick-in-out
-adb shell input swipe 540 300 540 1500 200; sleep 4; shot 08-swiped-down; resume; sleep 5; shot 09-back-again
-adb shell input tap 540 400; sleep 1; dump; adb shell input tap 992 555; sleep 7; shot 10-full-screen; adb shell input keyevent 4; sleep 7; shot 11-portrait-again
+down() { adb shell input swipe 540 300 540 1500 250; }
+down; sleep 1; shot 02-swiping; sleep 6; shot 03-mini
+t "Next" 0 12; shot 04-mini-next
+t "S01 E02" 0 1; shot 05-opening; sleep 6; shot 06-full-again
+down; sleep 7; tab home 5; shot 07-mini-home; t "Play or pause" 0 4; shot 08-mini-paused; t "Play or pause" 0 4
+home; sleep 6; shot 09-left-app; start 6; shot 10-back-in-app
+t "S01 E02" 0 7; home; sleep 5; shot 11-player-pip; resume; sleep 6; shot 12-back-from-pip
+adb shell input tap 540 400; sleep 1; dump; adb shell input tap 992 555; sleep 7; shot 13-full-screen; adb shell input keyevent 4; sleep 7; shot 14-portrait-again
+down; sleep 5; t "Stop" 0 4; shot 15-stopped
+tab videos 4; t TV 0 5; shot 16-tv-continue; t "Harbour Lights" 1 5; shot 17-show-continue; t "Continue S" 0 20; shot 18-continued
+adb shell input keyevent 4; sleep 5; t "Stop" 0 2; back
+adb shell am force-stop $P; start 10; tab videos 5; shot 19-foryou; up; sleep 2; shot 20-foryou-more
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

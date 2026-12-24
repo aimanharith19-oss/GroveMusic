@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 private val Pad = Modifier.padding(horizontal = Edge)
 private fun play(ctx: Context, v: Video) = VideoActivity.open(ctx, v, VideoQueue.label(v))
 /** play with the random feed after it (YouTube-style), not the rest of the show */
-private fun playFeed(ctx: Context, v: Video) { VideoQueue.feed = true; VideoQueue.playlist = emptyList(); play(ctx, v) }
+private fun playFeed(ctx: Context, v: Video, fromStart: Boolean = true) { VideoQueue.fromStart = fromStart; VideoQueue.feed = true; VideoQueue.playlist = emptyList(); play(ctx, v) }
 
 /** your videos sorted into shows, movies, music videos and the rest */
 private class Sorted(val shows: List<List<Video>>, val movies: List<Video>, val mtv: List<Video>, val others: List<Video>, val found: Map<Long, Title>, val checked: Boolean)
@@ -94,7 +94,7 @@ fun VideosPage(vm: MusicViewModel, open: (Screen) -> Unit) {
             IconBtn(Icons.Rounded.Search, "Search") { open(Screen.Search) }
             IconBtn(Icons.Rounded.Shuffle, "Play a random mix") {
                 val mix = habitMix(ctx, vm.videos.value, System.nanoTime())
-                mix.firstOrNull()?.let { VideoQueue.feed = true; VideoQueue.playlist = mix.map { v -> v.id }; play(ctx, it) } ?: toast(ctx, "No videos found yet")
+                mix.firstOrNull()?.let { VideoQueue.fromStart = true; VideoQueue.feed = true; VideoQueue.playlist = mix.map { v -> v.id }; play(ctx, it) } ?: toast(ctx, "No videos found yet")
             }
         }
         val tabs = listOf("for you" to "For you", "tv" to "TV", "movies" to "Movies", "mtv" to "MTV", "favourites" to "Liked", "others" to "Others", "hidden" to "Hidden")
@@ -108,7 +108,7 @@ fun VideosPage(vm: MusicViewModel, open: (Screen) -> Unit) {
                 "others" -> LazyColumn(contentPadding = PaddingValues(bottom = 16.dp)) {
                     item { AllFormatsBanner(vm) }
                     if (sorted.others.isEmpty()) item { Empty("Nothing here. Everything is sorted into TV, movies or MTV") }
-                    itemsIndexed(sorted.others, key = { _, v -> v.id }) { _, v -> VideoRow(v, v.name.substringBeforeLast('.'), videoAgo(v.added * 1000)) { playFeed(ctx, v) } }
+                    itemsIndexed(sorted.others, key = { _, v -> v.id }) { _, v -> VideoRow(v, v.name.substringBeforeLast('.'), videoAgo(v.added * 1000)) { playFeed(ctx, v, false) } }
                 }
                 "hidden" -> Hidden(vm)
                 else -> ForYou(vm, seed) { seed = System.nanoTime() }
@@ -156,7 +156,6 @@ private fun ForYou(vm: MusicViewModel, seed: Long, again: () -> Unit) {
     }
     val shown = remember(picks, chip) { picks.filter { p -> if (chip == "all") !Recommender.isShort(p.v) else kinds[p.v.id] == chip } }
     val shorts = remember(picks) { picks.map { it.v }.filter { Recommender.isShort(it) }.take(30) }
-    val resume = remember(videos, WatchVersion.intValue) { resumeList(ctx, videos) }
     val fresh = remember(videos) { videos.sortedByDescending { it.added }.take(12) }
     val list = rememberLazyListState()
     LaunchedEffect(seed, chip) { list.scrollToItem(0) }
@@ -167,11 +166,6 @@ private fun ForYou(vm: MusicViewModel, seed: Long, again: () -> Unit) {
         }
         if (videos.isEmpty()) item { Empty("No videos found on this phone") }
         if (chip == "all") {
-            if (resume.isNotEmpty()) item {
-                Section("Continue watching", Pad.padding(bottom = 2.dp))
-                Shelf(resume, 2) { _, r, m -> val go = { VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else r.label) }
-                    Card(r.label, cap(r.sub), m, 16f / 9f, { Peek.video(ctx, r.v) { go() } }, { go() }) { VideoThumb(r.v, Modifier.matchParentSize()) } }
-            }
             if (shorts.isNotEmpty()) item {
                 Section("Shorts", Pad)
                 Shelf(shorts, 3) { i, v, m -> Card(videoLines(v, kinds[v.id] ?: "other").first, null, m, 9f / 16f, { Peek.video(ctx, v) { ShortsActivity.open(ctx, shorts, i) } }, { ShortsActivity.open(ctx, shorts, i) }) { VideoPoster(v, Modifier.matchParentSize()) } }
@@ -188,11 +182,43 @@ private fun ForYou(vm: MusicViewModel, seed: Long, again: () -> Unit) {
     }
 }
 
+/** what you stopped half way, at the top of TV and Movies */
+@Composable
+private fun ContinueRow(videos: List<Video>, names: (Video) -> String?) {
+    val ctx = LocalContext.current
+    val list = remember(videos, WatchVersion.intValue) { resumeList(ctx, videos) }
+    if (list.isEmpty()) return
+    Column(Modifier.padding(bottom = 8.dp)) {
+        Section("Continue watching", Pad.padding(bottom = 2.dp))
+        Shelf(list, 2) { _, r, m -> val name = names(r.v) ?: r.label
+            val go = { VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else name) }
+            Card(name, cap(r.sub), m, 16f / 9f, { Peek.video(ctx, r.v) { go() } }, { go() }) { VideoThumb(r.v, Modifier.matchParentSize()) } }
+    }
+}
+
+/** Continue (where you stopped) and From start; a plain Play when it hasn't been started */
+@Composable
+private fun PlayButtons(v: Video, name: String, extra: (@Composable (Modifier) -> Unit)? = null, go: () -> Unit) {
+    val ctx = LocalContext.current
+    val at = remember(v.id, WatchVersion.intValue) { ctx.getSharedPreferences("video_pos", Context.MODE_PRIVATE).getLong(v.id.toString(), 0) }
+    if (at > 5000) {
+        Btn("Continue$name · ${fmtTime(at)}", Pad.fillMaxWidth(), Icons.Rounded.PlayArrow, onClick = go)
+        Row(Pad.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Btn("From start", Modifier.weight(1f), Icons.Rounded.Replay, false) { VideoQueue.restart = true; go() }
+            extra?.invoke(Modifier.weight(1f))
+        }
+    } else Row(Pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Btn("Play$name", Modifier.weight(1f), Icons.Rounded.PlayArrow, onClick = go)
+        extra?.invoke(Modifier.weight(1f))
+    }
+}
+
 @Composable
 private fun Shows(shows: List<List<Video>>, vm: MusicViewModel, open: (Screen) -> Unit) {
     val ctx = LocalContext.current
     if (shows.isEmpty()) { Empty(if (vm.videos.value.isEmpty()) "No videos found on this phone" else "No TV shows found"); return }
     LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) {
+        item { ContinueRow(remember(shows) { shows.flatten() }) { VideoTabCache.shows[it.parsed.title]?.name } }
         grid(shows, 3) { eps, m ->
             val name = eps[0].parsed.title
             val t by produceState(VideoTabCache.shows[name], name) { value = VideoMeta.show(ctx, name)?.also { VideoTabCache.shows[name] = it } ?: value }
@@ -209,6 +235,7 @@ private fun Movies(s: Sorted, open: (Screen) -> Unit) {
         if (!s.checked) item { Sub("Checking your videos…", Pad.padding(bottom = 10.dp)) }
         if (s.movies.isEmpty() && s.checked) item { Empty("No movies found") }
         if (s.movies.isNotEmpty() && Prefs(ctx).tmdbKey.isBlank()) item { Sub("For posters, cast and info, add a free TMDB key in Settings, Videos", Pad.padding(bottom = 12.dp), max = 2) }
+        if (s.movies.isNotEmpty()) item { ContinueRow(s.movies) { s.found[it.id]?.name } }
         grid(s.movies, 3) { v, m ->
             val t = s.found[v.id]
             Card(t?.name ?: v.parsed.title, listOfNotNull(t?.year ?: v.parsed.year, fmtDur(v.duration)).joinToString(" · "), m, 2f / 3f, { Peek.video(ctx, v) { play(ctx, v) } }, { open(Screen.VideoInfo(v.id)) }) {
@@ -343,7 +370,7 @@ fun VideoInfoScreen(id: Long, vm: MusicViewModel, open: (Screen) -> Unit, gone: 
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 InfoTop(t?.poster, t?.name ?: v.parsed.title, listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, fmtDur(v.duration), t?.genres?.take(3)?.joinToString(", ")?.ifBlank { null }).joinToString(" · "), v)
-                Btn("Play", Pad.fillMaxWidth(), Icons.Rounded.PlayArrow) { VideoActivity.open(ctx, v, t?.name ?: v.parsed.title) }
+                PlayButtons(v, "") { VideoActivity.open(ctx, v, t?.name ?: v.parsed.title) }
                 if (searching) OnlineSearch(v) { searching = false; again++ }
                 val about = t?.overview
                 if (!about.isNullOrBlank()) T(about, Pad.padding(top = 16.dp), max = 20)
@@ -413,10 +440,8 @@ fun ShowScreen(name: String, vm: MusicViewModel, open: (Screen) -> Unit) {
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
                 InfoTop(t?.poster, t?.name ?: name, listOfNotNull(t?.year?.toString(), t?.rating?.takeIf { it > 0 }?.let { "★ %.1f".format(it) }, "${mine.size} episodes on your phone").joinToString(" · "), mine.firstOrNull())
-                if (next != null) Row(Pad, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Btn("Play S${next.parsed.season} E${next.parsed.episode}", Modifier.weight(1f), Icons.Rounded.PlayArrow) { start(next, null) }
-                    Btn("Random", Modifier.weight(1f), Icons.Rounded.Shuffle, false) { mine.randomOrNull()?.let { start(it, null) } }
-                }
+                if (next != null) PlayButtons(next, " S${next.parsed.season} E${next.parsed.episode}", { m ->
+                    Btn("Random", m, Icons.Rounded.Shuffle, false) { mine.randomOrNull()?.let { start(it, null) } } }) { start(next, null) }
                 var more by remember { mutableStateOf(false) }
                 t?.overview?.takeIf { it.isNotBlank() }?.let { T(it, Pad.tap { more = !more }.padding(top = 16.dp), max = if (more) 40 else 3) }
                 Cast(t?.cast ?: emptyList(), open)

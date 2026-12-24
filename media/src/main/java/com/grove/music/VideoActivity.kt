@@ -67,10 +67,6 @@ class VideoActivity : ComponentActivity() {
     // once the player is released (closing, or jumping to the next episode) nothing may touch VLC again:
     // a late timer asking "is it playing?" crashed the app ("can't get VLCObject instance")
     @Volatile private var dead = false
-    /** the player was handed to the mini window: don't release it when this screen closes */
-    @Volatile private var handedOff = false
-    /** this screen took over a player from the mini window */
-    private var adopted = false
     private var openJob: kotlinx.coroutines.Job? = null
     /** the file being played (for seek-bar frame previews) */
     private var src: Uri? = null
@@ -113,13 +109,54 @@ class VideoActivity : ComponentActivity() {
 
     /** VLC's picture view, and how it should fill its box (whole picture, or zoomed to fill) */
     private var vlcView: VLCVideoLayout? = null
+    /** this screen's own picture view, and the view the picture should be in now (the app's mini player borrows it) */
+    private var ownView: VLCVideoLayout? = null
+    private var target: VLCVideoLayout? = null
+    private var ownScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
+    private val placeNow = Runnable { placeOnce() }
+    private val uncover = Runnable { VideoNow.cover.value = null }
+
+    /** draw the picture in this view from now on (this screen's, the mini player's, or the small window over a comic) */
+    fun showIn(l: VLCVideoLayout) { target = l; handler.removeCallbacks(placeNow); placeOnce() }
+    /** the view is going away: if the picture is still in it, only the sound goes on */
+    fun releaseFrom(l: VLCVideoLayout) { if (target === l) { target = null; handler.removeCallbacks(placeNow); placeOnce() } }
+
+    private fun placeOnce() {
+        if (dead) return
+        val t = target; val old = vlcView
+        // the very first view is given before the video opens; later ones wait until VLC is free
+        if (old != null || picturePlaced) if (vlcBusy.get() > 0) { handler.postDelayed(placeNow, 120); return }
+        try {
+            if (t !== old || t == null) {
+                // the last frame covers the new view until VLC draws there
+                old?.let { textureOf(it) }?.takeIf { it.isAvailable && it.width > 0 && it.height > 0 }?.let { x ->
+                    val w = x.width.coerceAtMost(720); VideoNow.cover.value = x.getBitmap(w, (w.toFloat() * x.height / x.width).toInt().coerceAtLeast(1)) }
+                if (picturePlaced) player.setVideoTrackEnabled(false)
+                if (old != null) player.detachViews()
+                vlcView = t
+                if (t != null) player.attachViews(t, null, true, true)
+            }
+            if (t != null) {
+                vlcScale = if (t === ownView) ownScale else MediaPlayer.ScaleType.SURFACE_FIT_SCREEN
+                if (picturePlaced) handler.postDelayed({ if (vlcView === t) vlc(Unit) { player.setVideoTrackEnabled(true) } }, 200)
+                picturePlaced = true
+                handler.removeCallbacks(uncover); if (playingNow()) handler.postDelayed(uncover, 4000)
+                fitPicture()
+            }
+        } catch (e: Exception) { android.util.Log.w("Mosaic", "couldn't move the picture", e) }
+    }
+    private var picturePlaced = false
+    private fun textureOf(v: android.view.View): android.view.TextureView? = v as? android.view.TextureView
+        ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { textureOf(g.getChildAt(it)) } }
+    /** how much has been watched, for the mini player's line */
+    fun fraction(): Float { val l = pLen; return if (l > 0) (pTime.toFloat() / l).coerceIn(0f, 1f) else 0f }
     private var vlcScale = MediaPlayer.ScaleType.SURFACE_BEST_FIT
     private val fitNow = Runnable { fitOnce() }
     /**
      * Makes the picture fill its box again. Asked for whenever the box changes size (small window, full screen, turning the phone)
      * and after every video change. Done a few times, because the box is still changing while Android animates the small window.
      */
-    private fun fitPicture() {
+    fun fitPicture() {
         handler.removeCallbacks(fitNow)
         for (d in longArrayOf(0, 150, 400, 900, 1800)) handler.postDelayed(fitNow, d)
     }
@@ -133,9 +170,7 @@ class VideoActivity : ComponentActivity() {
     /** the picture is clearly smaller than its box both ways: it kept an old size */
     private fun pictureTooSmall(): Boolean {
         val box = vlcView ?: return false
-        fun find(v: android.view.View): android.view.TextureView? = v as? android.view.TextureView
-            ?: (v as? android.view.ViewGroup)?.let { g -> (0 until g.childCount).firstNotNullOfOrNull { find(g.getChildAt(it)) } }
-        val pic = find(box) ?: return false
+        val pic = textureOf(box) ?: return false
         return exo == null && pic.width > 0 && box.width > 0 && pic.width < box.width * 0.96f && pic.height < box.height * 0.96f
     }
     private var pTime: Long
@@ -231,9 +266,8 @@ class VideoActivity : ComponentActivity() {
     private fun leave() {
         if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) { exitFull(); return }
         if (!pPlaying) { finish(); return }
-        // leaving while it plays: always keep watching in picture-in-picture (on top of GroveMedia and other apps)
-        if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null && !audioOnly.value) enterPip()
-        else { soundOnly(); startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
+        // leaving while it plays: it goes on in the mini player
+        toMini()
     }
 
     private fun refresh() {
@@ -288,6 +322,7 @@ class VideoActivity : ComponentActivity() {
 
     /** close the picture, keep listening (controls stay in the notification) */
     private fun goAudioOnly() {
+        VideoNow.picture.value = false
         soundOnly()
         moveTaskToBack(true)
     }
@@ -299,9 +334,12 @@ class VideoActivity : ComponentActivity() {
         const val ACT_NEXT = "grove.video.NEXT"
         var current: VideoActivity? = null
         /** play anything VLC can open from the internet: http(s) files, HLS (.m3u8), DASH, RTSP, RTMP, IPTV… */
-        fun openUrl(ctx: Context, url: String) = ctx.startActivity(Intent(ctx, VideoActivity::class.java)
+        fun openUrl(ctx: Context, url: String) = VideoNow.stay().let { ctx.startActivity(Intent(ctx, VideoActivity::class.java)
             .putExtra("url", url).putExtra("title", Uri.parse(url).let { (it.lastPathSegment ?: it.host ?: url) })
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        /** back from the mini player to the full player */
+        fun resume(ctx: Context) { VideoNow.stay()
+            ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("resume", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)) }
         /** GroveMedia's own portrait player, always on the VLC engine */
         fun open(ctx: Context, v: Video, title: String) {
             runCatching { PlaybackService.pauseMusic() }
@@ -309,6 +347,8 @@ class VideoActivity : ComponentActivity() {
             // the YouTube-style tab plays a random mix next
             val feed = VideoQueue.feed; VideoQueue.feed = false
             VideoQueue.mode = if (feed) "feed" else "show"
+            if (!feed) VideoQueue.fromStart = false
+            VideoNow.stay()
             if (!feed && v.parsed.isEpisode && v.id !in VideoQueue.playlist)
                 VideoQueue.playlist = VideoQueue.episodes(v).map { it.id }
             val hw = false
@@ -334,18 +374,8 @@ class VideoActivity : ComponentActivity() {
         fitPicture()
         current = this
         // let VLC drop late frames: forcing every frame made 4K 60fps fall behind and show a black picture
-        val mini = if (intent.getBooleanExtra("fromMini", false)) VideoMini.take() else null
-        // GroveMedia was left while the mini window played: go straight into picture-in-picture
-        if (intent.getBooleanExtra("pip", false)) handler.postDelayed({ if (!isFinishing && !inPip.value) pipParams(true)?.let { runCatching { enterPictureInPictureMode(it) } } }, 200)
-        if (mini != null) {
-            adopted = true
-            lib = mini.lib; player = mini.vlc; exo = mini.exo; pfd = mini.pfd
-            exo?.addListener(exoListener)
-        } else {
-            VideoMini.release(this) // a new video replaces whatever was in the mini window
-            lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all"))
-            player = MediaPlayer(lib)
-        }
+        lib = LibVLC(this, arrayListOf("--audio-time-stretch", "--codec=mediacodec_ndk,mediacodec_jni,all"))
+        player = MediaPlayer(lib)
         session = android.media.session.MediaSession(this, "Mosaic Video").apply {
             setCallback(object : android.media.session.MediaSession.Callback() {
                 override fun onPlay() { if (!playingNow()) toggle() }
@@ -358,7 +388,7 @@ class VideoActivity : ComponentActivity() {
             isActive = true
         }
         player.setEventListener { e ->
-            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) { vlcSize(); loading.value = false } }
+            if (e.type == MediaPlayer.Event.Vout) { vouts = e.voutCount; if (e.voutCount > 0) { vlcSize(); loading.value = false; handler.removeCallbacks(uncover); handler.postDelayed(uncover, 250) } }
             // VLC's spinning cone while the video opens or buffers
             if (e.type == MediaPlayer.Event.Opening) loading.value = true
             if (e.type == MediaPlayer.Event.Buffering) loading.value = e.buffering < 100f && !(pPlaying && vouts > 0)
@@ -367,45 +397,33 @@ class VideoActivity : ComponentActivity() {
             // the track's real size (and pixel shape) is often known only a moment later: ask again
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.ESSelected || e.type == MediaPlayer.Event.Vout) {
                 vlcSize(); handler.postDelayed({ vlcSize() }, 400); handler.postDelayed({ vlcSize() }, 1500) }
+            if (e.type == MediaPlayer.Event.Playing) { handler.removeCallbacks(uncover); handler.postDelayed(uncover, 4000) }
             if (e.type == MediaPlayer.Event.Playing && !retried) handler.postDelayed({ blackCheck() }, 1800)
             if (e.type == MediaPlayer.Event.Playing || e.type == MediaPlayer.Event.Paused) refresh()
             if (e.type == MediaPlayer.Event.EndReached) { refresh(); playNextEpisode() }
         }
         val f = android.content.IntentFilter().apply { addAction(VideoService.ACT_TOGGLE); addAction(ACT_AUDIO); addAction(ACT_STOP); addAction(ACT_NEXT); addAction(ACT_PAUSE) }
         registerReceiver(pipReceiver, f, RECEIVER_NOT_EXPORTED)
-        if (mini != null) {
-            videoId = mini.videoId; title.value = mini.title; vw = mini.w; vh = mini.h; hw.value = mini.exo != null
-            src = mini.src; src?.let { preview = FramePreview(this, it) }
-            refresh()
-        } else load(intent)
+        load(intent)
         setContent { Screen() }
         pipParams(true)
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("fromMini", false) || intent.getBooleanExtra("resume", false)) return
+        if (intent.getBooleanExtra("resume", false)) return
         if (intent.getLongExtra("id", 0L) == 0L && intent.data == null && intent.getStringExtra("url") == null) return // nothing new to open
-        VideoMini.release(this); load(intent)
+        load(intent)
     }
 
-    /** swipe down / down arrow: like the YouTube app, the video keeps playing in picture-in-picture over GroveMedia */
+    /** swipe down, back or the down arrow: the video goes on in the app's own mini player, picture and all */
     private fun toMini() {
-        if (Build.VERSION.SDK_INT >= 26 && pipParams(true) != null) { enterPip(); return }
-        oldMini()
-    }
-
-    /** the old in-app mini window (only for phones without picture-in-picture) */
-    private fun oldMini() {
         savePos()
-        exo?.removeListener(exoListener)
-        runCatching { player.detachViews() }
-        VideoMini.hold(VideoMini.Held(lib, player, exo, title.value, videoId, src, vw, vh, pfd))
-        pfd = null
-        handedOff = true
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        finish()
-        @Suppress("DEPRECATION") overridePendingTransition(0, android.R.anim.fade_out)
+        VideoNow.picture.value = true
+        audioOnly.value = true // (this screen shows nothing now, and must not float as picture-in-picture)
+        refresh(); pipParams(true)
+        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
+            android.app.ActivityOptions.makeCustomAnimation(this, 0, android.R.anim.fade_out).toBundle())
     }
 
     private fun hwCanDecode(uri: Uri): Boolean = runCatching {
@@ -447,6 +465,8 @@ class VideoActivity : ComponentActivity() {
     }
 
     private fun load(i: Intent) {
+        // videos from For you start from the beginning; everything else goes on where you stopped
+        val fresh = VideoQueue.fromStart || VideoQueue.restart; VideoQueue.restart = false
         loading.value = true
         savePos()
         videoId = i.getLongExtra("id", 0)
@@ -467,7 +487,7 @@ class VideoActivity : ComponentActivity() {
             exo!!.setMediaItem(androidx.media3.common.MediaItem.fromUri(uri))
             src = uri; preview?.close(); preview = FramePreview(this, uri)
             val resume = getSharedPreferences("video_pos", MODE_PRIVATE).getLong(videoId.toString(), 0)
-            if (resume > 5000) exo!!.seekTo(resume)
+            if (resume > 5000 && !fresh) exo!!.seekTo(resume)
             exo!!.prepare(); exo!!.play()
             fetchSubs()
             lifecycleScope.launch { thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, android.util.Size(512, 288), null) }.getOrNull() } }
@@ -532,7 +552,7 @@ class VideoActivity : ComponentActivity() {
             (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
             pPlay()
             val resume = getSharedPreferences("video_pos", MODE_PRIVATE).getLong(id.toString(), 0)
-            if (resume > 5000) pTime = resume
+            if (resume > 5000 && !fresh) pTime = resume
             fetchSubs()
             thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, android.util.Size(512, 288), null) }.getOrNull() }
             refresh()
@@ -554,15 +574,14 @@ class VideoActivity : ComponentActivity() {
             getSharedPreferences("video_pos", MODE_PRIVATE).edit().remove(videoId.toString()).apply()
             if (audioOnly.value || inPip.value) {
                 // listening only, or watching in picture-in-picture: carry on in the same player and window (no screen pops up)
-                val eng = Prefs(this).videoEngine
-                val hwNext = eng == "exo" || (eng == "auto" && maxOf(next.w, next.h) >= 3000)
                 load(if (next.id < 0) Intent(Intent.ACTION_VIEW, Uri.fromFile(java.io.File(next.path ?: ""))).putExtra("title", VideoQueue.label(next))
-                     else Intent().putExtra("id", next.id).putExtra("title", VideoQueue.label(next)).putExtra("w", next.w).putExtra("h", next.h).putExtra("hw", hwNext && !audioOnly.value))
-                if (audioOnly.value) handler.postDelayed({ if (audioOnly.value) vlc(Unit) { player.setVideoTrackEnabled(false) } }, 600)
+                     else Intent().putExtra("id", next.id).putExtra("title", VideoQueue.label(next)).putExtra("w", next.w).putExtra("h", next.h).putExtra("hw", false))
+                if (audioOnly.value) handler.postDelayed({ if (audioOnly.value && vlcView == null) vlc(Unit) { player.setVideoTrackEnabled(false) } }, 600)
                 pipKey = ""; handler.postDelayed({ pipActions() }, 800) // the window takes the new video's shape
                 return@post
             }
             android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "Next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
+            VideoQueue.feed = VideoQueue.mode == "feed" // a random mix stays a random mix
             open(this, next, VideoQueue.label(next))
         }
     }
@@ -616,7 +635,8 @@ class VideoActivity : ComponentActivity() {
         val done = len > 0 && t > len - 30_000
         WatchLog.record(this, videoId, t, len)
         getSharedPreferences("video_pos", MODE_PRIVATE).edit().apply {
-            if (done) remove(videoId.toString()) else putLong(videoId.toString(), t)
+            // only just started: keep the place from last time
+            if (done) remove(videoId.toString()) else if (t > 5000) putLong(videoId.toString(), t)
         }.apply()
         // when it was last watched (for "continue watching"), and whether it was finished
         if (t > 5000 || done) getSharedPreferences("video_last", MODE_PRIVATE).edit().putLong(videoId.toString(), System.currentTimeMillis()).apply()
@@ -629,6 +649,7 @@ class VideoActivity : ComponentActivity() {
     private fun setVideoSize(w: Int, h: Int) {
         if (w <= 0 || h <= 0 || (w == vw && h == vh)) return
         vw = w; vh = h
+        VideoNow.ratio.floatValue = (w.toFloat() / h).coerceIn(0.5f, 2.3f)
         videoRatio.floatValue = (w.toFloat() / h).coerceIn(0.75f, 2.4f)
         rawRatio.floatValue = (w.toFloat() / h).coerceIn(0.2f, 5f)
         if (Build.VERSION.SDK_INT >= 26) runCatching { pipParams(true)?.let { setPictureInPictureParams(it) } }
@@ -714,7 +735,9 @@ class VideoActivity : ComponentActivity() {
             audioOnly.value = false; pipParams(true)
             // back from sound-only: give VLC its picture again once the screen's surface is ready, and keep playing
             val was = pPlaying || want == true
-            handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(true) }; fitPicture(); if (was && !pPlaying) pPlay(); refresh() }, 300)
+            VideoNow.picture.value = true
+            ownView?.let { showIn(it) }
+            handler.postDelayed({ if (was && !pPlaying) pPlay(); refresh() }, 300)
         }
     }
 
@@ -728,14 +751,14 @@ class VideoActivity : ComponentActivity() {
     /** sound only: VLC stops drawing (no screen to draw on — trying to made it freeze and refuse to resume) */
     private fun soundOnly() {
         audioOnly.value = true
-        vlc(Unit) { player.setVideoTrackEnabled(false) }
+        if (vlcView === ownView) vlc(Unit) { player.setVideoTrackEnabled(false) }
         refresh()
     }
 
     /** swiping to the recent-apps page (or anywhere away) while a video plays: drop it into picture-in-picture */
     override fun onPause() {
         super.onPause()
-        if (Build.VERSION.SDK_INT in 26..30 && pPlaying && !isFinishing && !inPip.value && !audioOnly.value && !handedOff &&
+        if (Build.VERSION.SDK_INT in 26..30 && pPlaying && !isFinishing && !inPip.value && !audioOnly.value &&
             !isInPictureInPictureMode && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive)
             runCatching { pipParams(true)?.let { enterPictureInPictureMode(it) } }
     }
@@ -745,28 +768,27 @@ class VideoActivity : ComponentActivity() {
         savePos()
         if (!inPip.value && !audioOnly.value && !isFinishing) {
             // switching to another app: the video keeps going as sound (bar in GroveMedia + notification)
-            if (pPlaying) soundOnly() else pPause()
+            if (pPlaying) { VideoNow.picture.value = true; soundOnly() } else pPause()
         }
+        if (audioOnly.value) ownView?.let { releaseFrom(it) }
     }
 
     override fun onDestroy() {
-        if (!handedOff) savePos()
+        savePos()
         dead = true
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(pipReceiver) }
-        if (current === this || current == null) { VideoNow.audio.value = false; VideoNow.id.longValue = 0 }
+        if (current === this || current == null) { VideoNow.audio.value = false; VideoNow.id.longValue = 0; VideoNow.cover.value = null }
         VideoService.stop(this); session?.release(); if (current === this) current = null
         preview?.close()
-        if (!handedOff) { // (when handed off, the mini window owns the player now)
-            runCatching { exo?.release() }; exo = null
-            runCatching { player.detachViews() }
-            val p = player; val l = lib; val f = pfd; pfd = null
-            vlcThread.execute {
-                runCatching { p.stop(); p.release(); l.release() }.onFailure { android.util.Log.w("Mosaic", "couldn't close the video player", it) }
-                f?.let { runCatching { it.close() } }
-            }
-            vlcThread.shutdown()
+        runCatching { exo?.release() }; exo = null
+        runCatching { player.detachViews() }
+        val p = player; val l = lib; val f = pfd; pfd = null
+        vlcThread.execute {
+            runCatching { p.stop(); p.release(); l.release() }.onFailure { android.util.Log.w("Mosaic", "couldn't close the video player", it) }
+            f?.let { runCatching { it.close() } }
         }
+        vlcThread.shutdown()
         super.onDestroy()
     }
 
@@ -812,6 +834,7 @@ class VideoActivity : ComponentActivity() {
         var downY by remember { mutableFloatStateOf(0f) }
         // never leave the player shrunk after a swipe-down → PiP → back
         LaunchedEffect(inPip.value) { downY = 0f }
+        LaunchedEffect(audioOnly.value) { if (audioOnly.value) delay(500); downY = 0f }
         val portrait = androidx.compose.ui.platform.LocalConfiguration.current.orientation == Configuration.ORIENTATION_PORTRAIT
         val cur = remember(title.value) { VideoQueue.all.firstOrNull { it.id == videoId } }
         // TV show: its episodes; a movie / other video: all your movies (music videos left out)
@@ -837,9 +860,7 @@ class VideoActivity : ComponentActivity() {
             // so the drag follows your finger; a scroll in the episode list wins over it.
             detectVerticalDragGestures(onDragEnd = {
                 val go = downY > screenH * 0.12f
-                // far enough: straight into picture-in-picture from where the video is now (Android animates it from
-                // that spot, so it shrinks smoothly instead of sliding away first and jumping)
-                if (go) { pipParams(true); toMini() }
+                if (go) toMini()
                 else scope.launch {
                     androidx.compose.animation.core.animate(downY, 0f, animationSpec = androidx.compose.animation.core.spring(stiffness = 600f)) { v, _ -> downY = v }
                 }
@@ -878,12 +899,10 @@ class VideoActivity : ComponentActivity() {
             // the picture: VLC's own view, drawn the same way VLC's player does (VLC keeps the video's shape inside it);
             // a TextureView so it moves and resizes exactly with the page
             else AndroidView({ c -> VLCVideoLayout(c).also { l ->
-                    player.attachViews(l, null, true, true)
-                    vlcView = l; vlcScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
-                    fitPicture()
-                    // the picture was drawn somewhere else (mini window): make VLC draw it here again
-                    if (adopted) handler.postDelayed({ vlc(Unit) { player.setVideoTrackEnabled(false); player.setVideoTrackEnabled(true) } }, 250)
+                    ownView = l; ownScale = if (fillNow.value) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT
+                    showIn(l)
                 } }, Modifier.fillMaxSize().onSizeChanged { fitPicture() })
+            VideoNow.cover.value?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
             if (loading.value) VlcCone(Modifier.align(Alignment.Center))
             // pinch out = zoom to fill the screen, pinch in = whole picture (like the YouTube app)
             var zoomMsg by remember { mutableStateOf<String?>(null) }
@@ -907,7 +926,7 @@ class VideoActivity : ComponentActivity() {
                 .background(Color.Black.copy(alpha = 0.6f)).padding(horizontal = 16.dp, vertical = 8.dp)) }
             LaunchedEffect(fill, exoView) {
                 if (hw.value) exoView?.resizeMode = if (fill) androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_ZOOM else androidx.media3.ui.AspectRatioFrameLayout.RESIZE_MODE_FIT
-                else { vlcScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT; fitPicture() }
+                else { ownScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT; if (vlcView === ownView) { vlcScale = ownScale; fitPicture() } }
             }
             val posS = remember { mutableLongStateOf(0L) }; val durS = remember { mutableLongStateOf(0L) }
             LaunchedEffect(pos, len) { posS.longValue = pos; durS.longValue = len }
@@ -1051,12 +1070,22 @@ class VideoActivity : ComponentActivity() {
 }
 
 
-/** the video playing as sound only, for the mini bar in GroveMedia */
+/** the video going on outside its own screen, for the mini player in Mosaic */
 object VideoNow {
     val id = androidx.compose.runtime.mutableLongStateOf(0L)
     val title = androidx.compose.runtime.mutableStateOf("")
     val playing = androidx.compose.runtime.mutableStateOf(false)
+    /** playing without its own screen: the mini player shows it */
     val audio = androidx.compose.runtime.mutableStateOf(false)
+    /** the mini player shows the moving picture (off after choosing "Sound only") */
+    val picture = androidx.compose.runtime.mutableStateOf(true)
+    val ratio = androidx.compose.runtime.mutableFloatStateOf(16f / 9f)
+    /** the last frame, over the picture while it moves to another view */
+    val cover = androidx.compose.runtime.mutableStateOf<android.graphics.Bitmap?>(null)
+    /** Mosaic itself is the small floating window (left the app while the mini player was playing) */
+    val floating = androidx.compose.runtime.mutableStateOf(false)
+    /** set by Mosaic's main screen: opening the full player must not make the app float */
+    var stay: () -> Unit = {}
     fun send(ctx: Context, action: String) = ctx.sendBroadcast(Intent(action).setPackage(ctx.packageName))
 }
 

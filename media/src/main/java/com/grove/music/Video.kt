@@ -202,6 +202,11 @@ object VideoQueue {
     /** how the current video was started: "feed" (random up next) or "show" */
     @Volatile var mode = "show"
 
+    /** For you: every video starts from the beginning (its line still shows where you stopped) */
+    @Volatile var fromStart = false
+    /** "From start" on a movie or show page: only the next video opened */
+    @Volatile var restart = false
+
     /** what you watched, in order (this session): "previous" goes back through it */
     val history = ArrayList<Long>()
     fun watched(id: Long) { if (id != 0L && history.lastOrNull() != id) { history.remove(id); history += id; if (history.size > 200) history.removeAt(0) } }

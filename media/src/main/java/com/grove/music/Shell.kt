@@ -126,7 +126,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
     val open: (Screen) -> Unit = { if (stack.last() != it) stack = stack + it }
     val back: () -> Unit = { if (stack.size > 1) stack = stack.dropLast(1) }
     // back on the first page puts Mosaic in the background, so it reopens where you left it
-    BackHandler(stack.size <= 1) { (ctx as? android.app.Activity)?.let { miniToPip(it); it.moveTaskToBack(true) } }
+    BackHandler(stack.size <= 1) { (ctx as? android.app.Activity)?.let { if ((it as? MainActivity)?.floatNow() != true) it.moveTaskToBack(true) } }
     BackHandler(stack.size > 1) { back() }
 
     var addTarget by AddTo.target
@@ -208,9 +208,11 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                             }
                         }
                     }
+                    // a video goes on in the mini player on every page
+                    if (VideoNow.audio.value) VideoBar()
                     if (!deep && top != Screen.Playing) {
                         UndoBar(vm)
-                        if (VideoNow.audio.value) VideoAudioBar() else MiniPlayer(conn) { open(Screen.Playing) }
+                        if (!VideoNow.audio.value) MiniPlayer(conn) { open(Screen.Playing) }
                     }
                     if (!deep && top == Screen.Home) Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                         TABS.forEach { t ->
@@ -224,8 +226,6 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                 Sheet(addTarget != null, { addTarget = null }) { AddToPlaylist(vm, addTarget ?: emptyList()) { addTarget = null } }
                 PeekOverlay()
                 MenuHost()
-                // the small video window (after swiping the video player down)
-                VideoMiniOverlay(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 140.dp).navigationBarsPadding())
                 DeleteHost(vm)
                 if (HomeNav.stream.value) Ask("Open network stream", null, "Close", null, { HomeNav.stream.value = false }, { HomeNav.stream.value = false }) { StreamBox() }
                 crash?.let { c ->
@@ -363,24 +363,4 @@ fun MiniPlayer(conn: PlayerConnection, onOpen: () -> Unit) {
 fun ProgressStrip(frac: () -> Float) {
     val a = BW.line; val b = BW.fg
     androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(2.dp)) { drawRect(a); drawRect(b, size = size.copy(width = size.width * frac().coerceIn(0f, 1f))) }
-}
-
-/** a video playing as sound only: tap to see the video again */
-@Composable
-fun VideoAudioBar() {
-    val ctx = LocalContext.current
-    val id = VideoNow.id.longValue
-    val v = remember(id) { VideoQueue.all.firstOrNull { it.id == id } }
-    Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp).clip(R12).border(1.dp, BW.line, R12).tap {
-        // back to the same player (it keeps its place); if it was closed meanwhile, open the video again
-        if (VideoActivity.current != null) ctx.startActivity(android.content.Intent(ctx, VideoActivity::class.java).putExtra("resume", true)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-        else { VideoNow.audio.value = false; v?.let { VideoActivity.open(ctx, it, VideoQueue.label(it)) } }
-    }.padding(start = 8.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(72.dp).aspectRatio(16f / 9f).clip(R8).background(BW.fill)) { if (v != null) VideoThumb(v, Modifier.matchParentSize()) }
-        Column(Modifier.weight(1f).padding(start = 12.dp)) { T(VideoNow.title.value, bold = true); Sub("Video, sound only", size = 12) }
-        IconBtn(if (VideoNow.playing.value) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause") { VideoNow.send(ctx, VideoService.ACT_TOGGLE) }
-        IconBtn(Icons.Rounded.SkipNext, "Next") { VideoNow.send(ctx, VideoActivity.ACT_NEXT) }
-        IconBtn(Icons.Rounded.Close, "Stop") { VideoNow.send(ctx, VideoActivity.ACT_STOP) }
-    }
 }
