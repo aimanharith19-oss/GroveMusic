@@ -41,7 +41,7 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-pip install -q websocket-client; curl -sL -o b.apk https://github.com/aimanharith19-oss/GroveGuard/raw/HEAD/apk/Bastion-4.0.2.apk; ls -l b.apk; adb install -r -g b.apk
+pip install -q websocket-client; curl -sL -o b.apk https://github.com/aimanharith19-oss/GroveGuard/raw/dcfdc4d/apk/Bastion-4.0.2.apk; ls -l b.apk; adb install -r -g b.apk
 adb shell monkey -p org.grove.guard -c android.intent.category.LAUNCHER 1 >/dev/null; sleep 60; shot 01-bastion
 start 4; tab music 5; t YouTube 0 20; shot 02-first; adb shell uptime
 cat > ev.py <<'PY'
