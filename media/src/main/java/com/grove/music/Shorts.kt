@@ -74,7 +74,7 @@ class ShortsActivity : ComponentActivity() {
                         Spacer(Modifier.height(18.dp))
                         Icon(Icons.Rounded.Share, "share", tint = Color.White, modifier = Modifier.size(32.dp).pointerInput(v.id) { detectTapGestures {
                             runCatching { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/*")
-                                .putExtra(Intent.EXTRA_STREAM, v.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "share")) } } })
+                                .putExtra(Intent.EXTRA_STREAM, v.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share")) } } })
                         Text("Share", color = Color.White, fontSize = 12.sp)
                     }
                     Text(v.name.substringBeforeLast('.'), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2,

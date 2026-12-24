@@ -325,7 +325,7 @@ fun Ask(title: String, text: String?, yes: String, no: String? = "Cancel", onNo:
 /** options sliding up from the bottom; tap outside, or back, to close */
 @Composable
 fun Sheet(open: Boolean, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    BackHandler(open) { close() }
+    if (open) BackHandler { close() } // added when it opens, so back closes it before anything under it
     Box(Modifier.fillMaxSize()) {
         AnimatedVisibility(open, enter = fadeIn(tween(160)), exit = fadeOut(tween(160))) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.6f)).pointerInput(Unit) { detectTapGestures { close() } })

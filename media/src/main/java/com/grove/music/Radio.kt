@@ -34,7 +34,7 @@ object Radio {
         val pool = (likedSongs.shuffled(rnd) + all.shuffled(rnd))
         val seeds = pool.distinctBy { ArtistRepository.key(ArtistRepository.primary(it.artist)) }.take(4)
         val mixes = seeds.map { seed ->
-            "${ArtistRepository.primary(seed.artist).lowercase()} radio" to build(seed, all, 30, rnd)
+            "${ArtistRepository.primary(seed.artist)} radio" to build(seed, all, 30, rnd)
         }.toMutableList()
         // genre mixes: two of your genres with enough songs
         all.groupBy(genreOf).filter { it.key != "other" && it.key != "unknown genre" && it.key.isNotBlank() }
@@ -51,6 +51,6 @@ object Radio {
             .forEach { (c, l) -> mixes += "${c!!.lowercase()} mix" to l.shuffled(rnd).take(30) }
         // a pure shuffle of everything to fill up
         if (mixes.size < 10) mixes += "anything goes" to all.shuffled(rnd).take(30)
-        return mixes.take(10)
+        return mixes.take(10).map { (n, l) -> cap(n) to l }
     }
 }

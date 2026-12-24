@@ -157,7 +157,7 @@ class Renamer(private val ctx: Context, private val onDone: (Int) -> Unit) {
     /** renaming hundreds of files takes a while: done in the background (on the main thread it froze the app) */
     fun runInBackground() {
         val list = pending
-        android.widget.Toast.makeText(ctx, "renaming ${list.size} files…", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(ctx, "Renaming ${list.size} files…", android.widget.Toast.LENGTH_SHORT).show()
         Thread { val n = runCatching { run(list) }.getOrDefault(0)
             android.os.Handler(android.os.Looper.getMainLooper()).post { onDone(n) } }.start()
     }

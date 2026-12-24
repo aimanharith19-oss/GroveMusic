@@ -144,7 +144,7 @@ class MusicViewModel(app: Application) : AndroidViewModel(app) {
         load(); loadVideos()
         BookBridge.tick.intValue++
         BookBridge.rescan?.invoke(ctx)
-        android.widget.Toast.makeText(ctx, "rescanning music, videos and books… new comic chapters are being checked", android.widget.Toast.LENGTH_LONG).show()
+        android.widget.Toast.makeText(ctx, "Rescanning music, videos and books… new comic chapters are being checked", android.widget.Toast.LENGTH_LONG).show()
     }
 
     fun load() = viewModelScope.launch {

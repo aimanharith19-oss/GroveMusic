@@ -157,7 +157,7 @@ class VideoActivity : ComponentActivity() {
         keep.value = on
         getSharedPreferences("grove", MODE_PRIVATE).edit().putBoolean("video_keep_playing", on).apply()
         pipParams(true)
-        android.widget.Toast.makeText(this, if (on) "leaving the player floats the video on top of comics, books and other apps" else "the video stops when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
+        android.widget.Toast.makeText(this, if (on) "Leaving the player floats the video on top of comics, books and other apps" else "the video stops when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
     }
     /** subtitles from the internet: "off", "en" or "ms" (button in the player) */
     private val subs by lazy { mutableStateOf(Subs.lang(this)) }
@@ -174,7 +174,7 @@ class VideoActivity : ComponentActivity() {
         lifecycleScope.launch {
             val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Subs.find(this@VideoActivity, name, parsed, l) }
             if (dead || id != videoId) return@launch
-            if (f == null) { android.widget.Toast.makeText(this@VideoActivity, "no subtitles found online", android.widget.Toast.LENGTH_SHORT).show(); return@launch }
+            if (f == null) { android.widget.Toast.makeText(this@VideoActivity, "No subtitles found online", android.widget.Toast.LENGTH_SHORT).show(); return@launch }
             val u = Uri.fromFile(f)
             val e = exo
             if (hw.value && e != null) {
@@ -184,7 +184,7 @@ class VideoActivity : ComponentActivity() {
                         .setLanguage(l).setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build())).build()
                 e.setMediaItem(item, pos); e.prepare()
             } else vlc(Unit) { player.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, u, true) }
-            android.widget.Toast.makeText(this@VideoActivity, "subtitles added", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this@VideoActivity, "Subtitles added", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
     private fun cycleSubs() {
@@ -413,7 +413,7 @@ class VideoActivity : ComponentActivity() {
         swapMedia(m) { vlc(Unit) { player.setVideoTrackEnabled(true) }; pPlay() }
         handler.postDelayed({
             if (!dead && id == videoId && vlc(false) { !player.isPlaying && player.length <= 0 })
-                android.widget.Toast.makeText(this, "this video can't be played (file damaged or not supported)", android.widget.Toast.LENGTH_LONG).show()
+                android.widget.Toast.makeText(this, "This video can't be played (file damaged or not supported)", android.widget.Toast.LENGTH_LONG).show()
         }, 4500)
     }
 
@@ -483,7 +483,7 @@ class VideoActivity : ComponentActivity() {
             // Android wouldn't hand the file over: open it by its path instead (before, nothing played: 0:00, no sound, no picture)
             val path = VideoQueue.all.firstOrNull { it.id == id }?.path ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                 runCatching { contentResolver.query(uri, arrayOf(android.provider.MediaStore.Video.Media.DATA), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null } }.getOrNull() }
-            if (fd == null && path == null) { android.widget.Toast.makeText(this@VideoActivity, "can't open this video", android.widget.Toast.LENGTH_LONG).show(); return@launch }
+            if (fd == null && path == null) { android.widget.Toast.makeText(this@VideoActivity, "Can't open this video", android.widget.Toast.LENGTH_LONG).show(); return@launch }
             if (dead || id != videoId) { fd?.close(); return@launch }
             val oldFd = pfd; pfd = fd
             retried = false; vouts = 0
@@ -533,7 +533,7 @@ class VideoActivity : ComponentActivity() {
                 pipKey = ""; handler.postDelayed({ pipActions() }, 800) // the window takes the new video's shape
                 return@post
             }
-            android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "Next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
             open(this, next, VideoQueue.label(next))
         }
     }
@@ -556,7 +556,7 @@ class VideoActivity : ComponentActivity() {
         handler.post {
             load(Intent().putExtra("id", id).putExtra("title", title.value).putExtra("w", vw).putExtra("h", vh).putExtra("hw", false))
             if (t > 1000) pTime = t
-            android.widget.Toast.makeText(this, "playing with VLC (this file needs it)", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "Playing with VLC (this file needs it)", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -573,7 +573,7 @@ class VideoActivity : ComponentActivity() {
             // the phone's video chip can't decode this file (e.g. AV1 or 10-bit HEVC): decode it in software instead
             m.setHWDecoderEnabled(false, false); m.addOption(":no-mediacodec-dr")
             swapMedia(m) { pPlay(); pTime = t }
-            android.widget.Toast.makeText(this, "switched to software decoding (this video's format isn't supported by the phone's chip)", android.widget.Toast.LENGTH_SHORT).show()
+            android.widget.Toast.makeText(this, "Switched to software decoding (this video's format isn't supported by the phone's chip)", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -868,8 +868,8 @@ class VideoActivity : ComponentActivity() {
                             ev.changes.forEach { it.consume() }
                         }
                     } while (ev.changes.any { it.pressed })
-                    if (scale > 1.15f && !fill) { fill = true; zoomMsg = "zoomed to fill" }
-                    else if (scale < 0.87f && fill) { fill = false; zoomMsg = "original" }
+                    if (scale > 1.15f && !fill) { fill = true; zoomMsg = "Zoomed to fill" }
+                    else if (scale < 0.87f && fill) { fill = false; zoomMsg = "Whole picture" }
                 }
             })
             LaunchedEffect(zoomMsg) { if (zoomMsg != null) { delay(1200); zoomMsg = null } }

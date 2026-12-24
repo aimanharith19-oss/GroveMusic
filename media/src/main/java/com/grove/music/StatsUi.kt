@@ -62,7 +62,7 @@ private fun Bars(v: List<Long>, from: String, to: String) {
 /** share of a whole: word, line, value */
 @Composable
 private fun Share(label: String, frac: Float, value: String? = null) = Row(Pad.padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
-    T(label, Modifier.width(120.dp), 14); Line(frac.coerceAtLeast(0.02f), Modifier.weight(1f), 6.dp)
+    T(label, Modifier.width(120.dp), 14); Line(if (frac > 0f) frac.coerceAtLeast(0.02f) else 0f, Modifier.weight(1f), 6.dp)
     if (value != null) Sub(value, Modifier.width(72.dp).wrapContentWidth(Alignment.End))
 }
 

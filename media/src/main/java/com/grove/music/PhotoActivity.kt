@@ -116,9 +116,9 @@ private fun PhotoViewer(items: List<Photo>, start: Int, slideshow: Boolean, onEd
                 act(if (p.fav) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, "like") {
                     runCatching { req.launch(IntentSenderRequest.Builder(MediaStore.createFavoriteRequest(ctx.contentResolver, listOf(p.uri), !p.fav).intentSender).build()) } }
                 act(Icons.Rounded.Edit, "edit") { onEdit(p) }
-                act(Icons.Rounded.Share, "share") {
+                act(Icons.Rounded.Share, "Share") {
                     runCatching { ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/*").putExtra(Intent.EXTRA_STREAM, p.uri)
-                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "share")) } }
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share")) } }
                 act(Icons.Rounded.Delete, "delete") {
                     runCatching { req.launch(IntentSenderRequest.Builder(MediaStore.createTrashRequest(ctx.contentResolver, listOf(p.uri), true).intentSender).build()) } }
             }
@@ -320,7 +320,7 @@ private fun PhotoEditor(p: Photo, close: () -> Unit) {
                         PhotoFx.save(ctx, PhotoFx.apply(big, edit), p.name)
                     }
                     saving = false
-                    android.widget.Toast.makeText(ctx, if (ok) "saved to Pictures/Mosaic Edits (original kept)" else "couldn't save", android.widget.Toast.LENGTH_LONG).show()
+                    android.widget.Toast.makeText(ctx, if (ok) "Saved to Pictures/Mosaic Edits (original kept)" else "couldn't save", android.widget.Toast.LENGTH_LONG).show()
                     if (ok) close()
                 }
             }.padding(horizontal = 14.dp, vertical = 8.dp))

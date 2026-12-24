@@ -171,7 +171,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, o
             }
             Spacer(Modifier.height(6.dp))
             SeekBar(posS, durS, onSeek = conn::seekTo)
-            TimeRow(posS, durS, listOf(song?.format ?: md.extras?.getString("fmt").orEmpty(), AudioOut.status.value).filter { it.isNotBlank() }.joinToString(" · "))
+            TimeRow(posS, durS, listOf(song?.format ?: md.extras?.getString("fmt").orEmpty(), cap(AudioOut.status.value)).filter { it.isNotBlank() }.joinToString(" · "))
             if (loopOpen) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Btn(la?.let { "From ${fmt(it)}" } ?: "Start here", main = la != null) { la = posS.longValue; lb = null }
                 Btn(lb?.let { "To ${fmt(it)}" } ?: "End here", main = lb != null) { val x = la; if (x == null) toast(ctx, "Set the start first") else if (posS.longValue > x + 500) lb = posS.longValue }

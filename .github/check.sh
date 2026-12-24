@@ -28,13 +28,16 @@ t You; shot 03-you; t "My stats"; shot 04-stats; back
 t You; t Settings; shot 05-settings; t Music; shot 06-set-music; back; t Videos; shot 07-set-videos; back; t "Files and clean up"; shot 08-files; back; back
 t Music; shot 10-songs; t Artists; shot 11-artists; t Albums; shot 12-albums; t Daybreak 0 4; shot 13-album; t Play 0 6; shot 14-playing; t More; shot 15-playing-more; back
 t "Up next"; shot 16-queue; back; t Lyrics; shot 17-lyrics; t Lyrics; back; back; shot 18-mini; t Playlists; shot 19-playlists
-t "Aria Bloom" 0 1; t Artists; t "Aria Bloom" 0 8; shot 20-artist; back; t Songs; t More; shot 21-song-menu; back
-t Videos 0 8; shot 30-foryou; up; shot 31-foryou2; t TV; shot 32-tv; t "Harbour Lights" 0 6; shot 33-show; back; t MTV; shot 34-mtv; t Others; shot 35-others
-t "Garden tour" 0 15; shot 36-watch; adb shell input tap 540 400; sleep 1; shot 37-watch-controls; back; sleep 3
-t Photos 0 5; shot 40-photos; t Albums; shot 41-albums; t Memories; shot 42-memories; t "Clean up"; shot 43-clean
-t Read 0 10; shot 50-comics; t More; shot 51-read-more; t "Browse sources" 0 6; shot 52-browse; back; t Books 0 5; shot 53-books; t New 0 5; shot 54-new; t More; t "Downloads, comic" 0 4; shot 55-more; t Settings 0 4; shot 56-comic-settings; back; back
-t Home; t Search 0 3; adb shell input text "light"; sleep 3; shot 60-search; back; back
-t You; t Settings; t "Black or white"; t White; shot 70-look-white; back; back; back; t Home; shot 71-home-white; t Music; t Songs; shot 72-songs-white; t Videos; shot 73-videos-white; t Read; shot 74-read-white
-t Music; t "Morning Light" 0 5; shot 75-playing-white; back
+tab() { adb shell am start -n $P/.MainActivity --es tab $1 >/dev/null 2>&1; sleep ${2:-4}; }
+t Artists; t "Aria Bloom" 0 8; shot 20-artist; back; t Songs; t More; shot 21-song-menu; back
+tab videos 8; shot 30-foryou; up; shot 31-foryou2; t TV; shot 32-tv; t "Harbour Lights" 0 6; shot 33-show; back; t MTV; shot 34-mtv; t Others; shot 35-others
+t "Garden tour" 0 15; shot 36-watch; adb shell input tap 540 400; sleep 1; shot 37-watch-controls; adb shell input keyevent 3; sleep 4; shot 38-pip
+adb shell am force-stop $P; tab home 12; tab photos 5; shot 40-photos; t Albums; shot 41-albums; t Memories; shot 42-memories; t "Clean up"; shot 43-clean
+tab comics 10; shot 50-comics; t More; shot 51-read-more; t "Browse sources" 0 6; shot 52-browse; tab comics; t Books 0 5; shot 53-books; t New 0 5; shot 54-new; t More; t "Downloads, comic" 0 4; shot 55-more; up; t Settings 0 4; shot 56-comic-settings; back; tab comics
+tab home; t Search 0 3; adb shell input text "light"; sleep 4; shot 60-search; back; back
+tab home; t You; t Settings; t "Black or white"; t White; shot 70-look-white; tab home; shot 71-home-white; tab music; t Songs; shot 72-songs-white; tab videos; shot 73-videos-white; tab comics; shot 74-read-white
+tab music; t "Wildflowers" 0 5; shot 75-playing-white
+tab videos; t Others; t "Garden tour" 0 12; shot 76-watch-white
+adb shell am start -n $P/.MainActivity --es tab stats >/dev/null; sleep 5; shot 77-stats-white
 adb logcat -d > full.txt; grep -E "AndroidRuntime|FATAL|ANR in" full.txt | tail -150 > log.txt
 true
