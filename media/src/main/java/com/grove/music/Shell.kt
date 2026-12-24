@@ -148,7 +148,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
         when (g) {
             "stats" -> { open(Screen.Stats); return@LaunchedEffect }
             "book" -> { page = "read"; BookBridge.comicsSub.value = "book" }
-            "comics" -> { page = "read"; if (UiMemory.tabs["comics"] == "book" && BookBridge.comicsSub.value == null) BookBridge.comicsSub.value = "library" }
+            "comics" -> { page = "read"; if (BookBridge.comicsSub.value == null) BookBridge.comicsSub.value = "library" }
             else -> if (TABS.any { it.id == g }) page = g
         }
         stack = listOf(Screen.Home)
@@ -296,6 +296,9 @@ object Menu {
 
     /** a fitting icon for an action, from its words */
     fun icon(l: String): ImageVector { val t = l.lowercase(); return when {
+        t == "like" -> Icons.Rounded.FavoriteBorder
+        t == "unlike" -> Icons.Rounded.Favorite
+        t.startsWith("go to ") -> Icons.Rounded.Person
         "delete" in t || "remove" in t -> Icons.Rounded.Delete
         "unhide" in t -> Icons.Rounded.Visibility
         "hide" in t -> Icons.Rounded.VisibilityOff

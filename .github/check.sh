@@ -31,13 +31,19 @@ t "Up next"; shot 16-queue; back; t Lyrics; shot 17-lyrics; t Lyrics; back; back
 tab() { adb shell am start -n $P/.MainActivity --es tab $1 >/dev/null 2>&1; sleep ${2:-4}; }
 t Artists; t "Aria Bloom" 0 8; shot 20-artist; back; t Songs; t More; shot 21-song-menu; back
 tab videos 8; shot 30-foryou; up; shot 31-foryou2; t TV; shot 32-tv; t "Harbour Lights" 0 6; shot 33-show; back; t MTV; shot 34-mtv; t Others; shot 35-others
-t "Garden tour" 0 15; shot 36-watch; adb shell input tap 540 400; sleep 1; shot 37-watch-controls; adb shell input keyevent 3; sleep 4; shot 38-pip
+t "Garden tour" 0 90; shot 36-watch; adb shell input tap 540 400; sleep 1; shot 37-watch-controls; adb shell input keyevent 3; sleep 4; shot 38-pip
 adb shell am force-stop $P; tab home 12; tab photos 5; shot 40-photos; t Albums; shot 41-albums; t Memories; shot 42-memories; t "Clean up"; shot 43-clean
-tab comics 10; shot 50-comics; t More; shot 51-read-more; t "Browse sources" 0 6; shot 52-browse; tab comics; t Books 0 5; shot 53-books; t New 0 5; shot 54-new; t More; t "Downloads, comic" 0 4; shot 55-more; up; t Settings 0 4; shot 56-comic-settings; back; tab comics
+tab comics 10; shot 50-comics; t More; shot 51-read-more; t "Browse sources" 0 6; shot 52-browse; tab comics; t Books 0 5; shot 53-books; t New 0 5; shot 54-new; tab comics; t More; t "Downloads, comic" 0 4; shot 55-more; up; t Settings 0 4; shot 56-comic-settings; t Appearance 0 4; shot 57-appearance; back; back; tab comics; shot 58-comics-again
+# the book reader and the comics pages on their own (not reachable from outside the app, so opened as root)
+for i in $(seq 1 200); do echo "This is line $i of a small test book, long enough to fill a few pages."; done > book.txt; adb push book.txt /sdcard/Download/book.txt >/dev/null
+adb root; sleep 6; adb wait-for-device; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
+adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/book.txt --es title Book; sleep 8; shot 61-reader; adb shell input tap 540 1100; sleep 3; shot 62-reader-options; back
+adb shell am start -n $P/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query light; sleep 8; shot 63-comic-search; back; shot 64-comics-alone; back
 tab home; t Search 0 3; adb shell input text "light"; sleep 4; shot 60-search; back; back
 tab home; t You; t Settings; t "Black or white"; t White; shot 70-look-white; tab home; shot 71-home-white; tab music; t Songs; shot 72-songs-white; tab videos; shot 73-videos-white; tab comics; shot 74-read-white
 tab music; t "Wildflowers" 0 5; shot 75-playing-white
-tab videos; t Others; t "Garden tour" 0 12; shot 76-watch-white
+tab videos; t Others; t "Garden tour" 0 40; shot 76-watch-white
 adb shell am start -n $P/.MainActivity --es tab stats >/dev/null; sleep 5; shot 77-stats-white
+adb shell am start -n $P/eu.kanade.tachiyomi.ui.main.MainActivity -a eu.kanade.tachiyomi.SEARCH --es query light; sleep 8; shot 78-comic-search-white
 adb logcat -d > full.txt; grep -E "AndroidRuntime|FATAL|ANR in" full.txt | tail -150 > log.txt
 true

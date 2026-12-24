@@ -70,7 +70,8 @@ fun videoLines(v: Video, kind: String): Pair<String, String> = when (kind) {
 fun videoAgo(ms: Long): String {
     if (ms <= 0) return ""
     val d = (System.currentTimeMillis() - ms) / 86_400_000L
-    return when { d < 1 -> "today"; d < 2 -> "yesterday"; d < 30 -> "$d days ago"; d < 365 -> "${d / 30} months ago"; else -> "${d / 365} years ago" }
+    return when { d < 1 -> "today"; d < 2 -> "yesterday"; d < 30 -> "$d days ago"
+        d < 365 -> (d / 30).let { "$it ${if (it == 1L) "month" else "months"} ago" }; else -> (d / 365).let { "$it ${if (it == 1L) "year" else "years"} ago" } }
 }
 
 /** random mix of everything; half-watched videos come up more; one episode per TV show (the next unwatched one) */
@@ -122,7 +123,7 @@ fun VideoAvatar(v: Video, kind: String, text: String, size: Int = 34) {
     val ctx = LocalContext.current
     val pic = rememberVideoPic(v, kind)
     Box(Modifier.size(size.dp).clip(CircleShape).background(BW.fill), contentAlignment = Alignment.Center) {
-        Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = W, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
+        Text(text.trim().take(1).uppercase().ifBlank { "•" }, color = BW.dim, fontSize = (size * 0.45f).sp, fontWeight = FontWeight.SemiBold)
         if (pic != null) coil.compose.AsyncImage(pic, null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.matchParentSize())
     }
 }

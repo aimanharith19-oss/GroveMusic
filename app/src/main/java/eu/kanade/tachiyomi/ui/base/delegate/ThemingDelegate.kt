@@ -3,8 +3,6 @@ package eu.kanade.tachiyomi.ui.base.delegate
 import android.app.Activity
 import eu.kanade.domain.ui.model.AppTheme
 import eu.kanade.tachiyomi.R
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
 
 interface ThemingDelegate {
     fun applyAppTheme(activity: Activity)
@@ -22,9 +20,6 @@ interface ThemingDelegate {
 class ThemingDelegateImpl : ThemingDelegate {
     override fun applyAppTheme(activity: Activity) {
         // black and white like the rest of Mosaic, whatever theme was picked here before
-        com.grove.music.BW.init(activity)
-        (activity as? AppCompatActivity)?.delegate?.localNightMode =
-            if (com.grove.music.BW.light) AppCompatDelegate.MODE_NIGHT_NO else AppCompatDelegate.MODE_NIGHT_YES
         ThemingDelegate.getThemeResIds(AppTheme.MONOCHROME, true).forEach(activity::setTheme)
     }
 }

@@ -150,7 +150,7 @@ private fun Timeline(photos: List<Photo>, none: String = "Nothing here", byDay: 
 private fun Albums(photos: List<Photo>, open: (String) -> Unit) {
     val albums = remember(photos) { photos.groupBy { it.album.ifBlank { "other" } }.toList().sortedByDescending { it.second.size } }
     if (albums.isEmpty()) { Empty("No albums yet"); return }
-    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) { grid(albums, 2) { (n, l), m -> Card(cap(n), "${l.size} photos", m, onClick = { open(n) }) { Pic(l.first().uri, Modifier.matchParentSize(), Icons.Rounded.Photo) } } }
+    LazyColumn(contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp)) { grid(albums, 2) { (n, l), m -> Card(cap(n), "${l.size} ${if (l.size == 1) "photo" else "photos"}", m, onClick = { open(n) }) { Pic(l.first().uri, Modifier.matchParentSize(), Icons.Rounded.Photo) } } }
 }
 
 /** on this day in earlier years, this month last year, busy days, and random ones that change daily */
@@ -249,7 +249,7 @@ private fun CleanUp(photos: List<Photo>) {
         LazyVerticalGrid(GridCells.Fixed(4), Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(2.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             item(span = { GridItemSpan(maxLineSpan) }) { Sub("Tap to tick or untick, hold to look closer", Pad) }
             if (dupes.isNotEmpty()) {
-                item(span = { GridItemSpan(maxLineSpan) }) { Section("Duplicates, ${dupes.sumOf { it.size - 1 }} extra copies", Pad) }
+                item(span = { GridItemSpan(maxLineSpan) }) { Section("Duplicates, ${dupes.sumOf { it.size - 1 }} extra", Pad) }
                 dupes.forEach { g ->
                     item(span = { GridItemSpan(maxLineSpan) }, key = "g${g.first().id}") { Sub("${g.size} copies, the first one stays", Pad.padding(vertical = 4.dp), size = 12) }
                     items(g, key = { "d${it.id}" }) { p -> Tile(p, g) }

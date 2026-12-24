@@ -80,7 +80,9 @@ object BW {
         android.content.res.Configuration.UI_MODE_NIGHT_MASK != android.content.res.Configuration.UI_MODE_NIGHT_NO
     fun init(ctx: Context) { mode.value = sp(ctx).getString("bw", "black") ?: "black"; phoneDark.value = dark() }
     fun follow(dark: Boolean) { phoneDark.value = dark }
-    fun set(ctx: Context, m: String) { mode.value = m; sp(ctx).edit().putString("bw", m).apply() }
+    /** told when the choice changes, so the comics screens follow too */
+    var onMode: ((String) -> Unit)? = null
+    fun set(ctx: Context, m: String) { mode.value = m; onMode?.invoke(m); sp(ctx).edit().putString("bw", m).apply() }
 
     /** Material's own widgets (switches, dialogs, cursors) in the same black and white */
     fun scheme() = (if (light) lightColorScheme() else darkColorScheme()).copy(

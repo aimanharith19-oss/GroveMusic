@@ -263,7 +263,16 @@ class App : Application(), DefaultLifecycleObserver, SingletonImageLoader.Factor
             .onEach(/* SY --> */ FirebaseConfig::setCrashlyticsEnabled /* SY <-- */)
             .launchIn(scope)
 
-        setAppCompatDelegateThemeMode(uiPreferences.themeMode.get())
+        // comics screens in the same black or white as the rest of Mosaic
+        fun follow(mode: String) = setAppCompatDelegateThemeMode(
+            when (mode) {
+                "white" -> eu.kanade.domain.ui.model.ThemeMode.LIGHT
+                "system" -> eu.kanade.domain.ui.model.ThemeMode.SYSTEM
+                else -> eu.kanade.domain.ui.model.ThemeMode.DARK
+            },
+        )
+        com.grove.music.BW.onMode = ::follow
+        follow(com.grove.music.BW.mode.value)
 
         // Updates widget update
         widgetManager.init(scope)
