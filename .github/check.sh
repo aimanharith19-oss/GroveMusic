@@ -6,7 +6,7 @@ for p in READ_MEDIA_VIDEO READ_MEDIA_AUDIO READ_MEDIA_IMAGES POST_NOTIFICATIONS;
 adb push smp/Music/. /sdcard/Music/ >/dev/null; adb push smp/Movies/. /sdcard/Movies/ >/dev/null; adb push smp/Pictures/. /sdcard/Pictures/ >/dev/null; adb push test43.mp4 /sdcard/Movies/test43.mp4 >/dev/null
 adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 8
 adb shell settings put secure immersive_mode_confirmations confirmed
-adb logcat -c
+adb logcat -c; adb shell settings put global hide_error_dialogs 1
 shot() { adb shell screencap -p /sdcard/s.png; adb pull /sdcard/s.png "$1.png" >/dev/null 2>&1; echo "shot $1"; }
 dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1; }
 # tap something by its words or description
