@@ -134,27 +134,27 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
             }
             if (updates.isNotEmpty()) item {
                 Section("New chapters", pad, "See all") { BookBridge.comicsSub.value = "updates"; HomeNav.goto.value = "comics" }
-                Shelf(updates, { it.id }) { _, f ->
-                    Card(f.title, "${f.unread} new", Modifier.width(104.dp), 0.7f, { Peek.comic(ctx, f) }, { Books.openBook(ctx, f.id) }) { Pic(f.cover, Modifier.matchParentSize(), Icons.AutoMirrored.Rounded.MenuBook) }
+                Shelf(updates, 3) { _, f, m ->
+                    Card(f.title, "${f.unread} new", m, 0.7f, { Peek.comic(ctx, f) }, { Books.openBook(ctx, f.id) }) { Pic(f.cover, Modifier.matchParentSize(), Icons.AutoMirrored.Rounded.MenuBook) }
                 }
             }
             if (recent.isNotEmpty()) item {
                 Section("Recently played", pad)
-                Shelf(recent) { i, s -> Card(s.title, s.artist, Modifier.width(120.dp), onLong = { Peek.song(ctx, s, vm) }, onClick = { play(recent, i) }) { Pic(s.artUri, Modifier.matchParentSize()) } }
+                Shelf(recent, 3) { i, s, m -> Card(s.title, s.artist, m, onLong = { Peek.song(ctx, s, vm) }, onClick = { play(recent, i) }) { Pic(s.artUri, Modifier.matchParentSize()) } }
             }
             if (episodes.isNotEmpty() || comic != null || book != null) item {
                 Section("For today", pad, "New picks") { reroll++ }
-                if (episodes.isNotEmpty()) Shelf(episodes, { it.id }) { _, v ->
+                if (episodes.isNotEmpty()) Shelf(episodes, 2) { _, v, m ->
                     val go = { VideoActivity.open(ctx, v, VideoQueue.label(v)) }
-                    Card(v.parsed.title, "S%02d E%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0), Modifier.width(176.dp), 16f / 9f, { Peek.video(ctx, v, go) }, go) { VideoThumb(v, Modifier.matchParentSize()) }
+                    Card(v.parsed.title, "S%02d E%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0), m, 16f / 9f, { Peek.video(ctx, v, go) }, go) { VideoThumb(v, Modifier.matchParentSize()) }
                 }
                 comic?.let { f -> Item(f.title, "A comic for today", pad, lead = { Pic(f.cover, Modifier.size(40.dp, 56.dp), Icons.AutoMirrored.Rounded.MenuBook) }, onLong = { Peek.comic(ctx, f) }) { Books.openBook(ctx, f.id) } }
                 book?.let { b -> Item(b, "A book for today", pad, lead = { Pic(null, Modifier.size(40.dp, 56.dp), Icons.AutoMirrored.Rounded.MenuBook) }, onLong = { Peek.book(ctx, b) }) { HomeNav.goto.value = "book" } }
             }
             if (newVideos.isNotEmpty()) item {
                 Section("New videos", pad, "See all") { HomeNav.goto.value = "videos" }
-                Shelf(newVideos, { it.id }) { _, v ->
-                    Card(v.parsed.title, if (v.parsed.isEpisode) "S${v.parsed.season} E${v.parsed.episode}" else fmtDur(v.duration), Modifier.width(176.dp), 16f / 9f,
+                Shelf(newVideos, 2) { _, v, m ->
+                    Card(v.parsed.title, if (v.parsed.isEpisode) "S${v.parsed.season} E${v.parsed.episode}" else fmtDur(v.duration), m, 16f / 9f,
                         { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } },
                         { if (v.parsed.isEpisode) open(Screen.Show(v.parsed.title)) else open(Screen.VideoInfo(v.id)) }) { VideoThumb(v, Modifier.matchParentSize()) }
                 }
@@ -162,8 +162,8 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
             item {
                 Section("Playlists and mixes", pad, "New mixes") { vm.newMixes() }
                 val lists = vm.playlists.lists.value
-                Shelf(lists.map { Triple(it.name, it.ids.mapNotNull { id -> byId[id] }, it.id) } + mixes.map { Triple(it.first, it.second, null) }) { _, (name, l, id) ->
-                    Card(cap(name), "${l.size} songs", Modifier.width(120.dp), onClick = { open(if (id != null) Screen.PlaylistView(id) else Screen.Detail(name, "Radio mix", l)) }) {
+                Shelf(lists.map { Triple(it.name, it.ids.mapNotNull { id -> byId[id] }, it.id) } + mixes.map { Triple(it.first, it.second, null) }, 3) { _, (name, l, id), m ->
+                    Card(cap(name), "${l.size} songs", m, onClick = { open(if (id != null) Screen.PlaylistView(id) else Screen.Detail(name, "Radio mix", l)) }) {
                         if (id == PlaylistStore.LIKED) Pic(null, Modifier.matchParentSize(), Icons.Rounded.Favorite) else Pic(l.firstOrNull()?.artUri, Modifier.matchParentSize())
                         if (id == null) Icon(Icons.Rounded.Radio, null, tint = Color.White, modifier = Modifier.align(Alignment.BottomStart).padding(8.dp).size(20.dp))
                     }

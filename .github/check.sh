@@ -34,6 +34,10 @@ tab videos 8; shot 30-foryou; up; shot 31-foryou2; t TV; shot 32-tv; t "Harbour 
 t "Garden tour" 0 90; shot 36-watch; adb shell input tap 540 400; sleep 1; shot 37-watch-controls; adb shell input keyevent 3; sleep 4; shot 38-pip
 adb shell am force-stop $P; tab home 12; tab photos 5; shot 40-photos; t Albums; shot 41-albums; t Memories; shot 42-memories; t "Clean up"; shot 43-clean
 tab comics 10; shot 50-comics; t More; shot 51-read-more; t "Browse sources" 0 6; shot 52-browse; tab comics; t Books 0 5; shot 53-books; t New 0 5; shot 54-new; tab comics; t More; t "Downloads, comic" 0 4; shot 55-more; up; t Settings 0 4; shot 56-comic-settings; t Appearance 0 4; shot 57-appearance; back; back; tab comics; shot 58-comics-again
+# swiping: moves between the sections of one tab, stops at the ends, and an up / down scroll never changes the section
+left() { adb shell input swipe 950 1300 150 1300 200; sleep 2; }; right() { adb shell input swipe 150 1300 950 1300 200; sleep 2; }
+tab music; t Songs; left; shot 90-swipe-artists; left; shot 91-swipe-albums; right; right; right; shot 92-swipe-stop-first; adb shell input swipe 700 1700 450 700 300; sleep 2; shot 93-diagonal-scroll
+t Folders; shot 94-folders; left; shot 95-swipe-stop-last; tab videos; t "For you"; left; shot 96-swipe-tv; tab comics; left; shot 97-swipe-books; left; shot 98-swipe-new; left; shot 99-swipe-new-stop
 # the book reader and the comics pages on their own (not reachable from outside the app, so opened as root)
 for i in $(seq 1 200); do echo "This is line $i of a small test book, long enough to fill a few pages."; done > book.txt; adb push book.txt /sdcard/Download/book.txt >/dev/null
 adb root; sleep 6; adb wait-for-device; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow

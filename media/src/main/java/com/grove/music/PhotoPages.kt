@@ -58,6 +58,7 @@ fun PhotosPage() {
     val more = mapOf("search" to "Search photos", "screenshots" to "Screenshots", "big" to "Biggest photos", "bin" to "Recently deleted", "folders" to "Choose folders")
     val back = { if (album != null) album = null else sub = "photos" }
     BackHandler(album != null || sub in more) { back() }
+    val tabs = listOf("photos" to "All", "albums" to "Albums", "memories" to "Memories", "liked" to "Liked", "clean up" to "Clean up")
     Column(Modifier.fillMaxSize()) {
         if (album != null || sub in more) PageHeader(album?.let(::cap) ?: more.getValue(sub), back)
         else {
@@ -69,21 +70,24 @@ fun PhotosPage() {
                     Triple(Icons.Rounded.Delete, "Recently deleted, ${PhotoRepo.bin.value.size}") { sub = "bin" },
                     Triple(Icons.Rounded.Folder, "Choose folders to show") { sub = "folders" })) }
             }
-            TextTabs(listOf("photos" to "All", "albums" to "Albums", "memories" to "Memories", "liked" to "Liked", "clean up" to "Clean up"), sub) { sub = it }
+            TextTabs(tabs, sub) { sub = it }
         }
-        Box(Modifier.weight(1f)) {
-            val a = album
+        val a = album
+        if (a != null || sub in more) Box(Modifier.weight(1f)) {
             if (a != null) Timeline(remember(photos, a) { photos.filter { it.album.ifBlank { "other" } == a } })
             else when (sub) {
-                "albums" -> Albums(photos) { album = it }
-                "memories" -> Memories(photos)
-                "liked" -> Timeline(remember(photos) { photos.filter { it.fav } }, "Tap the heart on a photo to keep it here")
-                "clean up" -> CleanUp(photos)
                 "search" -> Search(photos)
                 "screenshots" -> Timeline(remember(photos) { photos.filter { it.isScreenshot } }, "No screenshots")
                 "big" -> Timeline(remember(photos) { photos.sortedByDescending { it.size }.take(200) }, byDay = false)
                 "bin" -> Bin()
-                "folders" -> Folders()
+                else -> Folders()
+            }
+        } else SwipeTabs(tabs.map { it.first }, sub, { sub = it }, Modifier.weight(1f)) { s ->
+            when (s) {
+                "albums" -> Albums(photos) { album = it }
+                "memories" -> Memories(photos)
+                "liked" -> Timeline(remember(photos) { photos.filter { it.fav } }, "Tap the heart on a photo to keep it here")
+                "clean up" -> CleanUp(photos)
                 else -> Timeline(photos, "No photos found. Allow access to photos in Android's settings")
             }
         }

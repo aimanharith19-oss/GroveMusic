@@ -27,9 +27,10 @@ private val Pad = Modifier.padding(horizontal = Edge)
 fun StatsPage(vm: MusicViewModel) {
     var sub by rememberTab("stats", "all")
     SubPage("My stats") {
-        TextTabs(listOf("all" to "All", "for you" to "Your taste", "music" to "Music", "videos" to "Videos", "comics" to "Comics", "book" to "Books"), sub) { sub = it }
-        Box(Modifier.weight(1f)) {
-            when (sub) {
+        val tabs = listOf("all" to "All", "for you" to "Taste", "music" to "Music", "videos" to "Videos", "comics" to "Comics", "book" to "Books")
+        TextTabs(tabs, sub) { sub = it }
+        SwipeTabs(tabs.map { it.first }, sub, { sub = it }, Modifier.weight(1f)) { s ->
+            when (s) {
                 "for you" -> TasteStats(vm); "music" -> MusicStats(vm); "videos" -> VideoStats(vm); "comics" -> ComicStats(); "book" -> BookStats(); else -> AllStats(vm)
             }
         }

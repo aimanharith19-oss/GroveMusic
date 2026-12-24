@@ -46,6 +46,7 @@ sealed interface Screen {
     data object Settings : Screen
     data object Stats : Screen
     data object Duplicates : Screen
+    data object NoInfo : Screen
     data class Artist(val name: String) : Screen
     data class PlaylistView(val id: String) : Screen
     data object Search : Screen
@@ -202,6 +203,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                                 is Screen.PersonView -> PersonScreen(s.id, vm, open)
                                 is Screen.EditTags -> EditTagsScreen(s.songId, vm, back)
                                 Screen.Duplicates -> DuplicatesScreen(vm)
+                                Screen.NoInfo -> NoInfoScreen(vm)
                                 is Screen.PlaylistView -> PlaylistScreen(s.id, vm, conn, open, back)
                             }
                         }
@@ -282,8 +284,10 @@ fun ReadPage() {
                 TextTabs(listOf("library" to "Comics", "book" to "Books", "updates" to "New"), sub, { if (it == "updates") updates else 0 }) { sub = it }
             }
         }
-        key(sub, if (sub == "book") BookBridge.tick.intValue else 0) {
-            BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth())
+        val pages = listOf("library", "book", "updates")
+        if (sub in more) key(sub) { BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth()) }
+        else SwipeTabs(pages, sub, { sub = it }, Modifier.weight(1f), swipe = !deep) { s ->
+            key(if (s == "book") BookBridge.tick.intValue else 0) { BookBridge.embed?.invoke(s, Modifier.fillMaxSize()) }
         }
     }
 }

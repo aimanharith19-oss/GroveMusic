@@ -68,12 +68,10 @@ fun GlobalSearchToolbar(
             }
         }
 
-        Row(
+        androidx.compose.foundation.layout.FlowRow(
             modifier = Modifier
-                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = MaterialTheme.padding.small),
             horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
             // TODO: make this UX better; it only applies when triggering a new search
             if (!hideSourceFilter) {

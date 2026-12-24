@@ -382,11 +382,12 @@ fun ExpandableMangaDescription(
                         }
                     }
                 } else {
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = MaterialTheme.padding.medium),
+                    FlowRow(
+                        modifier = Modifier.padding(horizontal = MaterialTheme.padding.medium),
                         horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
                     ) {
-                        items(items = tags) {
+                        // the first few; open the description for all of them
+                        tags.take(6).forEach {
                             TagsChip(
                                 modifier = DefaultTagChipModifier,
                                 text = it,

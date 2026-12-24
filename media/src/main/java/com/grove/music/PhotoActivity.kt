@@ -370,20 +370,20 @@ private fun PhotoEditor(p: Photo, close: () -> Unit) {
         }
         // the current tool's options
         when (tool) {
-            "tune", "details", "vignette" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(params) { k -> val v = edit.get(k).roundToInt()
+            "tune", "details", "vignette" -> FlowRow(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                params.forEach { k -> val v = edit.get(k).roundToInt()
                     Text(cap("$k ${if (v > 0) "+" else ""}$v"), color = if (k == param) Color.Black else Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(if (k == param) Color.White else Color.White.copy(alpha = 0.1f))
                         .tap { param = k }.padding(horizontal = 14.dp, vertical = 9.dp))
                 }
             }
-            "filters" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(filters) { f -> Text(cap(f), color = if (edit.filter == f) Color.Black else Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(if (edit.filter == f) Color.White else Color.White.copy(alpha = 0.1f))
+            "filters" -> FlowRow(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                filters.forEach { f -> Text(cap(f), color = if (edit.filter == f) Color.Black else Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(if (edit.filter == f) Color.White else Color.White.copy(alpha = 0.1f))
                     .tap { commit(edit.copy(filter = f)) }.padding(horizontal = 14.dp, vertical = 9.dp)) }
             }
-            "crop" -> LazyRow(contentPadding = PaddingValues(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text("Rotate", color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(Color.White.copy(alpha = 0.1f))
-                    .tap { commit(edit.copy(rotate = (edit.rotate + 90) % 360)) }.padding(horizontal = 14.dp, vertical = 9.dp)) }
-                items(listOf("free", "1:1", "4:3", "3:4", "16:9", "9:16")) { c -> Text(if (c == "free") "Original" else c, color = if (edit.crop == c) Color.Black else Color.White, fontSize = 13.sp,
+            "crop" -> FlowRow(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Rotate", color = Color.White, fontSize = 13.sp, modifier = Modifier.clip(Pill).background(Color.White.copy(alpha = 0.1f))
+                    .tap { commit(edit.copy(rotate = (edit.rotate + 90) % 360)) }.padding(horizontal = 14.dp, vertical = 9.dp))
+                listOf("free", "1:1", "4:3", "3:4", "16:9", "9:16").forEach { c -> Text(if (c == "free") "Original" else c, color = if (edit.crop == c) Color.Black else Color.White, fontSize = 13.sp,
                     modifier = Modifier.clip(Pill).background(if (edit.crop == c) Color.White else Color.White.copy(alpha = 0.1f)).tap { commit(edit.copy(crop = c)) }.padding(horizontal = 14.dp, vertical = 9.dp)) }
             }
             "heal" -> Text("Tap a spot to remove it · hold to compare", color = Color.Gray, fontSize = 13.sp, modifier = Modifier.padding(12.dp))

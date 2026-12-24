@@ -121,12 +121,14 @@ class OfflineReaderActivity : ComponentActivity() {
             setPadding(16, 4, 16, 6)
         }
 
-        fun chipRow(build: LinearLayout.() -> Unit) = android.widget.HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            addView(LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; build() })
+        // choices go on to the next line instead of sliding sideways
+        fun chipRow(build: ViewGroup.() -> Unit) = com.google.android.material.chip.ChipGroup(context).apply {
+            chipSpacingHorizontal = 12
+            chipSpacingVertical = 12
+            build()
         }
 
-        fun LinearLayout.chip(text: String, bg: Int, fg: Int, selected: Boolean, onClick: () -> Unit) {
+        fun ViewGroup.chip(text: String, bg: Int, fg: Int, selected: Boolean, onClick: () -> Unit) {
             addView(
                 TextView(context).apply {
                     this.text = text.replaceFirstChar { it.uppercase() }
@@ -140,8 +142,7 @@ class OfflineReaderActivity : ComponentActivity() {
                     }
                     setOnClickListener { onClick() }
                 },
-                LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
-                    .apply { marginStart = 6; marginEnd = 6 },
+                ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT),
             )
         }
 

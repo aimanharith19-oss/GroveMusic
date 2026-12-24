@@ -97,9 +97,10 @@ fun VideosPage(vm: MusicViewModel, open: (Screen) -> Unit) {
                 mix.firstOrNull()?.let { VideoQueue.feed = true; VideoQueue.playlist = mix.map { v -> v.id }; play(ctx, it) } ?: toast(ctx, "No videos found yet")
             }
         }
-        TextTabs(listOf("for you" to "For you", "tv" to "TV", "movies" to "Movies", "mtv" to "MTV", "favourites" to "Liked", "others" to "Others", "hidden" to "Hidden"), sub) { sub = it }
-        Box(Modifier.weight(1f)) {
-            when (sub) {
+        val tabs = listOf("for you" to "For you", "tv" to "TV", "movies" to "Movies", "mtv" to "MTV", "favourites" to "Liked", "others" to "Others", "hidden" to "Hidden")
+        TextTabs(tabs, sub) { sub = it }
+        SwipeTabs(tabs.map { it.first }, sub, { sub = it }, Modifier.weight(1f)) { s ->
+            when (s) {
                 "tv" -> Shows(sorted.shows, vm, open)
                 "movies" -> Movies(sorted, open)
                 "mtv" -> Mtv(sorted.mtv)
@@ -168,16 +169,16 @@ private fun ForYou(vm: MusicViewModel, seed: Long, again: () -> Unit) {
         if (chip == "all") {
             if (resume.isNotEmpty()) item {
                 Section("Continue watching", Pad.padding(bottom = 2.dp))
-                Shelf(resume, { it.v.id }) { _, r -> val go = { VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else r.label) }
-                    Card(r.label, cap(r.sub), Modifier.width(176.dp), 16f / 9f, { Peek.video(ctx, r.v) { go() } }, { go() }) { VideoThumb(r.v, Modifier.matchParentSize()) } }
+                Shelf(resume, 2) { _, r, m -> val go = { VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else r.label) }
+                    Card(r.label, cap(r.sub), m, 16f / 9f, { Peek.video(ctx, r.v) { go() } }, { go() }) { VideoThumb(r.v, Modifier.matchParentSize()) } }
             }
             if (shorts.isNotEmpty()) item {
                 Section("Shorts", Pad)
-                Shelf(shorts, { it.id }) { i, v -> Card(videoLines(v, kinds[v.id] ?: "other").first, null, Modifier.width(112.dp), 9f / 16f, { Peek.video(ctx, v) { ShortsActivity.open(ctx, shorts, i) } }, { ShortsActivity.open(ctx, shorts, i) }) { VideoPoster(v, Modifier.matchParentSize()) } }
+                Shelf(shorts, 3) { i, v, m -> Card(videoLines(v, kinds[v.id] ?: "other").first, null, m, 9f / 16f, { Peek.video(ctx, v) { ShortsActivity.open(ctx, shorts, i) } }, { ShortsActivity.open(ctx, shorts, i) }) { VideoPoster(v, Modifier.matchParentSize()) } }
             }
             if (fresh.isNotEmpty()) item {
                 Section("New on your phone", Pad)
-                Shelf(fresh, { it.id }) { _, v -> Card(videoLines(v, kinds[v.id] ?: "other").first, videoAgo(v.added * 1000), Modifier.width(176.dp), 16f / 9f, { Peek.video(ctx, v) { playFeed(ctx, v) } }, { playFeed(ctx, v) }) {
+                Shelf(fresh, 2) { _, v, m -> Card(videoLines(v, kinds[v.id] ?: "other").first, videoAgo(v.added * 1000), m, 16f / 9f, { Peek.video(ctx, v) { playFeed(ctx, v) } }, { playFeed(ctx, v) }) {
                     VideoThumb(v, Modifier.matchParentSize(), kinds[v.id] == "mtv"); Tag(fmtDur(v.duration)) } }
             }
             if (shown.isNotEmpty()) item { Section("Recommended", Pad.padding(bottom = 4.dp)) }
@@ -228,7 +229,7 @@ private fun Mtv(all: List<Video>) {
     val shown = remember(named, q, sort) {
         named.filter { (_, a, t) -> q.isBlank() || a.contains(q, true) || t.contains(q, true) }.let { l -> when (sort) {
             "newest" -> l.sortedByDescending { it.first.added }; "song" -> l.sortedBy { it.third.lowercase() }; else -> l.sortedWith(compareBy({ it.second.lowercase() }, { it.third.lowercase() })) } } }
-    val singers = remember(named) { named.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.take(20).map { it.key to "${it.key} · ${it.value}" } }
+    val singers = remember(named) { named.groupingBy { it.second }.eachCount().entries.sortedByDescending { it.value }.take(6).map { it.key to "${it.key} · ${it.value}" } }
     val state = rememberLazyListState(); val scope = rememberCoroutineScope()
     fun start(l: List<Video>, v: Video) { VideoQueue.playlist = l.map { it.id }; VideoActivity.open(ctx, v, mvNames(v).second) }
     val letters = remember(shown, sort) { if (sort == "newest") emptyMap() else shown.withIndex().groupBy { letterOf(if (sort == "song") it.value.third else it.value.second) }.mapValues { it.value.first().index } }
@@ -299,7 +300,7 @@ private fun InfoTop(pic: Any?, title: String, facts: String, thumb: Video? = nul
 private fun Cast(cast: List<CastMember>, open: (Screen) -> Unit) {
     if (cast.isEmpty()) return
     Section("Cast", Pad)
-    Shelf(cast) { _, c -> Column(Modifier.width(84.dp).tap { open(Screen.PersonView(c.personId)) }, horizontalAlignment = Alignment.CenterHorizontally) {
+    Shelf(cast, 4) { _, c, m -> Column(m.tap { open(Screen.PersonView(c.personId)) }, horizontalAlignment = Alignment.CenterHorizontally) {
         Pic(c.photo, Modifier.size(76.dp), letter = c.name, round = true); T(c.name, Modifier.padding(top = 6.dp), 13); Sub(c.role, size = 12) } }
 }
 

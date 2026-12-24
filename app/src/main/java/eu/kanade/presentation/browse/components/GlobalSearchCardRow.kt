@@ -2,11 +2,12 @@ package eu.kanade.presentation.browse.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -35,19 +36,23 @@ fun GlobalSearchCardRow(
         return
     }
 
-    LazyRow(
-        contentPadding = PaddingValues(MaterialTheme.padding.small),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall),
-    ) {
-        items(titles) {
-            val title by getManga(it)
-            MangaItem(
-                title = title.title,
-                cover = title.asMangaCover(),
-                isFavorite = title.favorite,
-                onClick = { onClick(title) },
-                onLongClick = { onLongClick(title) },
-            )
+    // two rows of three; tap the source's name for everything it found
+    Column(Modifier.padding(horizontal = MaterialTheme.padding.small)) {
+        titles.take(6).chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.extraSmall)) {
+                row.forEach {
+                    val title by getManga(it)
+                    MangaItem(
+                        title = title.title,
+                        cover = title.asMangaCover(),
+                        isFavorite = title.favorite,
+                        onClick = { onClick(title) },
+                        onLongClick = { onLongClick(title) },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
         }
     }
 }
@@ -59,8 +64,9 @@ private fun MangaItem(
     isFavorite: Boolean,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    Box(modifier = Modifier.width(96.dp)) {
+    Box(modifier = modifier) {
         MangaComfortableGridItem(
             title = title,
             titleMaxLines = 3,

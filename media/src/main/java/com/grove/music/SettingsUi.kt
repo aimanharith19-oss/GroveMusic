@@ -163,7 +163,7 @@ private fun VideoSettings(vm: MusicViewModel, prefs: Prefs) {
 private fun FilesPage(vm: MusicViewModel, open: (Screen) -> Unit) {
     Section("Organise")
     OrganizeVideos(vm)
-    MenuRow(Icons.Rounded.DriveFileMove, "Songs with no info", "Fix or edit them one by one") { UiMemory.tabs["music"] = "noinfo"; HomeNav.goto.value = "music" }
+    MenuRow(Icons.Rounded.DriveFileMove, "Songs with no info", "Fix or edit them one by one") { open(Screen.NoInfo) }
     Section("Make space")
     MenuRow(Icons.Rounded.ContentCopy, "Duplicate songs", "Keep the best copy, delete the rest") { open(Screen.Duplicates) }
     MenuRow(Icons.Rounded.PhotoLibrary, "Clean up photos", "Duplicates and old screenshots") { UiMemory.tabs["photos"] = "clean up"; HomeNav.goto.value = "photos" }

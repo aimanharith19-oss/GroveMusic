@@ -59,29 +59,34 @@ fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit
             IconBtn(Icons.Rounded.Search, "Search") { open(Screen.Search) }
             IconBtn(Icons.Rounded.Shuffle, "Shuffle all") { if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } else toast(ctx, "No music found yet") }
         }
-        TextTabs(listOf("songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists", "genres" to "Genres", "folders" to "Folders", "noinfo" to "No info"), sec) { sec = it }
-        Box(Modifier.weight(1f)) {
-            when (sec) {
+        val tabs = listOf("songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists", "genres" to "Genres", "folders" to "Folders")
+        TextTabs(tabs, sec) { sec = it }
+        SwipeTabs(tabs.map { it.first }, sec, { sec = it }, Modifier.weight(1f)) { s ->
+            when (s) {
                 "artists" -> Artists(vm) { open(Screen.Artist(it)) }
                 "albums" -> Albums(songs) { l -> open(Screen.Detail(l[0].album, l[0].artist, albumOrder(l))) }
                 "playlists" -> Playlists(vm, { n, l -> open(Screen.Detail(n, "Radio mix", l)) }) { open(Screen.PlaylistView(it)) }
                 "genres" -> Genres(vm) { n, l -> open(Screen.Detail(cap(n), "Genre", l)) }
                 "folders" -> MusicFolders(vm, { l, i -> conn.playSongs(l, i); open(Screen.Playing) })
-                "noinfo" -> MissingInfo(vm)
-                else -> Songs(songs, vm.loading.value, askPerms) { conn.playSongs(songs, it); open(Screen.Playing) }
+                else -> Songs(songs, vm.loading.value, askPerms, { open(Screen.NoInfo) }) { conn.playSongs(songs, it); open(Screen.Playing) }
             }
         }
     }
 }
 
+/** songs with no cover, artist or album, on their own page */
 @Composable
-private fun Songs(songs: List<Song>, loading: Boolean, askPerms: () -> Unit, onPlay: (Int) -> Unit) {
+fun NoInfoScreen(vm: MusicViewModel) = SubPage("Songs with no info") { MissingInfo(vm) }
+
+@Composable
+private fun Songs(songs: List<Song>, loading: Boolean, askPerms: () -> Unit, noInfo: () -> Unit, onPlay: (Int) -> Unit) {
     if (songs.isEmpty()) { if (loading) Empty("Loading your music…") else Empty("No music found on this phone", "Allow access and look again", askPerms); return }
     val state = rememberLazyListState(); val scope = rememberCoroutineScope()
     val letters = remember(songs) { songs.withIndex().groupBy { letterOf(it.value.title) }.mapValues { it.value.first().index } }
     Box(Modifier.fillMaxSize()) {
         LazyColumn(state = state, contentPadding = PaddingValues(bottom = 16.dp)) {
-            item { Sub(songsN(songs.size), EdgePad.padding(bottom = 4.dp)) }
+            item { Row(EdgePad.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Sub(songsN(songs.size), Modifier.weight(1f)); Box(Modifier.height(36.dp).tap(noInfo).padding(horizontal = 8.dp), contentAlignment = Alignment.Center) { Sub("No info ›") } } }
             itemsIndexed(songs, key = { _, s -> s.id }) { i, s -> SongRow(s, end = 18) { onPlay(i) } }
         }
         AzBar(letters) { scope.launch { state.scrollToItem(it + 1) } }
@@ -370,15 +375,15 @@ fun ArtistScreen(name: String, vm: MusicViewModel, conn: PlayerConnection, open:
             }
             if (albums.isNotEmpty()) item {
                 Section("Your albums", EdgePad)
-                Shelf(albums) { _, l -> Card(l[0].album, songsN(l.size), Modifier.width(130.dp), onClick = { openAlbum(l) }) { Pic(l[0].artUri, Modifier.matchParentSize()) } }
+                Shelf(albums, 3, 2) { _, l, m -> Card(l[0].album, songsN(l.size), m, onClick = { openAlbum(l) }) { Pic(l[0].artUri, Modifier.matchParentSize()) } }
             }
             listOf("Albums" to full, "Singles and EPs" to singles).forEach { (t, l) -> if (l.isNotEmpty()) item {
                 // everything released; the ones you don't have are faded
                 Section("$t, you have ${l.count { owned.containsKey(ArtistRepository.norm(it.title)) }} of ${l.size}", EdgePad)
-                Shelf(l) { _, r ->
+                Shelf(l, 3, 2) { _, r, m ->
                     val mine = owned[ArtistRepository.norm(r.title)]
                     Card(r.title, if (mine == null) listOf(r.year, "not on phone").filter { it.isNotBlank() }.joinToString(" · ") else r.year,
-                        Modifier.width(130.dp).graphicsLayer { alpha = if (mine != null) 1f else 0.5f }, onClick = { mine?.let { openAlbum(it) } }) { Pic(r.cover?.let { Uri.parse(it) }, Modifier.matchParentSize()) }
+                        m.graphicsLayer { alpha = if (mine != null) 1f else 0.5f }, onClick = { mine?.let { openAlbum(it) } }) { Pic(r.cover?.let { Uri.parse(it) }, Modifier.matchParentSize()) }
                 }
             } }
             item { Section("Songs", EdgePad) }

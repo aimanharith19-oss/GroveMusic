@@ -117,22 +117,22 @@ fun DuplicateMangaDialog(
                 modifier = Modifier.then(horizontalPaddingModifier),
             )
 
-            LazyRow(
+            androidx.compose.foundation.layout.FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
-                modifier = Modifier.height(getMaximumMangaCardHeight(duplicates)),
-                contentPadding = horizontalPadding,
+                verticalArrangement = Arrangement.spacedBy(MaterialTheme.padding.small),
+                modifier = horizontalPaddingModifier,
             ) {
-                items(
-                    items = duplicates,
-                    key = { it.manga.id },
-                ) {
-                    DuplicateMangaListItem(
-                        duplicate = it,
-                        getSource = { sourceManager.getOrStub(it.manga.source) },
-                        onMigrate = { onMigrate(it.manga) },
-                        onDismissRequest = onDismissRequest,
-                        onOpenManga = { onOpenManga(it.manga) },
-                    )
+                val cardHeight = getMaximumMangaCardHeight(duplicates)
+                duplicates.forEach {
+                    androidx.compose.foundation.layout.Box(Modifier.height(cardHeight)) {
+                        DuplicateMangaListItem(
+                            duplicate = it,
+                            getSource = { sourceManager.getOrStub(it.manga.source) },
+                            onMigrate = { onMigrate(it.manga) },
+                            onDismissRequest = onDismissRequest,
+                            onOpenManga = { onOpenManga(it.manga) },
+                        )
+                    }
                 }
             }
 

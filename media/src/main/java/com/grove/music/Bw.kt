@@ -18,7 +18,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListScope
-import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -149,37 +152,78 @@ fun SubPage(title: String, actions: @Composable RowScope.() -> Unit = {}, conten
     Column(Modifier.fillMaxSize()) { PageHeader(title, back, actions); content() }
 }
 
-/** the sections of a page: plain words, the open one underlined; slides sideways when they don't all fit */
+/** the sections of a page: plain words, the open one underlined. Always all on screen: the words get a little smaller when there are many */
 @Composable
 fun TextTabs(items: List<Pair<String, String>>, sel: String, badge: (String) -> Int = { 0 }, onSel: (String) -> Unit) {
-    val state = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(sel) {
-        val i = items.indexOfFirst { it.first == sel }
-        if (i >= 0 && state.layoutInfo.visibleItemsInfo.none { it.index == i && it.offset + it.size <= state.layoutInfo.viewportEndOffset }) state.animateScrollToItem(i)
-    }
-    LazyRow(state = state, contentPadding = PaddingValues(horizontal = Edge - 8.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp)) {
-        items(items.size) { k ->
-            val (id, label) = items[k]; val on = id == sel
-            Row(Modifier.height(44.dp).tap { onSel(id) }.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.width(IntrinsicSize.Max)) {
-                    T(label, size = 16, color = if (on) BW.fg else BW.dim, bold = on)
-                    Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(2.dp).background(if (on) BW.fg else Color.Transparent))
+    val measure = androidx.compose.ui.text.rememberTextMeasurer()
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = Edge - 6.dp).padding(bottom = 6.dp)) {
+        val counted = items.count { badge(it.first) > 0 }
+        val room = with(density) { (maxWidth - 12.dp * items.size - 34.dp * counted).toPx() }
+        val size = remember(items, room, density) {
+            (16 downTo 9).firstOrNull { sp -> items.sumOf { measure.measure(it.second, TextStyle(fontSize = sp.sp, fontWeight = FontWeight.SemiBold)).size.width } <= room } ?: 9
+        }
+        // a few tabs sit together on the left; many spread over the whole width
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = if (items.size > 4) Arrangement.SpaceBetween else Arrangement.spacedBy(8.dp)) {
+            items.forEach { (id, label) ->
+                val on = id == sel
+                Row(Modifier.height(44.dp).tap { onSel(id) }.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.width(IntrinsicSize.Max)) {
+                        Text(label, color = if (on) BW.fg else BW.dim, fontSize = size.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, softWrap = false)
+                        Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(2.dp).background(if (on) BW.fg else Color.Transparent))
+                    }
+                    val b = badge(id)
+                    if (b > 0) Text(if (b > 99) "99+" else "$b", color = BW.bg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(start = 6.dp).clip(Pill).background(BW.fg).padding(horizontal = 6.dp, vertical = 1.dp))
                 }
-                val b = badge(id)
-                if (b > 0) Text(if (b > 99) "99+" else "$b", color = BW.bg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(start = 6.dp).clip(Pill).background(BW.fg).padding(horizontal = 6.dp, vertical = 1.dp))
             }
         }
     }
 }
 
-/** small choices inside a page (period, sort order, filters) */
+/**
+ * The page under [TextTabs]: swipe left or right to go to the next section. It stops at the first and last one, so a swipe
+ * never leaves this part of the app. The first few millimetres of a touch decide: a mostly up / down move can't change the section.
+ */
+@Composable
+fun SwipeTabs(keys: List<String>, sel: String, onSel: (String) -> Unit, modifier: Modifier = Modifier, swipe: Boolean = true, page: @Composable (String) -> Unit) {
+    val idx = keys.indexOf(sel).coerceAtLeast(0)
+    val pager = androidx.compose.foundation.pager.rememberPagerState(idx) { keys.size }
+    val now by rememberUpdatedState(sel)
+    val pick by rememberUpdatedState(onSel)
+    var going by remember { mutableStateOf<Int?>(null) } // where a tapped tab is taking us
+    LaunchedEffect(idx) {
+        if (pager.currentPage == idx) return@LaunchedEffect
+        going = idx
+        try { if (kotlin.math.abs(pager.currentPage - idx) == 1) pager.animateScrollToPage(idx, animationSpec = tween(220)) else pager.scrollToPage(idx) }
+        finally { if (going == idx) going = null }
+    }
+    LaunchedEffect(pager) {
+        snapshotFlow { Triple(pager.currentPage, pager.isScrollInProgress, going) }.collect { (p, _, g) -> if (g == null) keys.getOrNull(p)?.let { if (it != now) pick(it) } }
+    }
+    var upDown by remember { mutableStateOf(false) }
+    androidx.compose.foundation.pager.HorizontalPager(pager, modifier.pointerInput(Unit) {
+        awaitEachGesture {
+            val first = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var d = Offset.Zero; var decided = false
+            while (true) {
+                val ev = awaitPointerEvent(PointerEventPass.Initial)
+                val c = ev.changes.firstOrNull { it.id == first.id } ?: break
+                if (!c.pressed) break
+                if (!decided) { d += c.position - c.previousPosition; if (d.getDistance() > 7.dp.toPx()) { decided = true; if (kotlin.math.abs(d.y) > kotlin.math.abs(d.x) * 0.6f) upDown = true } }
+            }
+            upDown = false
+        }
+    }, userScrollEnabled = swipe && !upDown, key = { keys[it] }, verticalAlignment = Alignment.Top) { i -> Box(Modifier.fillMaxSize()) { page(keys[i]) } }
+}
+
+/** small choices inside a page (period, sort order, filters); they go on to the next line when they don't fit */
 @Composable
 fun Chips(items: List<Pair<String, String>>, sel: String?, modifier: Modifier = Modifier, edge: Dp = Edge, onSel: (String) -> Unit) {
-    LazyRow(modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        items(items.size) { i ->
-            val (id, label) = items[i]; val on = id == sel
-            Box(Modifier.height(36.dp).tap { onSel(id) }.clip(Pill).background(if (on) BW.fg else BW.card).padding(horizontal = 14.dp), contentAlignment = Alignment.Center) {
+    FlowRow(modifier.fillMaxWidth().padding(horizontal = edge), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        items.forEach { (id, label) ->
+            val on = id == sel
+            Box(Modifier.height(36.dp).tap { onSel(id) }.clip(Pill).background(if (on) BW.fg else BW.card).padding(horizontal = 13.dp), contentAlignment = Alignment.Center) {
                 T(label, size = 14, color = if (on) BW.bg else BW.fg)
             }
         }
@@ -297,12 +341,21 @@ fun BoxScope.Tag(text: String, at: Alignment = Alignment.BottomEnd) =
     Text(text, color = Color.White, fontSize = 11.sp, modifier = Modifier.align(at).padding(6.dp).clip(RoundedCornerShape(4.dp)).background(Color.Black.copy(alpha = 0.72f))
         .padding(horizontal = 5.dp, vertical = 1.dp))
 
-/** sideways row that runs to the screen's edges inside a padded list */
+/** the first [rows] rows of a list as a grid, with "Show all" under it when there is more */
 @Composable
-fun <X> Shelf(list: List<X>, key: ((X) -> Any)? = null, item: @Composable (Int, X) -> Unit) =
-    LazyRow(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = Edge), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        items(list.size, key = key?.let { k -> { i: Int -> k(list[i]) } }) { item(it, list[it]) }
+fun <X> Shelf(list: List<X>, cols: Int, rows: Int = 1, item: @Composable (Int, X, Modifier) -> Unit) {
+    var all by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
+    val first = cols * rows
+    Column(Modifier.fillMaxWidth().padding(horizontal = Edge)) {
+        (if (all) list else list.take(first)).withIndex().chunked(cols).forEach { r ->
+            Row(Modifier.padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                r.forEach { (i, x) -> item(i, x, Modifier.weight(1f)) }
+                repeat(cols - r.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+        if (list.size > first) Box(Modifier.fillMaxWidth().height(40.dp).tap { all = !all }, contentAlignment = Alignment.CenterStart) { T(if (all) "Show less" else "Show all ${list.size}", size = 14, color = BW.dim) }
     }
+}
 
 /** a grid inside a normal list */
 fun <X> LazyListScope.grid(list: List<X>, cols: Int, gap: Dp = 12.dp, cell: @Composable (X, Modifier) -> Unit) {

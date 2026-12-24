@@ -448,7 +448,7 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("swipe_mini", true)
         set(v) = sp.edit().putBoolean("swipe_mini", v).apply()
     var iconStyle: String
-        get() = sp.getString("icon_style", "colour") ?: "colour"
+        get() = if (sp.getString("icon_style", "black") == "white") "white" else "black" // older choices (colour, neon, glass) became black
         set(v) = sp.edit().putString("icon_style", v).apply()
     var crossfade: Int
         get() = sp.getInt("crossfade", 0)
