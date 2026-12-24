@@ -41,7 +41,7 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-pip install -q websocket-client; tab home 3; shot 00-home; t "YouTube Music" 0 25; shot 01-youtube
+pip install -q websocket-client; tab home 3; shot 00-home; for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 music.youtube.com >/dev/null 2>&1 && break; sleep 8; done; t "YouTube Music" 0 25; t "Try again" 0 20; shot 01-youtube
 adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
 yt() { echo "$2: $(python3 .github/yt.py $1 2>&1 | tail -1)"; }
 echo 'var v=document.querySelector("video");JSON.stringify([v.paused,v.currentTime,document.visibilityState,window.__ev])' > where.js
