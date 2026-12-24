@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        conn.release(); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
+        conn.release(); if (isFinishing) YtWeb.close(); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
         super.onDestroy()
     }
 }

@@ -52,7 +52,7 @@ adb shell input keyevent 3; sleep 5; shot 14-pip; adb shell am start -n $V --ez 
 adb shell input swipe 540 300 540 1500 700; sleep 6; shot 16-mini-after-pip; tab videos 4; adb shell input tap 540 2080; sleep 4; shot 17-full
 adb shell input tap 540 400; sleep 1; adb shell input tap 992 600; sleep 6; shot 19-sideways; adb shell input keyevent 4; sleep 6; shot 20-upright
 film 21f-swipe 5; adb shell input swipe 540 300 540 1500 500; strip 21f-swipe 20; shot 22-mini
-film 23f-tap 5; adb shell input tap 540 2080; strip 23f-tap 20; adb shell input keyevent 4; sleep 4; shot 24-back-key
+film 23f-tap 5; adb shell input tap 540 2080; strip 23f-tap 20; adb shell input keyevent 4; sleep 4; shot 24-back-key; t "Stop" 0 2; tab music 4; t YouTube 0 25; shot 25-youtube; adb shell input swipe 900 1500 200 1500 300; sleep 2; shot 26-youtube-swiped; t Songs 0 3; shot 27-songs; t YouTube 0 4; shot 28-youtube-again
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
