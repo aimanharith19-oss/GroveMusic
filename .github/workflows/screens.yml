@@ -5,7 +5,7 @@ jobs:
   check:
     if: contains(github.event.head_commit.message, '[check')
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: |
@@ -15,6 +15,7 @@ jobs:
           T=$(echo "${{ github.event.head_commit.message }}" | grep -o "\[check [^]]*" | cut -d" " -f2); gh release download $T -p GroveMedia.apk -R ${{ github.repository }}
           sudo apt-get install -y -qq ffmpeg >/dev/null
           ffmpeg -loglevel error -f lavfi -i testsrc=size=640x480:rate=25 -f lavfi -i sine=f=440 -t 240 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest test43.mp4
+          bash .github/samples.sh
         env: { GH_TOKEN: "${{ github.token }}" }
       - uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -26,7 +27,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -memory 4096
           script: bash .github/check.sh
       - if: always()
-        run: mkdir -p out && cp *.png log.txt full.txt out/ 2>/dev/null; true
+        run: mkdir -p out && cp [0-9]*.png log.txt full.txt u.xml out/ 2>/dev/null; true
       - if: always()
         uses: actions/upload-artifact@v4
         with: { name: shots, path: out }
