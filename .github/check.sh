@@ -8,7 +8,12 @@ adb shell content call --uri content://media/ --method scan_volume --arg externa
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c; adb shell settings put global hide_error_dialogs 1
 shot() { adb shell screencap -p /sdcard/s.png; adb pull /sdcard/s.png "$1.png" >/dev/null 2>&1; echo "shot $1"; }
-dump() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1; }
+dump0() { adb shell uiautomator dump /sdcard/u.xml >/dev/null 2>&1; adb pull /sdcard/u.xml u.xml >/dev/null 2>&1; }
+# the test phone's own "isn't responding" box is put away first
+dump() { dump0; for k in 1 2 3; do grep -q "responding" u.xml || break; X=$(python3 -c "
+import re,xml.etree.ElementTree as E
+for x in E.parse('u.xml').getroot().iter('node'):
+    if x.get('text')=='Wait': a=list(map(int,re.findall(r'\\d+',x.get('bounds')))); print((a[0]+a[2])//2,(a[1]+a[3])//2); break"); adb shell input tap $X; sleep 4; dump0; done; }
 # tap something by its words or description
 t() { dump; X=$(python3 - "$1" "${2:-0}" <<'PY'
 import sys,re,xml.etree.ElementTree as E
