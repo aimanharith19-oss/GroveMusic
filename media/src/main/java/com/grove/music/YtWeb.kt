@@ -158,6 +158,7 @@ object YtWeb {
             setBackgroundColor(android.graphics.Color.BLACK)
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
+            settings.mediaPlaybackRequiresUserGesture = false // Mosaic's own play and next buttons aren't taps on the page
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) // it keeps running while music plays
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
             webChromeClient = object : WebChromeClient() { override fun onProgressChanged(v: WebView, p: Int) { YtWeb.progress.intValue = p } }

@@ -7,7 +7,7 @@ document.querySelectorAll('video,ytmusic-player-bar').forEach(function(e){e.remo
 var ac=new AudioContext(),os=ac.createOscillator(),ds=ac.createMediaStreamDestination();os.connect(ds);os.start();
 var cv=document.createElement('canvas');cv.width=320;cv.height=180;var g=cv.getContext('2d'),k=0,ti=setInterval(function(){g.fillStyle='hsl('+(k+=9)+',80%,50%)';g.fillRect(0,0,320,180)},40);
 var ms=new MediaStream(cv.captureStream(25).getVideoTracks().concat(ds.stream.getAudioTracks())),mr=new MediaRecorder(ms,{mimeType:'video/webm;codecs=vp8,opus'}),ch=[];mr.ondataavailable=function(e){ch.push(e.data)};
-mr.start();await new Promise(function(r){setTimeout(r,6000)});await new Promise(function(r){mr.onstop=r;mr.stop()});clearInterval(ti);os.stop();
+mr.start();await new Promise(function(r){setTimeout(r,4000)});await new Promise(function(r){mr.onstop=r;mr.stop()});clearInterval(ti);os.stop();
 var v=document.createElement('video');v.loop=true;v.src=URL.createObjectURL(new Blob(ch,{type:'video/webm'}));document.body.prepend(v);
 window.__ev=[];['pause','play','visibilitychange'].forEach(function(e){(e[0]=='v'?document:v).addEventListener(e,function(){__ev.push(e+':'+document.visibilityState+':'+Math.round(v.currentTime))})});
 window.__n=1;var bar=document.createElementNS('http://www.w3.org/1999/xhtml','ytmusic-player-bar');
