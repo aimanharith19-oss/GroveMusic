@@ -243,6 +243,44 @@ class VideoActivity : ComponentActivity() {
         handler.post(step)
     }
     private val away = mutableStateOf(false)
+    /** see-through (the app shows behind while the player moves), except turned sideways: there the app behind would turn too */
+    private val clear = Runnable { if (!dead && Build.VERSION.SDK_INT >= 30 && portraitNow()) { setTranslucent(true); handler.postDelayed(clearCheck, 900) } }
+    private val clearCheck: Runnable = Runnable {
+        if (dead || docked || !portraitNow() || inPip.value || VideoNow.under.get() > 0 || !hasWindowFocus() || Build.VERSION.SDK_INT < 30) return@Runnable
+        android.util.Log.i("Mosaic", "page behind not shown yet, asking again")
+        setTranslucent(false); handler.postDelayed({ if (!dead && portraitNow()) setTranslucent(true) }, 60)
+    }
+    private fun seeThrough() {
+        handler.removeCallbacks(clear); handler.removeCallbacks(clearCheck)
+        if (Build.VERSION.SDK_INT < 30) return
+        if (portraitNow()) handler.postDelayed(clear, 500) else setTranslucent(false)
+    }
+    /** waits until a frame of this screen has really been drawn; false if none was for a while */
+    private suspend fun drawn(): Boolean = kotlinx.coroutines.withTimeoutOrNull(120) {
+        kotlinx.coroutines.suspendCancellableCoroutine<Unit> { c ->
+            val v = window.decorView
+            if (Build.VERSION.SDK_INT >= 29) v.viewTreeObserver.registerFrameCommitCallback { handler.post { if (c.isActive) c.resumeWith(Result.success(Unit)) } }
+            else v.postOnAnimation { if (c.isActive) c.resumeWith(Result.success(Unit)) }
+            v.invalidate()
+        }
+        true
+    } ?: false
+    /** the picture grows from the mini player. Each step waits for the one before to be on screen, so it's never skipped */
+    private suspend fun grow() {
+        val began = android.os.SystemClock.uptimeMillis()
+        kotlinx.coroutines.withTimeoutOrNull(500) { shown.await() }
+        var ok = 0
+        while (ok < 3 && android.os.SystemClock.uptimeMillis() - began < 900) if (drawn()) ok++
+        val ease = androidx.compose.animation.core.FastOutSlowInEasing
+        var t = 0f; var last = System.nanoTime()
+        while (t < 1f) {
+            val y = drawn(); val n = System.nanoTime()
+            t += if (y) ((n - last) / 1e6f).coerceIn(4f, 34f) / 300f else 0.12f
+            last = n
+            dock.floatValue = 1f - ease.transform(t.coerceAtMost(1f))
+        }
+        dock.floatValue = 0f
+    }
     /** Android shows this screen only some time after it was asked for: the growing starts once it is really there */
     private var shown = kotlinx.coroutines.CompletableDeferred<Unit>()
     override fun onEnterAnimationComplete() { super.onEnterAnimationComplete(); shown.complete(Unit) }
@@ -810,7 +848,7 @@ class VideoActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        applyBars(newConfig)
+        applyBars(newConfig); seeThrough()
     }
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -932,7 +970,7 @@ class VideoActivity : ComponentActivity() {
             if (dockGo.intValue == 0) return@LaunchedEffect
             val (to, v) = dockTo.value
             // coming up from the mini player: the page is laid out first, so the growing itself isn't skipped
-            if (to == 0f && dock.floatValue == 1f) { kotlinx.coroutines.withTimeoutOrNull(700) { shown.await() }; withFrameNanos { }; withFrameNanos { } }
+            if (to == 0f && dock.floatValue == 1f) { grow(); VideoNow.bar.value = false; return@LaunchedEffect }
             androidx.compose.animation.core.animate(dock.floatValue, to, v, androidx.compose.animation.core.spring(stiffness = 420f, visibilityThreshold = 0.001f)) { x, _ -> dock.floatValue = x.coerceIn(0f, 1f) }
             if (to == 1f) dockDone() else VideoNow.bar.value = false
         }
