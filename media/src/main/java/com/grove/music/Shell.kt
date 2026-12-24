@@ -209,10 +209,11 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                         }
                     }
                     // a video goes on in the mini player on every page
-                    if (VideoNow.audio.value) VideoBar()
+                    val videoBar = VideoNow.audio.value || VideoNow.bar.value
+                    if (videoBar) VideoBar()
                     if (!deep && top != Screen.Playing) {
                         UndoBar(vm)
-                        if (!VideoNow.audio.value) MiniPlayer(conn) { open(Screen.Playing) }
+                        if (!videoBar) MiniPlayer(conn) { open(Screen.Playing) }
                     }
                     if (!deep && top == Screen.Home) Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                         TABS.forEach { t ->

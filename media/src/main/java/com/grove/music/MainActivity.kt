@@ -29,7 +29,7 @@ class MainActivity : ComponentActivity() {
             androidx.compose.runtime.LaunchedEffect(VideoNow.audio.value, VideoNow.picture.value, VideoNow.playing.value, VideoNow.ratio.floatValue) { floatUpdate() }
             androidx.compose.foundation.layout.Box {
                 GroveApp(vm, conn, prefs)
-                if (VideoNow.floating.value) MiniPicture(androidx.compose.ui.Modifier.fillMaxSize())
+                if (VideoNow.floating.value) MiniPicture(androidx.compose.ui.Modifier.fillMaxSize(), true)
             }
         }
         if (savedInstanceState == null) handle(intent)
@@ -95,8 +95,11 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) VideoNow.send(this, VideoActivity.ACT_STOP)
     }
 
+    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet() }
+
     override fun onStop() {
         super.onStop()
+        VideoNow.under.decrementAndGet()
         // switch the launcher icon to the current accent colour once the app is in the background
         val app = applicationContext
         Thread { runCatching { IconSwitcher.apply(app, Prefs(app).accent) } }.start()

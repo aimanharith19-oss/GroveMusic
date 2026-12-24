@@ -35,6 +35,21 @@ nx() { adb shell cmd media_session dispatch next; }
 for i in 1 2 3 4 5 6; do nx; sleep 9; done; shot 02-after-skips
 nx; sleep 1; nx; sleep 1; nx; sleep 9; shot 03-quick-skips
 adb shell cmd media_session dispatch pause; sleep 2; nx; sleep 2; adb shell cmd media_session dispatch play; sleep 150; shot 04-by-itself
+# the video moving to and from the mini player, filmed
+adb shell cmd media_session dispatch pause
+V=$P/com.grove.music.VideoActivity
+film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
+strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=216:-2,tile=12x4" -frames:v 1 $1.png; }
+tab videos 6; t TV 0 5; t "Harbour Lights" 0 6; t "Play S" 0 45; shot 05-playing
+film 06f-swipe 5; adb shell input swipe 540 300 540 1500 900; strip 06f-swipe; shot 07-mini
+film 08f-tap 5; adb shell input tap 540 2050; strip 08f-tap; shot 09-full
+adb shell input swipe 540 300 540 700 90; sleep 3; shot 10-flick
+t "Next" 0 10; shot 11-next; adb shell input tap 540 2050; sleep 4; shot 12-full-next
+adb shell input swipe 540 300 540 420 600; sleep 2; shot 13-let-go
+adb shell input keyevent 3; sleep 5; shot 14-pip; adb shell am start -n $V --ez resume true >/dev/null; sleep 5; shot 15-from-pip
+adb shell input swipe 540 300 540 1500 700; sleep 5; shot 16-mini-after-pip; adb shell input keyevent 3; sleep 5; shot 17-app-floats; start 6; shot 18-back
+adb shell input tap 540 2050; sleep 4; adb shell input tap 540 400; sleep 1; adb shell input tap 992 660; sleep 6; shot 19-sideways; adb shell input keyevent 4; sleep 6; shot 20-upright
+adb shell input swipe 540 300 540 1500 700; sleep 4; shot 21-mini; t "Play or pause" 0 3; adb shell input tap 540 2050; sleep 4; shot 22-paused-full; adb shell input keyevent 4; sleep 3; shot 23-closed
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

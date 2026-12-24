@@ -26,7 +26,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,18 +42,23 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import org.videolan.libvlc.util.VLCVideoLayout
 import kotlin.math.roundToInt
 
 /** The playing video's moving picture, inside whichever screen of Mosaic is in front. */
 @Composable
-fun MiniPicture(modifier: Modifier = Modifier) {
-    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
-    val view = remember { arrayOfNulls<VLCVideoLayout>(1) }
-    Box(modifier.background(Color.Black)) {
-        AndroidView({ c -> VLCVideoLayout(c).also { view[0] = it } }, Modifier.fillMaxSize().onSizeChanged { VideoActivity.current?.fitPicture() })
+fun MiniPicture(modifier: Modifier = Modifier, floating: Boolean = false) {
+    Box(modifier.background(Color.Black).onGloballyPositioned { if (!floating) VideoNow.slot = it.boundsInWindow() }) {
         VideoNow.cover.value?.let { Image(it.asImageBitmap(), null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        // while the full player is still on its way down, the picture is there
+        if (VideoNow.audio.value) LivePicture()
     }
+}
+
+@Composable
+private fun LivePicture() {
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    val view = remember { arrayOfNulls<VideoActivity.PictureBox>(1) }
+    AndroidView({ c -> VideoActivity.PictureBox(c, false).also { view[0] = it } }, Modifier.fillMaxSize())
     // a screen that is covered or left gives the picture back; the one in front takes it
     DisposableEffect(owner) {
         val obs = LifecycleEventObserver { _, e ->
@@ -80,7 +86,7 @@ fun VideoBar() {
             if (VideoActivity.current != null) VideoActivity.resume(ctx)
             else { VideoNow.audio.value = false; v?.let { VideoActivity.open(ctx, it, VideoQueue.label(it)) } }
         }, verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.width(112.dp).aspectRatio(16f / 9f).background(Color.Black)) {
+            Box(Modifier.height(63.dp).aspectRatio(VideoNow.ratio.floatValue.coerceIn(1f, 2f)).background(Color.Black)) {
                 if (VideoNow.picture.value && !VideoNow.floating.value) MiniPicture(Modifier.fillMaxSize())
                 else if (v != null) VideoThumb(v, Modifier.matchParentSize())
             }
@@ -100,6 +106,10 @@ fun VideoBar() {
 object VideoMini {
     /** the video goes on in a small window on top of another screen too (comic and book readers) */
     fun attachTo(a: ComponentActivity) {
+        a.lifecycle.addObserver(LifecycleEventObserver { _, e ->
+            if (e == Lifecycle.Event.ON_START) VideoNow.under.incrementAndGet()
+            if (e == Lifecycle.Event.ON_STOP) VideoNow.under.decrementAndGet()
+        })
         val root = a.findViewById<ViewGroup>(android.R.id.content) ?: return
         root.addView(ComposeView(a).apply { setContent { Box(Modifier.fillMaxSize()) { VideoMiniOverlay(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 96.dp)) } } },
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
@@ -109,7 +119,7 @@ object VideoMini {
 /** the small video window over a comic or book; drag it anywhere, tap for the full player */
 @Composable
 private fun VideoMiniOverlay(modifier: Modifier = Modifier) {
-    if (!VideoNow.audio.value || !VideoNow.picture.value) return
+    if (!(VideoNow.audio.value || VideoNow.bar.value) || !VideoNow.picture.value) return
     val ctx = LocalContext.current
     var ox by remember { mutableFloatStateOf(0f) }
     var oy by remember { mutableFloatStateOf(0f) }
