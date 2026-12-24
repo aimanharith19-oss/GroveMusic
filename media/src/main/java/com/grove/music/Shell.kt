@@ -192,7 +192,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                         saved.SaveableStateProvider(if (s == Screen.Home) "home" else "${s::class.simpleName}:${s.hashCode()}") {
                             when (s) {
                                 Screen.Home -> MainTabs(page, vm, conn, open) { permLauncher.launch(perms) }
-                                Screen.Playing -> NowPlayingScreen(vm, conn, prefs, open)
+                                Screen.Playing -> if (YtNow.active.value) YtPlayingScreen() else NowPlayingScreen(vm, conn, prefs, open)
                                 Screen.Settings -> SettingsScreen(vm, conn, prefs, open)
                                 Screen.Stats -> StatsPage(vm)
                                 is Screen.Artist -> ArtistScreen(s.name, vm, conn, open)
@@ -213,7 +213,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                     if (videoBar) VideoBar()
                     if (!deep && top != Screen.Playing) {
                         UndoBar(vm)
-                        if (!videoBar) MiniPlayer(conn) { open(Screen.Playing) }
+                        if (videoBar) Unit else if (YtNow.active.value) YtBar { open(Screen.Playing) } else MiniPlayer(conn) { open(Screen.Playing) }
                     }
                     if (!deep && top == Screen.Home) Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                         TABS.forEach { t ->

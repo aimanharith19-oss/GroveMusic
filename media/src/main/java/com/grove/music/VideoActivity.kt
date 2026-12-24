@@ -304,7 +304,7 @@ class VideoActivity : ComponentActivity() {
     private val pLen: Long get() = if (vlcBusy.get() > 0) lastLen else vlc(lastLen) { exo?.let { e -> e.duration.takeIf { it > 0 } ?: 0L } ?: player.length }.also { lastLen = it }
     private val pPlaying: Boolean get() = if (vlcBusy.get() > 0) lastPlaying else vlc(lastPlaying) { exo?.isPlaying ?: player.isPlaying }.also { lastPlaying = it }
     // a video starting pauses the music (only one plays at a time)
-    private fun pPlay() = vlc(Unit) { PlaybackService.pauseMusic(); val e = exo; if (e != null) e.play() else player.play() }
+    private fun pPlay() = vlc(Unit) { PlaybackService.pauseMusic(); YtWeb.yield(this); val e = exo; if (e != null) e.play() else player.play() }
     private fun pPause() = vlc(Unit) { val e = exo; if (e != null) e.pause() else player.pause() }
     private fun pStop() = vlc(Unit) { val e = exo; if (e != null) e.stop() else onVlc { player.stop() } }
     private var pfd: ParcelFileDescriptor? = null

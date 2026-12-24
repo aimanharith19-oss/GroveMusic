@@ -41,9 +41,16 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-tab music 5; shot 01-music; t YouTube 0 25; shot 02-youtube; adb shell input swipe 540 1700 540 700 300; sleep 3; shot 03-youtube-scrolled
-adb shell input swipe 540 900 540 1900 300; sleep 2; adb shell input tap 380 1420; sleep 20; shot 04-youtube-playing
-t Playlists 0 3; shot 05-playlists; tab home 4; t "You" 0 1; adb shell input tap 985 215; sleep 4; shot 06-profile; t "Settings" 0 4; shot 07-settings; t "Music folders" 0 4; shot 08-folders; t "Music" 1 3; shot 09-in; back; shot 10-back
+pip install -q websocket-client; tab music 5; shot 01-music; t YouTube 0 25; shot 02-youtube
+adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
+yt() { python3 .github/yt.py $1 2>&1 | tail -2; }
+st() { adb shell dumpsys media_session | grep -A14 "Mosaic YouTube" | grep -E "state=|description" | head -2; }
+echo 'var v=document.querySelector("video");[v.paused,v.currentTime]' > where.js
+yt .github/fake.js; sleep 5; shot 03-bar; t "Test Song" 0 4; shot 04-player; t "Next" 0 4; shot 05-next; t "Play or pause" 0 3; shot 06-paused; yt where.js; t "Play or pause" 0 3
+adb shell input keyevent 3; sleep 15; st; yt where.js; sleep 30; st; yt where.js; adb shell cmd statusbar expand-notifications; sleep 3; shot 07-notification; adb shell cmd statusbar collapse
+adb shell cmd media_session dispatch next; sleep 3; st; adb shell cmd media_session dispatch pause; sleep 3; st; yt where.js; adb shell cmd media_session dispatch play; sleep 3; yt where.js
+start 5; shot 08-back; back; tab music 4; t Songs 0 3; t "Blue Hour" 0 5; shot 09-own-music; yt where.js; st
+back; tab home 4; t "You" 0 3; shot 10-menu; t "Settings" 0 4; shot 11-settings; t "Music folders" 0 4; shot 12-folders; back; shot 13-back
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

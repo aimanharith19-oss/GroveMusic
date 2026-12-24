@@ -541,6 +541,7 @@ class PlaybackService : MediaLibraryService() {
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 // music started: a video playing elsewhere in GroveMedia pauses (only one plays at a time)
+                if (isPlaying) YtWeb.yield(this@PlaybackService)
                 if (isPlaying) runCatching { sendBroadcast(android.content.Intent(VideoActivity.ACT_PAUSE).setPackage(packageName)) }
                 if (!isPlaying && player.mediaItemCount > 0) prefs.saveQueuePosition(player.currentMediaItemIndex, player.currentPosition)
             }

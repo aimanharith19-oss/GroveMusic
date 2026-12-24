@@ -99,7 +99,7 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) VideoNow.send(this, VideoActivity.ACT_STOP)
     }
 
-    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet() }
+    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet(); YtWeb.watch() }
 
     override fun onStop() {
         super.onStop()
@@ -152,7 +152,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        conn.release(); if (isFinishing) YtWeb.close(); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
+        conn.release(); if (isFinishing) YtWeb.close() else YtWeb.letGo(this); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
         super.onDestroy()
     }
 }

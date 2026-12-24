@@ -249,7 +249,7 @@ private fun LiveLyric(lyrics: Lyrics?, pos: () -> Long, onOpen: () -> Unit) {
 }
 
 @Composable
-private fun TimeRow(posS: State<Long>, durS: State<Long>, middle: String) {
+fun TimeRow(posS: State<Long>, durS: State<Long>, middle: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Sub(fmt(posS.value), size = 12)
         Sub(middle, Modifier.weight(1f).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally), size = 11)
