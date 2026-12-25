@@ -49,9 +49,7 @@ snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguratio
 bk novel.txt Novel 15; for k in 1 2 3 4; do adb shell input tap 540 1100; sleep 4; dump; grep -q "Read aloud" u.xml && break; done; t "Read aloud" 0 6; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
 for k in $(seq 1 50); do sleep 6; adb shell ls /data/data/$P/files/voice2/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice2 | grep -vE "^$"
 for k in $(seq 1 40); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
-t "Voice and timer" 0 2; shot 04-more; t "Eponine" 0 2; t "1×" 0 1; for k in $(seq 1 60); do sleep 5; dump; grep -q "Page" u.xml && break; done; echo "eponine after $((k*5)) s"; snd eponine; shot 05-eponine
-t "Characters have their own voice" 0 60; shot 06-cast; t "Stop reading" 0 8; snd stopped; echo "stopped memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"; back
-bk melayu.txt Buku; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 15; snd malay; t "1.1" 0 3; snd "malay faster"; shot 07-malay; adb logcat -d | grep -E " Mosaic *:|FATAL|sherpa.*(rror|ail)" | cut -c1-300 | tail -20
+sleep 200; mkdir -p takes; for f in $(adb shell ls /data/data/$P/files/voice2/ | tr -d '\r' | grep take_); do adb pull /data/data/$P/files/voice2/$f takes/$f >/dev/null; done; ls -l takes; tar czf takes.png takes; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-400 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

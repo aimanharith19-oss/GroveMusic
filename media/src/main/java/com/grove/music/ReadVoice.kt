@@ -169,7 +169,9 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
                 // never much longer than the sentence can take: a lone "No." could otherwise go on for half a minute
                 extra = mapOf("temperature" to "0.6", "seed" to "${(p.text.hashCode() and 0xFFFF) + take * 7919}", "max_frames" to "${(16 + p.text.length * 1.7f).toInt()}")))
             val s = Sound(a.samples, a.sampleRate); if (s.samples.isEmpty()) continue
-            val miss = missed(want, plain(Spoken.numbers(hear(s))))
+            val heard = hear(s); val miss = missed(want, plain(Spoken.numbers(heard)))
+            if (miss > 0) android.util.Log.i("Mosaic", "reading take $take: \"${p.text}\" was heard as \"$heard\" ($miss)")
+            java.io.File(dir, "take_${read}_$take.wav").let { f -> val b = java.nio.ByteBuffer.allocate(44 + s.samples.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + s.samples.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(s.rate).putInt(s.rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(s.samples.size * 2); s.samples.forEach { b.putShort((it.coerceIn(-1f, 1f) * 32767).toInt().toShort()) }; f.writeBytes(b.array()) } // TEMP
             if (miss < least) { least = miss; best = s }
             // names are heard in many ways: a few differences are fine
             if (miss <= maxOf(if (want.size < 4) 0 else 1, want.size / 9)) break
