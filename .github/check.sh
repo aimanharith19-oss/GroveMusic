@@ -42,15 +42,9 @@ V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
 python3 .github/book.py; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
-pg() { dump; echo "$1: $(python3 -c "
-import xml.etree.ElementTree as E
-print([x.get('text') for x in E.parse('u.xml').getroot().iter('node') if x.get('text')])")"; }
 adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/melayu.txt --es title Buku; sleep 8
-adb shell input swipe 900 600 100 600 200; sleep 3; shot 01-swiped-before; adb shell input swipe 100 600 900 600 200; sleep 3
-adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 12; pg reading; shot 02-reading
-adb shell input swipe 900 600 100 600 200; sleep 3; pg "swiped"; shot 03-swiped; t "Read from this page" 0 8; pg "from here"; shot 04-from-here
-adb shell input tap 100 600; sleep 3; pg "tapped back"; t "Read from this page" 0 5; for k in $(seq 1 14); do sleep 6; pg "after $((k*6)) s"; done; shot 05-turned
-t Next 0 3; pg next; t Previous 0 3; pg previous; t "Pause" 0 1; t "Play or pause" 0 3; adb shell dumpsys media_session | grep -A12 "Mosaic reading" | grep -oE "state=PLAYING|state=PAUSED"; t "Stop reading" 0 3; shot 06-stopped
+where() { echo "page after $1: $(adb shell cat /data/data/$P/shared_prefs/grove_offline.xml | grep -oE 'page:[^>]*' | tail -1)"; }
+where start; adb shell input swipe 900 600 100 600 200; sleep 3; where "quick swipe"; adb shell input swipe 1000 1200 100 1200 700; sleep 3; where "slow swipe"; adb shell input tap 980 1000; sleep 3; where "tap right"; shot 01-end; adb shell input tap 100 1000; sleep 3; where "tap left"
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
