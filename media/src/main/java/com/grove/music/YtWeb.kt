@@ -231,13 +231,13 @@ object YtWeb {
                 val am = v.context.getSystemService(android.media.AudioManager::class.java)
                 val now = android.os.SystemClock.elapsedRealtime(); if (quiet == 0L) quiet = now
                 // the web engine pauses videos when the app is left, or when the next one starts: go on, once for each song.
-                // Not when the website itself stopped it, in a call, while another app plays, or in the middle of a song (headphones pulled out)
-                val moment = now - leftAt < 8000 || YtNow.pos.longValue < 6000
-                if (!site && moment && wentOn != YtNow.title.value && am.mode == android.media.AudioManager.MODE_NORMAL && !am.isMusicActive) {
+                // Not when the website itself stopped it, in a call, or later on in a song (another app plays, headphones pulled out)
+                val moment = quiet - leftAt < 3000 || YtNow.pos.longValue < 6000
+                if (!site && moment && wentOn != YtNow.title.value && am.mode == android.media.AudioManager.MODE_NORMAL) {
                     wentOn = YtNow.title.value; Log.i("Mosaic", "the web engine paused YouTube in the background, going on"); play(); return@evaluateJavascript
                 }
                 if (now - quiet < 5000) { soon(400); return@evaluateJavascript } // between two songs it's quiet for a moment too
-                Log.i("Mosaic", "YouTube Music stopped in the background, by the website: $site"); YtNow.bySite.value = site; YtNow.held.value = true; YtService.update(v.context.applicationContext) }
+                Log.i("Mosaic", "YouTube Music stopped in the background, by the website: $site, ${quiet - leftAt} ms after leaving, at ${YtNow.pos.longValue} ms, sound mode ${am.mode}"); YtNow.bySite.value = site; YtNow.held.value = true; YtService.update(v.context.applicationContext) }
             if (YtNow.playing.value || !away) soon(if (YtNow.playing.value) 1000 else 1500) else main.removeCallbacks(look)
         }
     }
