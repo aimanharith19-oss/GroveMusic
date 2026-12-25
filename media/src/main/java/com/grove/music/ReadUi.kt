@@ -33,7 +33,7 @@ fun ReadBar(full: Boolean, shown: Int, setFull: (Boolean) -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 T(if (ReadAloud.needVoice.value) "Read aloud" else if (ReadAloud.natural.value) "Read by ${ReadAloud.narrator.value.name}" else "Read in ${ReadAloud.languageName()}", size = 17, bold = true)
-                Sub(note ?: "Page ${ReadAloud.page.intValue + 1} of ${b.pages}", max = 3)
+                Sub(note ?: ("Page ${ReadAloud.page.intValue + 1} of ${b.pages}" + if (ReadAloud.tooSlow.value) ". This phone is a little slow for this voice, so expect pauses" else ""), max = 3)
             }
             if (!ReadAloud.needVoice.value && note == null) IconBtn(Icons.Rounded.KeyboardArrowDown, "Smaller") { more = false; setFull(false) }
             IconBtn(Icons.Rounded.Close, "Stop reading") { ReadAloud.stop() }

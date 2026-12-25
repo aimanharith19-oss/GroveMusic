@@ -48,12 +48,9 @@ snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguratio
 mem() { echo "$1 memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"; }
 adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow; bk novel.txt "The Garden Gate"; adb shell input tap 540 1100; sleep 3; shot 01-options; t "Read aloud" 0 4; shot 02-download; t "Download the voice" 0 5; shot 03-downloading
 for k in $(seq 1 40); do sleep 6; adb shell run-as $P ls files/voice1/ok >/dev/null 2>&1; adb shell ls /data/data/$P/files/voice1/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/voice1 /data/data/$P/cache/voice.part; shot 04-arrived
-for k in $(seq 1 30); do sleep 5; snd "wait $((k*5)) s" | tee w.txt; grep -q "state:started" w.txt && break; done; shot 05-reading; mem reading; adb logcat -d | grep -E "Mosaic *:|sherpa|dlopen" | tail -8
-t "Voice and timer" 0 2; shot 06-more; t "Voice and timer" 0 1; t Smaller 0 2; shot 07-small; adb shell input keyevent 3; sleep 20; snd home; adb shell cmd statusbar expand-notifications; sleep 3; shot 08-notification; adb shell cmd statusbar collapse
-adb shell cmd media_session dispatch pause; sleep 3; snd paused; adb shell cmd media_session dispatch play; sleep 6; snd "play again"; adb shell input keyevent 26; sleep 30; snd "screen off"; adb shell input keyevent 82; sleep 2
-bk novel.txt "The Garden Gate"; shot 09-back-in-book; adb shell input tap 540 900; sleep 2; t "Next" 0 30; snd next; shot 10-next; t "Stop reading" 0 6; snd stopped; mem stopped; shot 11-stopped; back
-bk novel.pdf "A PDF"; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 60; snd pdf; shot 12-pdf; t "Stop reading" 0 3; back
-bk melayu.txt "Buku"; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 20; snd malay; shot 13-malay; adb logcat -d | grep -E "Mosaic *:|FATAL" | tail -15
+for k in $(seq 1 30); do sleep 5; snd "wait $((k*5)) s" | tee w.txt; grep -q "state:started" w.txt && break; done; shot 05-reading; t "Next" 0 5; snd "after next"; shot 06-next; t "Next" 0 1; for k in $(seq 1 20); do sleep 5; dump; grep -q "Page" u.xml && break; done; shot 07-next2; adb shell input swipe 900 600 100 600 200; sleep 3; shot 08-other-page; t "Read from this page" 0 40; shot 09-from-here
+bk novel.pdf "A PDF"; shot 10-pdf-clean; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 5; for k in $(seq 1 30); do sleep 5; dump; grep -q "Page 1 of 1" u.xml && break; done; snd "pdf after $((k*5)) s"; shot 11-pdf; t "Stop reading" 0 6; snd stopped; mem stopped; shot 12-stopped; back
+bk melayu.txt "Buku"; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 25; snd malay; shot 13-malay; adb logcat -d | grep -E " Mosaic *:|FATAL" | tail -15
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

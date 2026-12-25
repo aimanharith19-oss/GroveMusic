@@ -63,6 +63,8 @@ class OfflineReaderActivity : ComponentActivity() {
     private val shownPage = androidx.compose.runtime.mutableIntStateOf(0)
     private var bookPages: List<ReaderPage> = emptyList()
 
+    private fun readingThis() = com.grove.music.ReadAloud.book.value?.id == uri.toString()
+
     private fun readAloud() {
         optionsBar.visibility = View.GONE
         readFull.value = true
@@ -125,7 +127,8 @@ class OfflineReaderActivity : ComponentActivity() {
         )
         root.addView(
             androidx.compose.ui.platform.ComposeView(this).apply {
-                setContent { com.grove.music.ReadBar(readFull.value, shownPage.intValue) { readFull.value = it } }
+                // only over the book that is being read, not over another one
+                setContent { if (readingThis()) com.grove.music.ReadBar(readFull.value, shownPage.intValue) { readFull.value = it } }
             },
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
@@ -134,7 +137,7 @@ class OfflineReaderActivity : ComponentActivity() {
         lifecycleScope.launch {
             // the pages turn along with the voice
             androidx.compose.runtime.snapshotFlow { com.grove.music.ReadAloud.page.intValue }.collect { p ->
-                if (com.grove.music.ReadAloud.book.value?.id == uri.toString() && pager.adapter != null && pager.currentItem != p) pager.setCurrentItem(p, true)
+                if (readingThis() && pager.adapter != null && pager.currentItem != p) pager.setCurrentItem(p, true)
             }
         }
         com.grove.music.VideoMini.attachTo(this) // the mini video keeps showing while reading
@@ -293,7 +296,7 @@ class OfflineReaderActivity : ComponentActivity() {
                 when {
                     x < 0.3f -> if (pager.currentItem > 0) pager.setCurrentItem(pager.currentItem - 1, true)
                     x > 0.7f -> if (pager.currentItem < pages.size - 1) pager.setCurrentItem(pager.currentItem + 1, true)
-                    com.grove.music.ReadAloud.book.value != null -> readFull.value = !readFull.value
+                    readingThis() -> readFull.value = !readFull.value
                     else -> {
                         showIndicator(pager.currentItem, pages.size)
                         toggleOptions()

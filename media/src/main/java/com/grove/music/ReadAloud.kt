@@ -50,6 +50,8 @@ object ReadAloud {
     /** minutes until it stops by itself; 0: never */
     val sleep = mutableIntStateOf(0)
     val natural = mutableStateOf(true)
+    /** the phone needs longer to make the sound than to play it */
+    val tooSlow = mutableStateOf(false)
 
     private val ui = Handler(Looper.getMainLooper())
     private lateinit var app: Context
@@ -119,6 +121,7 @@ object ReadAloud {
                 val t = SystemClock.elapsedRealtime(); val a = v.make(p, pace.floatValue)
                 took += SystemClock.elapsedRealtime() - t; made += a.samples.size * 1000L / a.rate; slow = if (made > 0) took.toFloat() / made else 0f
                 if (!told && made > 6000) { told = true; Log.i("Mosaic", "reading voice: ${"%.2f".format(Locale.ROOT, slow)} s of work for a second of sound") }
+                if (made > 15_000) ui.post { tooSlow.value = slow > 1f }
                 if (r == run) queue.put(Ready(r, i, p, tidy(a, p.gain))); i++
             }
         } catch (e: Throwable) { // also a missing part of the engine
