@@ -33,7 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// ── the look shared by the music, YouTube and video players: the picture fades into a page in its own colour ──
+// ── the look shared by the music, website and video players: the picture fades into a page in its own colour ──
 
 /** the picture's main colour as a page background: very dark, or very light with the white background */
 fun pageColor(b: Bitmap): Color {
@@ -128,14 +128,6 @@ private fun PillPart(icon: ImageVector, name: String, text: String?, onClick: ((
 
 @Composable
 fun PillBtn(icon: ImageVector, name: String, text: String? = null, onClick: (() -> Unit)? = null) = Row(pill()) { PillPart(icon, name, text, onClick) }
-
-/** like and dislike in one pill */
-@Composable
-fun VotePill(likes: String?, mine: String, up: () -> Unit, down: () -> Unit) = Row(pill(), verticalAlignment = Alignment.CenterVertically) {
-    PillPart(if (mine == "LIKE") Icons.Rounded.ThumbUp else Icons.Rounded.ThumbUpOffAlt, "Like", likes, up)
-    Box(Modifier.size(1.dp, 22.dp).background(BW.fg.copy(alpha = 0.3f)))
-    PillPart(if (mine == "DISLIKE") Icons.Rounded.ThumbDown else Icons.Rounded.ThumbDownOffAlt, "Dislike", null, down)
-}
 
 @Composable
 fun Pills(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) = Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), content = content)

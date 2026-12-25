@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         useHighestRefreshRate()
         conn = PlayerConnection(this)
         val prefs = Prefs(this)
-        BW.init(this)
+        BW.init(this); Webs.load(this)
         GroveFolders.ensure(this)
         // made before the first page is drawn: made by another thread while drawing, reading them crashed the app at start
         vm.playlists.lists.value.size; TvPick.version.intValue; MvPick.version.intValue
@@ -99,14 +99,23 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) VideoNow.send(this, VideoActivity.ACT_STOP)
     }
 
-    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet(); YtWeb.shown() }
+    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet(); Webs.shown() }
 
     override fun onStop() {
         super.onStop()
-        if (VideoNow.under.decrementAndGet() == 0) YtWeb.left()
+        if (VideoNow.under.decrementAndGet() == 0) Webs.left()
         // switch the launcher icon to the current accent colour once the app is in the background
         val app = applicationContext
         Thread { runCatching { IconSwitcher.apply(app, Prefs(app).accent) } }.start()
+    }
+
+    /** a website's video fills the screen: no bars, and sideways */
+    fun webFull(on: Boolean) {
+        requestedOrientation = if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            if (on) hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -152,7 +161,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        conn.release(); if (isFinishing) YtWeb.close() else YtWeb.letGo(this); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
+        conn.release(); if (isFinishing) Webs.closeAll() else Webs.letGo(this); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
         super.onDestroy()
     }
 }

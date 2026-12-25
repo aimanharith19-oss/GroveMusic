@@ -63,13 +63,6 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
         val rest = auto.ifEmpty { songs.shuffled(kotlin.random.Random(dayNo())).take(12).map { "song:${it.id}" } }
         (pinned + rest).distinct().mapNotNull { k -> byId[k.substringAfter(':').toLongOrNull()] }.take(9)
     }
-    // your pins, then your own songs and YouTube Music's speed dial taking turns
-    val yt = remember(YtDial.list.value) { YtDial.load(ctx) }
-    var allDial by remember { mutableStateOf(false) }
-    val tiles = remember(dial, yt, vm.pins.value) {
-        val (pinned, own) = dial.partition { "song:${it.id}" in vm.pins.value }
-        pinned + (0 until maxOf(own.size, yt.size)).flatMap { listOfNotNull<Any>(own.getOrNull(it), yt.getOrNull(it)) }
-    }
     val recent = remember(plays, songs) { plays.sortedByDescending { it.ts }.mapNotNull { byId[it.id] }.distinctBy { it.id }.take(15) }
     val rediscover = remember(plays, songs) {
         val last = plays.groupBy { it.id }.mapValues { e -> e.value.maxOf { it.ts } }
@@ -125,27 +118,17 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
                 }
             }
             item {
-                Row(pad.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Btn("Shuffle all", Modifier.weight(1f), Icons.Rounded.Shuffle) {
-                        if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } else toast(ctx, "No music found yet")
-                    }
-                    Btn("YouTube Music", Modifier.weight(1f), Icons.Rounded.PlayCircle, main = false) { UiMemory.tabs["music"] = "youtube"; HomeNav.goto.value = "music" }
+                Btn("Shuffle all", pad.fillMaxWidth().padding(top = 14.dp), Icons.Rounded.Shuffle) {
+                    if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } else toast(ctx, "No music found yet")
                 }
             }
-            if (tiles.isNotEmpty()) {
-                item { Section("Speed dial", pad, if (tiles.size > 9) (if (allDial) "Show less" else "Show all") else null) { allDial = !allDial } }
-                grid(if (allDial) tiles else tiles.take(9), 3) { d, m ->
-                    if (d is YtDial) Card(d.title, d.artist, m, onLong = {
-                        Menu.show(d.title, listOf(Triple(Icons.Rounded.Close, "Remove YouTube's songs from the speed dial") { YtDial.clear(ctx) })) }, onClick = {
-                            YtWeb.open(ctx, d)
-                            if (d.plays) open(Screen.Playing) else { UiMemory.tabs["music"] = "youtube"; HomeNav.goto.value = "music" } }) {
-                        Pic(d.art, Modifier.matchParentSize())
-                        Icon(Icons.Rounded.PlayCircle, "From YouTube Music", tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(18.dp))
-                    }
-                    if (d is Song) Card(d.title, d.artist, m, onLong = { vm.togglePin("song:${d.id}"); toast(ctx, if (vm.isPinned("song:${d.id}")) "Pinned to Home" else "Unpinned") },
-                        onClick = { conn.playSongs(listOf(d) + Radio.build(d, songs).drop(1), 0, radio = true); open(Screen.Playing) }) {
-                        Pic(d.artUri, Modifier.matchParentSize())
-                        if ("song:${d.id}" in vm.pins.value) Icon(Icons.Rounded.PushPin, "Pinned", tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp))
+            if (dial.isNotEmpty()) {
+                item { Section("Speed dial", pad) }
+                grid(dial, 3) { s, m ->
+                    Card(s.title, s.artist, m, onLong = { vm.togglePin("song:${s.id}"); toast(ctx, if (vm.isPinned("song:${s.id}")) "Pinned to Home" else "Unpinned") },
+                        onClick = { conn.playSongs(listOf(s) + Radio.build(s, songs).drop(1), 0, radio = true); open(Screen.Playing) }) {
+                        Pic(s.artUri, Modifier.matchParentSize())
+                        if ("song:${s.id}" in vm.pins.value) Icon(Icons.Rounded.PushPin, "Pinned", tint = Color.White, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp))
                     }
                 }
             }

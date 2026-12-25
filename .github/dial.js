@@ -1,4 +1,0 @@
-(function(){var s=[].slice.call(document.querySelectorAll('ytmusic-section-list-renderer>#contents>*'));
-var o=s.map(function(x){var h=x.data&&x.data.header,k=h&&Object.keys(h)[0];return x.tagName+':'+k+':'+(k&&h[k].title&&h[k].title.runs&&h[k].title.runs[0].text)+':'+x.querySelectorAll('ytmusic-two-row-item-renderer,ytmusic-responsive-list-item-renderer').length});
-var c=s.filter(function(x){return x.data&&x.data.header&&x.querySelector('ytmusic-two-row-item-renderer,ytmusic-responsive-list-item-renderer')})[0];if(!c)return 'none: '+o.join(' | ')+' keys '+Object.keys(s[0]&&s[0].data||{});var h=c.data.header;h[Object.keys(h)[0]].title.runs[0].text='Speed dial';
-var it=c.querySelector('ytmusic-two-row-item-renderer,ytmusic-responsive-list-item-renderer');it.data.navigationEndpoint={watchEndpoint:{videoId:'fJ9rUzIMcZQ'}};return o.join(' | ')})()

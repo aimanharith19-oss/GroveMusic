@@ -48,7 +48,7 @@ fun SongRow(s: Song, sub: String = "${s.artist} · ${s.album}", modifier: Modifi
         tail = { IconBtn(Icons.Rounded.MoreHoriz, "More", tint = BW.dim) { more() } }, onLong = { more() }, onClick = onClick)
 }
 
-/** Music: songs, artists, albums, playlists, YouTube Music (folders are in Settings) */
+/** Music: songs, artists, albums, playlists (folders are in Settings) */
 @Composable
 fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit, askPerms: () -> Unit) {
     val ctx = LocalContext.current
@@ -59,16 +59,14 @@ fun MusicPage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit
             IconBtn(Icons.Rounded.Search, "Search") { open(Screen.Search) }
             IconBtn(Icons.Rounded.Shuffle, "Shuffle all") { if (songs.isNotEmpty()) { conn.playSongs(songs, 0, shuffled = true); open(Screen.Playing) } else toast(ctx, "No music found yet") }
         }
-        val tabs = listOf("youtube" to "YouTube", "songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists")
+        val tabs = listOf("songs" to "Songs", "artists" to "Artists", "albums" to "Albums", "playlists" to "Playlists")
         LaunchedEffect(Unit) { if (tabs.none { it.first == sec }) sec = "songs" } // was left on a tab that is gone
         TextTabs(tabs, sec) { sec = it }
-        // (the website has its own sideways lists, so swiping there stays inside it)
-        SwipeTabs(tabs.map { it.first }, sec, { sec = it }, Modifier.weight(1f), swipe = sec != "youtube") { s ->
+        SwipeTabs(tabs.map { it.first }, sec, { sec = it }, Modifier.weight(1f)) { s ->
             when (s) {
                 "artists" -> Artists(vm) { open(Screen.Artist(it)) }
                 "albums" -> Albums(songs) { l -> open(Screen.Detail(l[0].album, l[0].artist, albumOrder(l))) }
                 "playlists" -> Playlists(vm, { n, l -> open(Screen.Detail(n, "Radio mix", l)) }) { open(Screen.PlaylistView(it)) }
-                "youtube" -> if (sec == "youtube") YoutubeTab()
                 else -> Songs(songs, vm.loading.value, askPerms, { open(Screen.NoInfo) }) { conn.playSongs(songs, it); open(Screen.Playing) }
             }
         }

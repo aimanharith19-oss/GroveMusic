@@ -1,5 +1,0 @@
-(async function(){for(var i=0;i<12;i++){await new Promise(function(r){setTimeout(r,1000)});if(document.querySelector('ytmusic-player-queue-item'))break}
-await new Promise(function(r){setTimeout(r,3000)});
-var q=document.querySelectorAll('ytmusic-player-queue #contents>*,ytmusic-player-queue #automix-contents>*'),f=document.querySelector('ytmusic-player-queue-item'),pb=document.querySelector('ytmusic-player-bar');
-var has=function(s){return !!(pb&&pb.querySelector(s))};
-return JSON.stringify([location.href.slice(25,70),q.length,q[0]&&q[0].tagName,f&&f.data&&f.data.videoId,f&&f.querySelector('.song-title').textContent,f&&f.getAttribute('play-button-state'),f&&f.hasAttribute('selected'),pb&&pb.getAttribute('repeat-mode'),has('.shuffle'),has('.repeat'),has('.next-button'),has('.previous-button'),has('ytmusic-like-button-renderer .like'),has('ytmusic-like-button-renderer .dislike'),pb&&(pb.querySelector('.byline')||{}).textContent])})()
