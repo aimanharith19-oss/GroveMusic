@@ -14,10 +14,11 @@ open class ReaderPage(
     var isolatedPage: Boolean = false,
     // SY <--
     var stream: (() -> InputStream)? = null,
-    /** the words on this page, for reading aloud; null when it is a picture */
-    var words: (() -> String)? = null,
 
 ) : Page(index, url, imageUrl, null)/* SY --> */, ReaderItem/* SY <-- */ {
+
+    /** the words on this page, for reading aloud; null when it is a picture */
+    var words: (() -> String)? = null
 
     open lateinit var chapter: ReaderChapter
 
