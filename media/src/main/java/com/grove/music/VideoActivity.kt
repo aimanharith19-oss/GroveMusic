@@ -389,7 +389,7 @@ class VideoActivity : ComponentActivity() {
 
     /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
     private fun leave() {
-        if (requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) { exitFull(); return }
+        if (!portraitNow() && !inPip.value) { exitFull(); return }
         if (!pPlaying) { finish(); return }
         // leaving while it plays: it goes on in the mini player
         toMini()
@@ -492,6 +492,7 @@ class VideoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         BW.init(this)
         super.onCreate(savedInstanceState)
+        followPhone()
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) { override fun handleOnBackPressed() = leave() })
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)
@@ -850,6 +851,7 @@ class VideoActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (held.canDetectOrientation()) held.enable()
         applyBars(resources.configuration)
         if (audioOnly.value) {
             audioOnly.value = false; VideoNow.audio.value = false; pipParams(true)
@@ -863,12 +865,22 @@ class VideoActivity : ComponentActivity() {
         if (docked) { docked = false; away.value = false; dock.floatValue = 1f; glide(0f) }
     }
 
-    /** full screen like YouTube: turn to landscape; back / the button returns to portrait, then the phone's rotation works again */
+    /** follows the phone when its auto-rotate is on. Said outright: this page is see-through, so without it Android takes the upright setting of the page behind. */
+    private fun followPhone() { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER }
+    /** full screen like YouTube: the button turns to landscape, back / the button returns to portrait; once the phone is held that way too, it follows the phone again */
     private fun enterFull() { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE }
-    private fun exitFull() {
-        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        handler.postDelayed({ if (!isFinishing) requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED }, 2500)
-    }
+    private fun exitFull() { requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT }
+    private val held by lazy { object : android.view.OrientationEventListener(this) {
+        override fun onOrientationChanged(angle: Int) {
+            if (angle == ORIENTATION_UNKNOWN) return
+            val side = angle in 60..120 || angle in 240..300; val up = angle < 30 || angle > 330
+            val auto = android.provider.Settings.System.getInt(contentResolver, android.provider.Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+            when (requestedOrientation) {
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE -> if (side && auto) followPhone()
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT -> if (up) followPhone()
+            }
+        }
+    } }
 
     /** sound only: VLC stops drawing (no screen to draw on — trying to made it freeze and refuse to resume) */
     private fun soundOnly() {
@@ -879,6 +891,7 @@ class VideoActivity : ComponentActivity() {
     /** swiping to the recent-apps page (or anywhere away) while a video plays: drop it into picture-in-picture */
     override fun onPause() {
         super.onPause()
+        held.disable()
         if (Build.VERSION.SDK_INT in 26..30 && pPlaying && !isFinishing && !inPip.value && !audioOnly.value &&
             !isInPictureInPictureMode && (getSystemService(POWER_SERVICE) as android.os.PowerManager).isInteractive)
             runCatching { pipParams(true)?.let { enterPictureInPictureMode(it) } }
