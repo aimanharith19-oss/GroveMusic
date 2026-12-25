@@ -71,7 +71,7 @@ object ReadAloud {
     private fun sp(c: Context) = c.getSharedPreferences("grove", Context.MODE_PRIVATE)
 
     fun start(c: Context, b: Book, from: Int) {
-        app = c.applicationContext; stop()
+        app = c.applicationContext; stop(); Thread { VoicePack.tidy(app) }.start()
         sp(app).let { s -> narrator.value = VoicePack.narrators.firstOrNull { it.id == s.getString("read_voice", null) } ?: VoicePack.narrators[0]; pace.floatValue = s.getFloat("read_pace", 1f); voices.value = s.getBoolean("read_cast", false) }
         book.value = b; page.intValue = from; note.value = "Opening the book"; needVoice.value = false; val r = ++run
         Thread({
@@ -112,17 +112,17 @@ object ReadAloud {
         if (r != run) return@synchronized
         try {
             val want = if (natural.value) narrator.value.id else lang.toLanguageTag()
-            if (voiceFor != want) { voice?.close(); voice = null; voice = if (natural.value) NaturalVoice(app, narrator.value) else PhoneVoice(app, lang); voiceFor = want }
+            if (voiceFor != want) { voice?.close(); voice = null; voice = if (natural.value) HumanVoice(app, narrator.value) else PhoneVoice(app, lang); voiceFor = want }
             val v = voice ?: return@synchronized
             var i = from; var took = 0L; var made = 0L; var told = false
             while (r == run) {
                 if (queue.sumOf { it.s.samples.size.toDouble() / it.s.rate } > 45) { Thread.sleep(200); continue } // far enough ahead
                 val p = s.at(i); if (p == null) { ended = true; break }
-                val t = SystemClock.elapsedRealtime(); val a = v.make(p, pace.floatValue)
+                val t = SystemClock.elapsedRealtime(); val a = v.make(p)
                 took += SystemClock.elapsedRealtime() - t; made += a.samples.size * 1000L / a.rate; slow = if (made > 0) took.toFloat() / made else 0f
                 if (!told && made > 6000) { told = true; Log.i("Mosaic", "reading voice: ${"%.2f".format(Locale.ROOT, slow)} s of work for a second of sound") }
-                if (made > 15_000) ui.post { tooSlow.value = slow > 1f }
-                if (r == run) queue.put(Ready(r, i, p, tidy(a, p.gain))); i++
+                if (made > 15_000) ui.post { tooSlow.value = slow * pace.floatValue > 1f }
+                if (r == run) queue.put(Ready(r, i, p, tidy(a))); i++
             }
         } catch (e: Throwable) { // also a missing part of the engine
             Log.w("Mosaic", "reading aloud", e); ui.post { if (r == run) fail(e.message ?: "The voice stopped working") }
@@ -131,13 +131,14 @@ object ReadAloud {
     /** seconds of work for one second of sound */
     @Volatile private var slow = 0f
 
-    /** quiet at both ends cut off, and as loud as music */
-    private fun tidy(s: Sound, gain: Float): Sound {
-        val a = s.samples; val edge = s.rate / 25
-        val b = a.indexOfFirst { it > 0.008f || it < -0.008f }; if (b < 0) return s
-        val e = a.indexOfLast { it > 0.008f || it < -0.008f }
-        val from = (b - edge).coerceAtLeast(0); val to = (e + edge * 2).coerceAtMost(a.size); val g = 1.75f * gain
-        return Sound(FloatArray(to - from) { k -> val x = a[from + k] * g; if (x > 0.8f) 0.8f + (x - 0.8f) * 0.3f else if (x < -0.8f) -0.8f + (x + 0.8f) * 0.3f else x }, s.rate)
+    /** quiet at both ends cut off, and every sentence about equally loud */
+    private fun tidy(s: Sound): Sound {
+        val a = s.samples; val edge = s.rate / 25; val top = a.maxOfOrNull { kotlin.math.abs(it) } ?: 0f; if (top < 0.004f) return s
+        val low = top * 0.03f; val b = a.indexOfFirst { kotlin.math.abs(it) > low }; val e = a.indexOfLast { kotlin.math.abs(it) > low }
+        val from = (b - edge).coerceAtLeast(0); val to = (e + edge * 2).coerceAtMost(a.size)
+        var sum = 0.0; var n = 0; for (k in b..e) { val x = kotlin.math.abs(a[k]); if (x > low) { sum += x * x; n++ } }
+        val g = (0.13f / kotlin.math.sqrt(sum / n.coerceAtLeast(1)).toFloat()).coerceIn(0.5f, 5f)
+        return Sound(FloatArray(to - from) { k -> val x = a[from + k] * g; if (x > 0.75f) 0.75f + (x - 0.75f) * 0.25f else if (x < -0.75f) -0.75f + (x + 0.75f) * 0.25f else x }.also { o -> for (k in o.indices) o[k] = o[k].coerceIn(-1f, 1f) }, s.rate)
     }
 
     // ── playing ──
@@ -146,18 +147,21 @@ object ReadAloud {
         try {
             // a slow phone gets more of a head start, so it doesn't stop between sentences
             val lead = SystemClock.elapsedRealtime()
-            while (r == run && !ended) { val have = queue.sumOf { it.s.samples.size.toDouble() / it.s.rate }; if (have > (if (slow > 0.85f) 20 else if (slow > 0.6f) 8 else 2) || have > 0 && SystemClock.elapsedRealtime() - lead > 30_000) break; Thread.sleep(50) }
+            while (r == run && !ended) { val have = queue.sumOf { it.s.samples.size.toDouble() / it.s.rate }; if (have > (if (slow * pace.floatValue > 0.85f) 20 else if (slow * pace.floatValue > 0.6f) 8 else 2) || have > 0 && SystemClock.elapsedRealtime() - lead > 30_000) break; Thread.sleep(50) }
             while (r == run) {
                 val x = queue.poll(300, TimeUnit.MILLISECONDS) ?: if (ended && queue.isEmpty()) break else continue
                 if (x.run != r) continue
-                if (t == null || x.s.rate != rate) { t?.release(); rate = x.s.rate; t = track(rate); t.play() }
+                if (t == null || x.s.rate != rate) { t?.release(); rate = x.s.rate; t = track(rate); live = t; speed(); t.play() }
                 heard = x.i; ui.post { if (r == run) { note.value = null; if (page.intValue != x.p.page) { page.intValue = x.p.page; book.value?.onPage?.invoke(x.p.page); ReadService.update(app) } } }
-                if (!write(t, x.s.samples, r) || !write(t, FloatArray((x.p.pause / pace.floatValue).toInt() * rate / 1000), r)) break
+                if (!write(t, x.s.samples, r) || !write(t, FloatArray(x.p.pause * rate / 1000), r)) break
             }
             if (r == run && ended) { t?.stop(); Thread.sleep(700); ui.post { if (r == run) { stop(); toast(app, "End of the book") } } }
         } catch (e: Exception) { Log.w("Mosaic", "playing the reading voice", e); ui.post { if (r == run) fail("The sound couldn't be played") } }
-        finally { t?.let { try { it.pause(); it.flush() } catch (e: IllegalStateException) { Log.i("Mosaic", "sound already closed: $e") }; it.release() } }
+        finally { if (live === t) live = null; t?.let { try { it.pause(); it.flush() } catch (e: IllegalStateException) { Log.i("Mosaic", "sound already closed: $e") }; it.release() } }
     }
+    @Volatile private var live: AudioTrack? = null
+    /** faster or slower without a higher or lower voice */
+    private fun speed() { try { live?.let { it.playbackParams = android.media.PlaybackParams().setSpeed(pace.floatValue).setPitch(1f) } } catch (e: Exception) { Log.w("Mosaic", "changing the reading speed", e) } }
     private fun track(rate: Int) = AudioTrack.Builder().setAudioAttributes(SOUND).setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_FLOAT).setSampleRate(rate).setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build())
         .setTransferMode(AudioTrack.MODE_STREAM).setBufferSizeInBytes(maxOf(AudioTrack.getMinBufferSize(rate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT), rate * 4 / 3)).build()
     private fun write(t: AudioTrack, a: FloatArray, r: Int): Boolean {
@@ -183,7 +187,7 @@ object ReadAloud {
     /** back to the start of the sentence, or the one before */
     fun previous() { if (script != null) go((heard - 1).coerceAtLeast(0)) }
     fun setNarrator(n: Narrator) { narrator.value = n; sp(app).edit().putString("read_voice", n.id).apply(); if (script != null) go(heard) }
-    fun setPace(p: Float) { pace.floatValue = p; sp(app).edit().putFloat("read_pace", p).apply(); if (script != null) go(heard) }
+    fun setPace(p: Float) { pace.floatValue = p; sp(app).edit().putFloat("read_pace", p).apply(); speed() }
     fun setVoices(on: Boolean) { voices.value = on; sp(app).edit().putBoolean("read_cast", on).apply(); if (script != null) begin(page.intValue) }
     private val bedtime = Runnable { sleep.intValue = 0; pause() }
     fun setSleep(min: Int) { sleep.intValue = min; ui.removeCallbacks(bedtime); if (min > 0) ui.postDelayed(bedtime, min * 60_000L) }

@@ -40,11 +40,11 @@ fun ReadBar(full: Boolean, shown: Int, setFull: (Boolean) -> Unit) {
         }
         if (ReadAloud.needVoice.value) {
             if (busy >= 0f) {
-                Sub(if (busy < 0.85f) "Downloading the voice, ${(busy / 0.85f * 100).toInt()} %" else "Unpacking the voice", Modifier.padding(top = 8.dp, bottom = 6.dp)); Line(busy)
+                Sub(if (busy < 0.85f) "Downloading the voices, ${(busy / 0.85f * 100).toInt()} %" else "Unpacking the voices", Modifier.padding(top = 8.dp, bottom = 6.dp)); Line(busy)
                 Spacer(Modifier.height(10.dp))
             } else {
-                Sub(VoicePack.problem.value ?: "A natural British voice reads to you. It's downloaded once (${VoicePack.SIZE}) and then works without internet.", Modifier.padding(vertical = 8.dp), max = 4)
-                Btn(if (VoicePack.problem.value == null) "Download the voice" else "Try again", Modifier.fillMaxWidth(), Icons.Rounded.Download) { VoicePack.fetch(ctx) { ReadAloud.ready() } }
+                Sub(VoicePack.problem.value ?: "Human-like British voices read to you. They're downloaded once (${VoicePack.SIZE}) and then work without internet.", Modifier.padding(vertical = 8.dp), max = 4)
+                Btn(if (VoicePack.problem.value == null) "Download the voices" else "Try again", Modifier.fillMaxWidth(), Icons.Rounded.Download) { VoicePack.fetch(ctx) { ReadAloud.ready() } }
             }
             return@Column
         }

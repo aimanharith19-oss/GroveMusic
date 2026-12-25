@@ -41,10 +41,17 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-python3 .github/book.py; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
-adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/melayu.txt --es title Buku; sleep 8
-where() { echo "page after $1: $(adb shell cat /data/data/$P/shared_prefs/grove_offline.xml | grep -oE 'page:[^>]*' | tail -1)"; }
-where start; adb shell input swipe 900 600 100 600 200; sleep 3; where "quick swipe"; adb shell input swipe 1000 1200 100 1200 700; sleep 3; where "slow swipe"; adb shell input tap 980 1000; sleep 3; where "tap right"; shot 01-end; adb shell input tap 100 1000; sleep 3; where "tap left"
+for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 github.com >/dev/null 2>&1 && break; sleep 8; done
+python3 .github/book.py; adb push novel.txt /sdcard/Download/novel.txt >/dev/null; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
+adb shell mkdir -p /data/data/$P/files/voice1; adb shell touch /data/data/$P/files/voice1/ok; adb shell chown -R $(adb shell stat -c %u:%g /data/data/$P/files) /data/data/$P/files/voice1
+bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title $2; sleep ${3:-8}; }
+snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1)"; }
+bk novel.txt Novel; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 4; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
+for k in $(seq 1 50); do sleep 6; adb shell ls /data/data/$P/files/voice2/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice2 | grep -vE "^$"
+for k in $(seq 1 60); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
+t "Voice and timer" 0 2; shot 04-more; t "Eponine" 0 2; t "1×" 0 1; for k in $(seq 1 60); do sleep 5; dump; grep -q "Page" u.xml && break; done; echo "eponine after $((k*5)) s"; snd eponine; shot 05-eponine
+t "Characters have their own voice" 0 60; shot 06-cast; t "Stop reading" 0 8; snd stopped; echo "stopped memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"; back
+bk melayu.txt Buku; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 15; snd malay; t "1.1" 0 3; snd "malay faster"; shot 07-malay; adb logcat -d | grep -E " Mosaic *:|FATAL|sherpa.*(rror|ail)" | cut -c1-300 | tail -20
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
