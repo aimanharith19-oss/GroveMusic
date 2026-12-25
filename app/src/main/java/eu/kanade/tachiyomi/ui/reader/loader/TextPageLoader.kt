@@ -39,6 +39,7 @@ internal class TextPageLoader(
         return List(renderer.pageCount) { i ->
             ReaderPage(i).apply {
                 stream = { renderer.renderPage(i) }
+                words = { renderer.words(i) }
                 status = Page.State.Ready
             }
         }

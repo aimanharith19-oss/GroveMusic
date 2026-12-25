@@ -32,4 +32,5 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation(libs.androidx.work)
     implementation(libs.androidx.webkit)
+    implementation("org.apache.commons:commons-compress:1.28.0") // unpacks the reading voice
 }

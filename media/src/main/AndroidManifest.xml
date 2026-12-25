@@ -200,6 +200,7 @@
             </intent-filter>
         </activity>
         <!-- one launcher entry per accent colour; only the one matching the app theme is enabled -->
+        <service android:name=".ReadService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".WebService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".VideoService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- native comic reader (GroveMedia's own, replaces Grove Book's reader) -->

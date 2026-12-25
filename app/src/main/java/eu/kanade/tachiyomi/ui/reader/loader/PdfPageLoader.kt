@@ -35,10 +35,17 @@ internal class PdfPageLoader(
         return List(pdf.pageCount) { i ->
             ReaderPage(i).apply {
                 stream = { render(i) }
+                words = { words(i) }
                 status = Page.State.Ready
             }
         }
     }
+
+    /** the words of a page; opens the file on its own, so reading aloud goes on after the book was closed */
+    private fun words(index: Int): String =
+        context.applicationContext.contentResolver.openFileDescriptor(file.uri, "r")?.use { fd ->
+            PdfRenderer(fd).use { pdf -> pdf.openPage(index).use { page -> page.textContents.joinToString("\n") { it.text } } }
+        }.orEmpty()
 
     private fun render(index: Int): InputStream = synchronized(lock) {
         val pdf = renderer ?: error("PDF closed")

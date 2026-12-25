@@ -59,6 +59,29 @@ class OfflineReaderActivity : ComponentActivity() {
     private lateinit var optionsBar: LinearLayout
     private lateinit var spinner: ProgressBar
     private var isPdf = false
+    private val readFull = androidx.compose.runtime.mutableStateOf(true)
+    private val shownPage = androidx.compose.runtime.mutableIntStateOf(0)
+    private var bookPages: List<ReaderPage> = emptyList()
+
+    private fun readAloud() {
+        optionsBar.visibility = View.GONE
+        readFull.value = true
+        val app = applicationContext
+        val book = uri
+        val words = bookPages.map { it.words }
+        com.grove.music.ReadAloud.start(
+            this,
+            com.grove.music.ReadAloud.Book(
+                id = book.toString(),
+                title = intent.getStringExtra(EXTRA_TITLE).orEmpty(),
+                pages = words.size,
+                text = { words[it]?.invoke().orEmpty() },
+                onPage = { OfflineLibrary.saveLastPage(app, book, it) },
+                open = newIntent(app, book, intent.getStringExtra(EXTRA_TITLE).orEmpty()),
+            ),
+            pager.currentItem,
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -100,7 +123,20 @@ class OfflineReaderActivity : ComponentActivity() {
             optionsBar,
             FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
         )
+        root.addView(
+            androidx.compose.ui.platform.ComposeView(this).apply {
+                setContent { com.grove.music.ReadBar(readFull.value, shownPage.intValue) { readFull.value = it } }
+            },
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM),
+        )
         setContentView(root)
+        com.grove.music.BW.init(this)
+        lifecycleScope.launch {
+            // the pages turn along with the voice
+            androidx.compose.runtime.snapshotFlow { com.grove.music.ReadAloud.page.intValue }.collect { p ->
+                if (com.grove.music.ReadAloud.book.value?.id == uri.toString() && pager.adapter != null && pager.currentItem != p) pager.setCurrentItem(p, true)
+            }
+        }
         com.grove.music.VideoMini.attachTo(this) // the mini video keeps showing while reading
         load(OfflineLibrary.lastPage(this, uri))
     }
@@ -146,6 +182,10 @@ class OfflineReaderActivity : ComponentActivity() {
             )
         }
 
+        addView(
+            chipRow { chip("Read aloud", Color.WHITE, Color.BLACK, false) { readAloud() } },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 16 },
+        )
         addView(label("Background"))
         addView(
             chipRow {
@@ -233,14 +273,17 @@ class OfflineReaderActivity : ComponentActivity() {
             }
             spinner.visibility = View.GONE
             OfflineLibrary.savePageCount(this@OfflineReaderActivity, uri, pages.size)
+            bookPages = pages
             pager.adapter = BookAdapter(pages)
             PageAnimation.fromKey(appGraph.readerPreferences.pageAnimation.get()).transformer(false)
                 .let { (transformer, reverse) -> pager.setPageTransformer(reverse, transformer) }
             pager.setCurrentItem(startPage.coerceIn(0, (pages.size - 1).coerceAtLeast(0)), false)
+            shownPage.intValue = pager.currentItem
             showIndicator(pager.currentItem, pages.size)
             pager.clearOnPageChangeListeners()
             pager.addOnPageChangeListener(object : ViewPager.SimpleOnPageChangeListener() {
                 override fun onPageSelected(position: Int) {
+                    shownPage.intValue = position
                     OfflineLibrary.saveLastPage(this@OfflineReaderActivity, uri, position)
                     showIndicator(position, pages.size)
                 }
@@ -250,6 +293,7 @@ class OfflineReaderActivity : ComponentActivity() {
                 when {
                     x < 0.3f -> if (pager.currentItem > 0) pager.setCurrentItem(pager.currentItem - 1, true)
                     x > 0.7f -> if (pager.currentItem < pages.size - 1) pager.setCurrentItem(pager.currentItem + 1, true)
+                    com.grove.music.ReadAloud.book.value != null -> readFull.value = !readFull.value
                     else -> {
                         showIndicator(pager.currentItem, pages.size)
                         toggleOptions()

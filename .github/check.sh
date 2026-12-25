@@ -41,20 +41,19 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-pip install -q websocket-client
-yt() { echo "$2: $(python3 .github/yt.py $1 ${3:-wikipedia} 2>&1 | tail -1)"; }
-echo 'var v=document.querySelector("video");JSON.stringify([v&&v.paused,v&&v.currentTime,document.visibilityState,window.__ev])' > where.js
-site() { t "Add a website" 0 1; adb shell input text "$1"; sleep 1; adb shell input keyevent 66; sleep ${2:-20}; }
-for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 en.wikipedia.org >/dev/null 2>&1 && break; sleep 8; done
-tab home 3; shot 01-home; t Web 0 3; shot 02-web-empty; site en.wikipedia.org 25; t "Try again" 0 15; shot 03-first; adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
-yt .github/fake.js start; sleep 4; yt where.js playing
-t "All websites" 0 3; shot 04-list; site facebook 20; shot 05-second; yt where.js "first still plays"; t "All websites" 0 2; site reddit.com 20; shot 06-third; t "All websites" 0 3; shot 07-list3
-tab music 3; shot 08-music; t "Yesterday" 0 10; shot 09-player; t "Next" 0 4; yt where.js "after next"; shot 10-after-next; back; sleep 2
-adb shell input keyevent 3; sleep 3; yt where.js "home 3s"; sleep 40; yt where.js "home 43s"; adb shell cmd statusbar expand-notifications; sleep 3; shot 11-notification; adb shell cmd statusbar collapse; adb shell input keyevent 26; sleep 30; yt where.js "screen off 30s"; adb shell input keyevent 82; sleep 2
-start 5; t Web 0 3; t Wikipedia 0 4; shot 12-returned; t More 0 2; shot 13-menu; t "Stop playing when I leave" 0 12; yt .github/fake.js "switch off, start"; sleep 3; adb shell input keyevent 3; sleep 8; yt where.js "switch off, home 8s"; start 5; shot 14-off
-echo 'document.querySelector("video").play();document.querySelector("video").requestFullscreen();1' > fs.js; yt fs.js fullscreen; sleep 5; shot 15-full; back; sleep 4; shot 16-full-closed
-t Songs 0 1; tab music 2; t Songs 0 2; t "Blue Hour" 0 6; yt where.js "own music started"; back; sleep 2; t Web 0 2; t Web 0 2; t More 0 1; shot 17-end
-adb shell am force-stop $P; start 10; t Web 0 3; shot 18-kept
+for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 github.com >/dev/null 2>&1 && break; sleep 8; done
+python3 .github/book.py; adb push novel.txt /sdcard/Download/novel.txt >/dev/null; adb push novel.pdf /sdcard/Download/novel.pdf >/dev/null; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null
+bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title "$2"; sleep ${3:-8}; }
+snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1) $(adb shell dumpsys media_session | grep -A12 "Mosaic reading" | grep -oE "state=PlaybackState \{state=[A-Z_0-9()]+|description=[^,]*, [^,]*" | tr '\n' ' ')"; }
+mem() { echo "$1 memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"; }
+bk novel.txt "The Garden Gate"; adb shell input tap 540 1100; sleep 3; shot 01-options; t "Read aloud" 0 4; shot 02-download; t "Download the voice" 0 5; shot 03-downloading
+for k in $(seq 1 40); do sleep 6; adb shell run-as $P ls files/voice1/ok >/dev/null 2>&1; adb shell ls /data/data/$P/files/voice1/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; shot 04-arrived
+for k in $(seq 1 30); do sleep 5; snd "wait $((k*5)) s" | tee w.txt; grep -q "state:started" w.txt && break; done; shot 05-reading; mem reading; adb logcat -d | grep -E "Mosaic *:|sherpa|dlopen" | tail -8
+t "Voice and timer" 0 2; shot 06-more; t "Voice and timer" 0 1; t Smaller 0 2; shot 07-small; adb shell input keyevent 3; sleep 20; snd home; adb shell cmd statusbar expand-notifications; sleep 3; shot 08-notification; adb shell cmd statusbar collapse
+adb shell cmd media_session dispatch pause; sleep 3; snd paused; adb shell cmd media_session dispatch play; sleep 6; snd "play again"; adb shell input keyevent 26; sleep 30; snd "screen off"; adb shell input keyevent 82; sleep 2
+bk novel.txt "The Garden Gate"; shot 09-back-in-book; adb shell input tap 540 900; sleep 2; t "Next" 0 30; snd next; shot 10-next; t "Stop reading" 0 6; snd stopped; mem stopped; shot 11-stopped; back
+bk novel.pdf "A PDF"; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 60; snd pdf; shot 12-pdf; t "Stop reading" 0 3; back
+bk melayu.txt "Buku"; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 20; snd malay; shot 13-malay; adb logcat -d | grep -E "Mosaic *:|FATAL" | tail -15
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

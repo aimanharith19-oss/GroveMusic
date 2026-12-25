@@ -1,6 +1,9 @@
 -dontobfuscate
 
 # Injekt reads the injected type from the generic superclass of its type tokens
+# the reading voice reads these fields by name
+-keep class com.k2fsa.sherpa.onnx.** { *; }
+-dontwarn org.apache.commons.compress.**
 -keepattributes Signature
 -keep,allowshrinking class * extends uy.kohesive.injekt.api.FullTypeReference
 

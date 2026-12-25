@@ -61,6 +61,13 @@ internal class TextBookRenderer(
 
     val pageCount: Int get() = pages.size
 
+    /** the words on a page, in the book's own line breaks */
+    fun words(index: Int): String {
+        val range = pages[index]
+        if (layout.lineCount == 0) return ""
+        return body.subSequence(layout.getLineStart(range.first), layout.getLineEnd(range.last)).toString()
+    }
+
     @Synchronized
     fun renderPage(index: Int): InputStream {
         val range = pages[index]

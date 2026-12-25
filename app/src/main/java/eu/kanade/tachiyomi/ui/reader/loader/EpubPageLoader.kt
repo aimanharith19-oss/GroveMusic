@@ -33,6 +33,7 @@ internal class EpubPageLoader(
         // with their illustrations as full pages in the right place.
         val theme = GroveReadingTheme.get(context)
         val streams = mutableListOf<() -> java.io.InputStream>()
+        val words = mutableListOf<(() -> String)?>()
         val chapter = StringBuilder()
         val seenImages = mutableSetOf<String>()
 
@@ -45,7 +46,10 @@ internal class EpubPageLoader(
             chapter.clear()
             if (text.isBlank()) return
             val renderer = TextBookRenderer(text, theme)
-            repeat(renderer.pageCount) { i -> streams += { renderer.renderPage(i) } }
+            repeat(renderer.pageCount) { i ->
+                streams += { renderer.renderPage(i) }
+                words += { renderer.words(i) }
+            }
         }
 
         content.forEach { (type, value) ->
@@ -55,6 +59,7 @@ internal class EpubPageLoader(
                     if (value in seenImages) return@forEach
                     seenImages += value
                     flushChapter()
+                    words += null
                     streams += { reader.getInputStream(value) ?: java.io.ByteArrayInputStream(ByteArray(0)) }
                 }
                 else -> flushChapter()
@@ -65,6 +70,7 @@ internal class EpubPageLoader(
         return streams.mapIndexed { i, open ->
             ReaderPage(i).apply {
                 stream = open
+                this.words = words[i]
                 status = Page.State.Ready
             }
         }
