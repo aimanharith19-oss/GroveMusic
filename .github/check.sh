@@ -46,9 +46,9 @@ python3 .github/book.py; adb push novel.txt /sdcard/Download/novel.txt >/dev/nul
 adb shell mkdir -p /data/data/$P/files/voice1; adb shell touch /data/data/$P/files/voice1/ok; adb shell chown -R $(adb shell stat -c %u:%g /data/data/$P/files) /data/data/$P/files/voice1
 bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title $2; sleep ${3:-8}; }
 snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1)"; }
-bk novel.txt Novel; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 4; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
+bk novel.txt Novel 15; for k in 1 2 3 4; do adb shell input tap 540 1100; sleep 4; dump; grep -q "Read aloud" u.xml && break; done; t "Read aloud" 0 6; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
 for k in $(seq 1 50); do sleep 6; adb shell ls /data/data/$P/files/voice2/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice2 | grep -vE "^$"
-for k in $(seq 1 60); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
+for k in $(seq 1 40); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
 t "Voice and timer" 0 2; shot 04-more; t "Eponine" 0 2; t "1×" 0 1; for k in $(seq 1 60); do sleep 5; dump; grep -q "Page" u.xml && break; done; echo "eponine after $((k*5)) s"; snd eponine; shot 05-eponine
 t "Characters have their own voice" 0 60; shot 06-cast; t "Stop reading" 0 8; snd stopped; echo "stopped memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"; back
 bk melayu.txt Buku; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 15; snd malay; t "1.1" 0 3; snd "malay faster"; shot 07-malay; adb logcat -d | grep -E " Mosaic *:|FATAL|sherpa.*(rror|ail)" | cut -c1-300 | tail -20
