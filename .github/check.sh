@@ -45,9 +45,12 @@ pip install -q websocket-client; tab home 3; shot 00-home; for k in 1 2 3 4 5 6;
 adb forward tcp:9333 localabstract:webview_devtools_remote_$(adb shell pidof $P | tr -d '\r')
 yt() { echo "$2: $(python3 .github/yt.py $1 2>&1 | tail -1)"; }
 echo 'var v=document.querySelector("video");JSON.stringify([v.paused,v.currentTime,document.visibilityState,window.__ev])' > where.js
-adb shell input swipe 540 1700 540 500 300; sleep 4; yt .github/dial.js shelves; t Songs 0 4; tab home 3; shot 02-home-dial; t "Show all" 0 2; shot 02b-home-all
-t "From YouTube Music" 0 3; shot 02c-chosen; sleep 20; yt .github/tapsong.js "real song"; sleep 4; shot 02d-real-player; t "Open" 0 4; shot 02e-real-next; back; back; tab music 2; t YouTube 0 3; shot 02f-real-page
-tab home 2; t "From YouTube Music" 1 8; shot 02g-list-chosen
+yt .github/fake.js start; sleep 4; yt where.js playing
+adb shell input keyevent 3; sleep 2; yt where.js "home 2s"; sleep 30; yt where.js "home 32s"
+echo 'var v=document.querySelector("video");document.querySelector("ytmusic-player-bar .title").textContent="Second";v.load();v.play();1' > next.js; yt next.js "next song"; sleep 8; yt where.js "next song after 8s"
+adb shell input keyevent 26; sleep 40; yt where.js "screen off 40s"; adb shell input keyevent 82; sleep 2; adb shell input keyevent 3; sleep 2
+adb shell cmd statusbar expand-notifications; sleep 3; shot 02-going-on; echo 'document.querySelector("video").pause();1' > stop.js; yt stop.js "website stops it"; sleep 9; yt where.js "stays stopped"; shot 03-stopped; adb shell cmd statusbar collapse
+start 5; yt where.js returned; shot 04-returned; t "Play or pause" 0 3; yt where.js "paused by me"; adb shell input keyevent 3; sleep 8; yt where.js "my pause stays"
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back

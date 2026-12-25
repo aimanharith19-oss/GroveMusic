@@ -59,6 +59,8 @@ object YtNow {
     var at = 0L
     /** the song was paused (by the web engine or the site) because Mosaic was left */
     val held = mutableStateOf(false)
+    /** ...and it was the website that did it */
+    val bySite = mutableStateOf(false)
     /** the website's list, the song playing now included */
     val queue = mutableStateOf<List<YtNext>>(emptyList())
     val views = mutableStateOf<String?>(null)
@@ -130,7 +132,8 @@ class YtService : Service() {
 
     private fun post() {
         val on = YtNow.playing.value
-        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, YtNow.title.value).putString(MediaMetadata.METADATA_KEY_ARTIST, YtNow.artist.value)
+        val line = if (!YtNow.held.value) YtNow.artist.value else if (YtNow.bySite.value) "Stopped by YouTube in the background" else "Paused in the background"
+        session.setMetadata(MediaMetadata.Builder().putString(MediaMetadata.METADATA_KEY_TITLE, YtNow.title.value).putString(MediaMetadata.METADATA_KEY_ARTIST, line)
             .putLong(MediaMetadata.METADATA_KEY_DURATION, YtNow.dur.longValue).apply { cover?.let { putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it) } }.build())
         session.setPlaybackState(PlaybackState.Builder().setActions(PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or PlaybackState.ACTION_PLAY_PAUSE or
             PlaybackState.ACTION_SKIP_TO_NEXT or PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO or PlaybackState.ACTION_STOP)
@@ -138,7 +141,7 @@ class YtService : Service() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(NotificationChannel(CH, "YouTube playback", NotificationManager.IMPORTANCE_LOW))
         fun act(icon: Int, name: String, a: String) = Notification.Action.Builder(Icon.createWithResource(this, icon), name,
             PendingIntent.getService(this, a.hashCode(), Intent(this, YtService::class.java).setAction(a), PendingIntent.FLAG_IMMUTABLE)).build()
-        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(if (YtNow.held.value) "Paused in the background. Press play to go on" else YtNow.artist.value).setLargeIcon(cover).setOngoing(on)
+        val n = Notification.Builder(this, CH).setSmallIcon(R.drawable.ic_n_play).setContentTitle(YtNow.title.value).setContentText(line).setLargeIcon(cover).setOngoing(on)
             .setContentIntent(PendingIntent.getActivity(this, 2, Intent(this, MainActivity::class.java).putExtra("openPlaying", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .addAction(act(R.drawable.ic_n_prev, "Previous", PREV)).addAction(if (on) act(R.drawable.ic_n_pause, "Pause", PAUSE) else act(R.drawable.ic_n_play, "Play", PLAY))
             .addAction(act(R.drawable.ic_n_next, "Next", NEXT)).addAction(act(R.drawable.ic_n_close, "Close", CLOSE))

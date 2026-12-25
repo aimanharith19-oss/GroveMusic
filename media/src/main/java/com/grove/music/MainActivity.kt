@@ -103,7 +103,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        VideoNow.under.decrementAndGet()
+        if (VideoNow.under.decrementAndGet() == 0) YtWeb.left()
         // switch the launcher icon to the current accent colour once the app is in the background
         val app = applicationContext
         Thread { runCatching { IconSwitcher.apply(app, Prefs(app).accent) } }.start()

@@ -139,6 +139,7 @@ object YtWeb {
 
     /** Mosaic's black, and Bastion's scripts against ads (its long list of things to hide has nothing for this site, so it's left out) */
     private fun dress(v: WebView) {
+        v.evaluateJavascript(WHO, null)
         style(v, "mosaic-look", CSS)
         val h = page ?: return; val c = v.context.applicationContext
         Thread {
@@ -193,11 +194,14 @@ object YtWeb {
 
     // ── what the page is playing, and its buttons, for Mosaic's own player ──
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** notes who paused the song: the website (it calls pause) or the web engine by itself, as it does with videos when an app is left. Changes nothing else. */
+    private const val WHO = "(function(){if(window.__mosaicWho)return;window.__mosaicWho=1;var P=HTMLMediaElement.prototype,f=P.pause,at=0;P.pause=function(){at=Date.now();return f.apply(this,arguments)};" +
+        "document.addEventListener('pause',function(){window.__mosaicBy=Date.now()-at<1000?'site':'engine'},true)})()"
     private const val READ = "(function(){var v=document.querySelector('video');if(!v||!v.duration)return null;var b=document.querySelector('ytmusic-player-bar');" +
         "var p=document.getElementById('movie_player'),d={};try{d=p.getVideoData()||{}}catch(e){}" +
         "var q=function(s){var e=b&&b.querySelector(s);return e?e.textContent.trim():''};var i=b&&(b.querySelector('img.image')||b.querySelector('img'));" +
         "return {t:q('.title')||d.title||'',a:q('.byline')||d.author||'',i:(i&&i.src)||'',v:d.video_id||'',on:!v.paused&&!v.ended,p:v.currentTime,d:isFinite(v.duration)?v.duration:0," +
-        "b:q('.byline'),r:(b&&b.getAttribute('repeat-mode'))||'',l:(function(){var e=b&&b.querySelector('ytmusic-like-button-renderer');return (e&&e.getAttribute('like-status'))||''})()}})()"
+        "w:window.__mosaicBy||'',b:q('.byline'),r:(b&&b.getAttribute('repeat-mode'))||'',l:(function(){var e=b&&b.querySelector('ytmusic-like-button-renderer');return (e&&e.getAttribute('like-status'))||''})()}})()"
     private val look: Runnable = Runnable {
         val v = view ?: return@Runnable
         soon(5000) // looks again even if the page doesn't answer this time
@@ -221,15 +225,31 @@ object YtWeb {
             } catch (e: org.json.JSONException) { Log.w("Mosaic", "couldn't read what YouTube plays", e) }
             // nothing plays and Mosaic isn't on screen: no more looking (saves battery)
             val away = VideoNow.under.get() == 0
-            if (YtNow.playing.value) stay = true
+            if (YtNow.playing.value) { stay = true; quiet = 0L }
             else if (away && stay && YtNow.active.value && !YtNow.held.value) {
-                Log.i("Mosaic", "YouTube Music song was paused after leaving Mosaic"); YtNow.held.value = true; YtService.update(v.context.applicationContext) }
+                val site = r?.contains("\"w\":\"site\"") == true
+                val am = v.context.getSystemService(android.media.AudioManager::class.java)
+                val now = android.os.SystemClock.elapsedRealtime(); if (quiet == 0L) quiet = now
+                // the web engine pauses videos when the app is left, or when the next one starts: go on, once for each song.
+                // Not when the website itself stopped it, in a call, while another app plays, or in the middle of a song (headphones pulled out)
+                val moment = now - leftAt < 8000 || YtNow.pos.longValue < 6000
+                if (!site && moment && wentOn != YtNow.title.value && am.mode == android.media.AudioManager.MODE_NORMAL && !am.isMusicActive) {
+                    wentOn = YtNow.title.value; Log.i("Mosaic", "the web engine paused YouTube in the background, going on"); play(); return@evaluateJavascript
+                }
+                if (now - quiet < 5000) { soon(400); return@evaluateJavascript } // between two songs it's quiet for a moment too
+                Log.i("Mosaic", "YouTube Music stopped in the background, by the website: $site"); YtNow.bySite.value = site; YtNow.held.value = true; YtService.update(v.context.applicationContext) }
             if (YtNow.playing.value || !away) soon(if (YtNow.playing.value) 1000 else 1500) else main.removeCallbacks(look)
         }
     }
     private fun soon(ms: Long) { main.removeCallbacks(look); main.postDelayed(look, ms) }
     /** it should be playing: nobody pressed pause */
     private var stay = false
+    /** the song that already went on by itself in the background */
+    private var wentOn: String? = null
+    /** Mosaic was left: look right away, so the music is hardly interrupted */
+    private var leftAt = 0L
+    private var quiet = 0L
+    fun left() { wentOn = null; leftAt = android.os.SystemClock.elapsedRealtime(); quiet = 0L; if (view != null && YtNow.playing.value) soon(250) }
     fun watch() { if (view != null) soon(300) }
     /** back in Mosaic: a song that was paused because you left goes on */
     fun shown() { if (view == null) return; if (YtNow.held.value) { YtNow.held.value = false; play() } else watch() }
