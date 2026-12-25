@@ -41,16 +41,16 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 github.com >/dev/null 2>&1 && break; sleep 8; done
-python3 .github/book.py; adb push novel.txt /sdcard/Download/novel.txt >/dev/null; adb push novel.pdf /sdcard/Download/novel.pdf >/dev/null; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null
-bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title "$2"; sleep ${3:-8}; }
-snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1) $(adb shell dumpsys media_session | grep -A12 "Mosaic reading" | grep -oE "state=PlaybackState \{state=[A-Z_0-9()]+|description=[^,]*, [^,]*" | tr '\n' ' ')"; }
-mem() { echo "$1 memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"; }
-adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow; bk novel.txt "The Garden Gate"; adb shell input tap 540 1100; sleep 3; shot 01-options; t "Read aloud" 0 4; shot 02-download; t "Download the voice" 0 5; shot 03-downloading
-for k in $(seq 1 40); do sleep 6; adb shell run-as $P ls files/voice1/ok >/dev/null 2>&1; adb shell ls /data/data/$P/files/voice1/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/voice1 /data/data/$P/cache/voice.part; shot 04-arrived
-for k in $(seq 1 30); do sleep 5; snd "wait $((k*5)) s" | tee w.txt; grep -q "state:started" w.txt && break; done; shot 05-reading; t "Next" 0 5; snd "after next"; shot 06-next; t "Next" 0 1; for k in $(seq 1 20); do sleep 5; dump; grep -q "Page" u.xml && break; done; shot 07-next2; adb shell input swipe 900 600 100 600 200; sleep 3; shot 08-other-page; t "Read from this page" 0 40; shot 09-from-here
-bk novel.pdf "A PDF"; shot 10-pdf-clean; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 5; for k in $(seq 1 30); do sleep 5; dump; grep -q "Page 1 of 1" u.xml && break; done; snd "pdf after $((k*5)) s"; shot 11-pdf; t "Stop reading" 0 6; snd stopped; mem stopped; shot 12-stopped; back
-bk melayu.txt "Buku"; adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 25; snd malay; shot 13-malay; adb logcat -d | grep -E " Mosaic *:|FATAL" | tail -15
+python3 .github/book.py; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
+pg() { dump; echo "$1: $(python3 -c "
+import xml.etree.ElementTree as E
+print([x.get('text') for x in E.parse('u.xml').getroot().iter('node') if x.get('text')])")"; }
+adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/melayu.txt --es title Buku; sleep 8
+adb shell input swipe 900 600 100 600 200; sleep 3; shot 01-swiped-before; adb shell input swipe 100 600 900 600 200; sleep 3
+adb shell input tap 540 1100; sleep 3; t "Read aloud" 0 12; pg reading; shot 02-reading
+adb shell input swipe 900 600 100 600 200; sleep 3; pg "swiped"; shot 03-swiped; t "Read from this page" 0 8; pg "from here"; shot 04-from-here
+adb shell input tap 100 600; sleep 3; pg "tapped back"; t "Read from this page" 0 5; for k in $(seq 1 14); do sleep 6; pg "after $((k*6)) s"; done; shot 05-turned
+t Next 0 3; pg next; t Previous 0 3; pg previous; t "Pause" 0 1; t "Play or pause" 0 3; adb shell dumpsys media_session | grep -A12 "Mosaic reading" | grep -oE "state=PLAYING|state=PAUSED"; t "Stop reading" 0 3; shot 06-stopped
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
