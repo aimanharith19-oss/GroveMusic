@@ -188,10 +188,10 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
 
         private val SAME = mapOf("missus" to "mrs", "mister" to "mr", "doctor" to "dr", "ok" to "okay", "oclock" to "", "all right" to "alright")
         fun plain(t: String): List<String> = t.lowercase().replace("'", "").replace(Regex("[^\\p{L}\\d]+"), " ").trim().split(' ').map { SAME[it] ?: it }.filter { it.isNotEmpty() }
-        /** how many words differ */
+        /** how much differs: 1 for a word heard differently or added, 2 for one that is missing ("Don't turn around" must never become "Turn around") */
         fun missed(a: List<String>, b: List<String>): Int {
             var row = IntArray(b.size + 1) { it }
-            a.forEachIndexed { i, x -> val n = IntArray(b.size + 1); n[0] = i + 1; b.forEachIndexed { j, y -> n[j + 1] = minOf(n[j] + 1, row[j + 1] + 1, row[j] + if (x == y || near(x, y)) 0 else 1) }; row = n }
+            a.forEachIndexed { i, x -> val n = IntArray(b.size + 1); n[0] = (i + 1) * 2; b.forEachIndexed { j, y -> n[j + 1] = minOf(n[j] + 1, row[j + 1] + 2, row[j] + if (x == y || near(x, y)) 0 else 1) }; row = n }
             return row[b.size]
         }
         private fun near(x: String, y: String) = x.length > 4 && y.length > 4 && x.take(3) == y.take(3) && kotlin.math.abs(x.length - y.length) < 3
