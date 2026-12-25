@@ -31,19 +31,23 @@ class Sound(val samples: FloatArray, val rate: Int)
 interface Voice { fun make(p: Piece): Sound; fun close() }
 
 /** a narrator: how the voice sounds comes from a short recording of a real person, given for this use */
-class Narrator(val id: String, val name: String, val file: String, val bytes: Int)
+class Narrator(val id: String, val name: String, val file: String, val bytes: Int,
+               /** seconds of the recording up to a natural pause; stopped in the middle of a word, the voice would swallow the start of each sentence */ val until: Float)
 
 /**
  * The human voices: Pocket TTS, a speech model that runs on the phone itself, with volunteers' recordings from the VCTK collection (CC BY 4.0).
  * A small speech recogniser comes along, so Mosaic hears when a word went missing. Downloaded once from their makers, nothing is sent anywhere.
  */
 object VoicePack {
-    val narrators = listOf(Narrator("vera", "Vera", "p229", 691416), Narrator("anna", "Anna", "p228", 804630), Narrator("eponine", "Eponine", "p262", 716330))
+    val narrators = listOf(Narrator("vera", "Vera", "p229", 691416, 8.02f), Narrator("anna", "Anna", "p228", 804630, 9.46f), Narrator("eponine", "Eponine", "p262", 716330, 8.32f))
     /** for what "he" says */
-    val man = Narrator("paul", "Paul", "p259", 717182)
-    const val SIZE = "140 MB"
+    val man = Narrator("paul", "Paul", "p259", 717182, 8.1f)
+    const val SIZE = "210 MB"
     private const val TTS = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/sherpa-onnx-pocket-tts-int8-2026-01-26.tar.bz2"
     private const val EAR = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-moonshine-tiny-en-quantized-2026-02-27.tar.bz2"
+    /** the one in the package above hears only the first second of a recording; this is its makers' complete one */
+    private const val LISTENER = "https://huggingface.co/KevinAHM/pocket-tts-onnx/resolve/main/onnx/mimi_encoder.onnx"
+    private const val LISTENER_SHA = "360f050cd0b1e1c9e92e25584391a2214cb7574ba16c67ac5f471f9dce8588e4"
     private const val PEOPLE = "https://huggingface.co/kyutai/tts-voices/resolve/main/vctk/"
     private const val ENGINE = "https://github.com/k2-fsa/sherpa-onnx/releases/download/v1.13.2/sherpa-onnx-1.13.2.aar"
     /** the two parts of the engine for this kind of phone: where they are in the file, and what they must be */
@@ -55,31 +59,34 @@ object VoicePack {
     val progress = mutableFloatStateOf(-1f)
     val problem = mutableStateOf<String?>(null)
     val ready = mutableStateOf(false)
-    fun dir(c: Context) = File(c.filesDir, "voice2")
+    fun dir(c: Context) = File(c.filesDir, "voice3")
     fun check(c: Context): Boolean = File(dir(c), "ok").exists().also { ready.value = it }
     /** the first, computer-like voice gives its space back */
-    fun tidy(c: Context) { File(c.filesDir, "voice1").let { if (it.exists()) it.deleteRecursively() } }
+    fun tidy(c: Context) { listOf("voice1", "voice2", "voice2.new").map { File(c.filesDir, it) }.forEach { if (it.exists()) it.deleteRecursively() } }
 
     fun fetch(ctx: Context, done: () -> Unit) {
         if (progress.floatValue >= 0f) return
         val c = ctx.applicationContext; progress.floatValue = 0f; problem.value = null
         val ui = android.os.Handler(android.os.Looper.getMainLooper())
         Thread({
-            val a = File(c.cacheDir, "voice.part"); val b = File(c.cacheDir, "ear.part")
+            val a = File(c.cacheDir, "voice.part"); val b = File(c.cacheDir, "ear.part"); val l = File(c.cacheDir, "listener.part")
             fun at(f: Float) = ui.post { progress.floatValue = f }
             try {
                 tidy(c)
-                if (c.filesDir.usableSpace < 420_000_000) throw IOException("Free up about 420 MB on the phone first")
-                val to = File(c.filesDir, "voice2.new"); to.deleteRecursively(); to.mkdirs()
-                parts.forEach { engine(it, to) }; at(0.07f)
-                (narrators + man).forEach { person(it, to) }; at(0.09f)
-                download(TTS, a) { f -> at(0.09f + 0.56f * f) }
-                download(EAR, b) { f -> at(0.65f + 0.2f * f) }
-                unpack(a, to, listOf("encoder.onnx", "decoder.int8.onnx", "lm_flow.int8.onnx", "lm_main.int8.onnx", "text_conditioner.onnx", "vocab.json", "token_scores.json", "LICENSE"), "") { f -> at(0.85f + 0.11f * f) }
+                if (c.filesDir.usableSpace < 560_000_000) throw IOException("Free up about 560 MB on the phone first")
+                val to = File(c.filesDir, "voice3.new"); to.deleteRecursively(); to.mkdirs()
+                parts.forEach { engine(it, to) }; at(0.05f)
+                (narrators + man).forEach { person(it, to) }; at(0.06f)
+                download(TTS, a) { f -> at(0.06f + 0.36f * f) }
+                download(LISTENER, l) { f -> at(0.42f + 0.29f * f) }
+                download(EAR, b) { f -> at(0.71f + 0.14f * f) }
+                l.copyTo(File(to, "encoder.onnx"), true)
+                if (sha(File(to, "encoder.onnx")) != LISTENER_SHA) { l.delete(); throw IOException("The download was damaged. Try again") }
+                unpack(a, to, listOf("decoder.int8.onnx", "lm_flow.int8.onnx", "lm_main.int8.onnx", "text_conditioner.onnx", "vocab.json", "token_scores.json", "LICENSE"), "") { f -> at(0.86f + 0.1f * f) }
                 unpack(b, to, listOf("encoder_model.ort", "decoder_model_merged.ort", "tokens.txt"), "ear_") { f -> at(0.96f + 0.03f * f) }
                 File(to, "ok").writeText("1"); dir(c).deleteRecursively()
                 if (!to.renameTo(dir(c))) throw IOException("Couldn't store the voices")
-                a.delete(); b.delete()
+                a.delete(); b.delete(); l.delete()
                 ui.post { progress.floatValue = -1f; ready.value = true; done() }
             } catch (e: Exception) {
                 Log.w("Mosaic", "fetching the reading voice", e)
@@ -88,6 +95,8 @@ object VoicePack {
         }, "voice download").start()
     }
 
+    private fun sha(f: File): String { val d = java.security.MessageDigest.getInstance("SHA-256"); f.inputStream().use { i -> val b = ByteArray(1 shl 16); while (true) { val n = i.read(b); if (n < 0) break; d.update(b, 0, n) } }
+        return d.digest().joinToString("") { "%02x".format(it) } }
     private fun open(u: String, range: String?): HttpURLConnection = (URL(u).openConnection() as HttpURLConnection).apply { connectTimeout = 20_000; readTimeout = 30_000; if (range != null) setRequestProperty("Range", range) }
 
     private fun engine(p: Part, to: File) {
@@ -161,17 +170,16 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
     /** the first take when it says what is written; otherwise the best of up to three */
     override fun make(p: Piece): Sound {
         val who = when (p.who) { Who.HE -> VoicePack.man; Who.SHE -> VoicePack.narrators.first { it != narrator }; else -> narrator }
-        val ref = sounds.getOrPut(who.id) { wav(java.io.File(dir, who.id + ".wav").inputStream()) }
+        val ref = sounds.getOrPut(who.id) { wav(java.io.File(dir, who.id + ".wav").inputStream()).let { w -> Sound(w.samples.copyOf((w.rate * who.until).toInt()) + FloatArray(w.rate / 4), w.rate) } }
         val want = plain(p.text); var best: Sound? = null; var least = Int.MAX_VALUE; read++
         for (take in 1..3) {
             if (take > 1) again++
-            val a = tts.generateWithConfig(p.text, GenerationConfig(sid = 0, referenceAudio = ref.samples, referenceSampleRate = ref.rate, numSteps = 5,
+            val a = tts.generateWithConfig(p.text, GenerationConfig(silenceScale = 1f, /* squeezing quiet moments also swallows soft first sounds */ sid = 0, referenceAudio = ref.samples, referenceSampleRate = ref.rate, numSteps = 5,
                 // never much longer than the sentence can take: a lone "No." could otherwise go on for half a minute
                 extra = mapOf("temperature" to "0.6", "seed" to "${(p.text.hashCode() and 0xFFFF) + take * 7919}", "max_frames" to "${(16 + p.text.length * 1.7f).toInt()}")))
             val s = Sound(a.samples, a.sampleRate); if (s.samples.isEmpty()) continue
             val heard = hear(s); val miss = missed(want, plain(Spoken.numbers(heard)))
             if (miss > 0) android.util.Log.i("Mosaic", "reading take $take: \"${p.text}\" was heard as \"$heard\" ($miss)")
-            java.io.File(dir, "take_${read}_$take.wav").let { f -> val b = java.nio.ByteBuffer.allocate(44 + s.samples.size * 2).order(java.nio.ByteOrder.LITTLE_ENDIAN); b.put("RIFF".toByteArray()).putInt(36 + s.samples.size * 2).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1).putInt(s.rate).putInt(s.rate * 2).putShort(2).putShort(16).put("data".toByteArray()).putInt(s.samples.size * 2); s.samples.forEach { b.putShort((it.coerceIn(-1f, 1f) * 32767).toInt().toShort()) }; f.writeBytes(b.array()) } // TEMP
             if (miss < least) { least = miss; best = s }
             // names are heard in many ways: a few differences are fine
             if (miss <= maxOf(if (want.size < 4) 0 else 1, want.size / 9)) break
@@ -188,10 +196,11 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
         @SuppressLint("UnsafeDynamicallyLoadedCode")
         @Synchronized private fun loadEngine(d: String) { if (loaded) return; System.load("$d/libonnxruntime.so"); System.load("$d/libsherpa-onnx-jni.so"); loaded = true }
 
-        private val SAME = mapOf("missus" to "mrs", "mister" to "mr", "doctor" to "dr", "ok" to "okay", "oclock" to "", "all right" to "alright")
-        fun plain(t: String): List<String> = t.lowercase().replace("'", "").replace(Regex("[^\\p{L}\\d]+"), " ").trim().split(' ').map { SAME[it] ?: it }.filter { it.isNotEmpty() }
+        private val SAME = mapOf("altogether" to "all together", "missus" to "mrs", "mister" to "mr", "doctor" to "dr", "ok" to "okay", "oclock" to "", "all right" to "alright")
+        fun plain(t: String): List<String> = t.lowercase().replace("'", "").replace(Regex("[^\\p{L}\\d]+"), " ").trim().split(' ').flatMap { (SAME[it] ?: it).split(' ') }.filter { it.isNotEmpty() }
         /** how much differs: 1 for a word heard differently or added, 2 for one that is missing ("Don't turn around" must never become "Turn around") */
         fun missed(a: List<String>, b: List<String>): Int {
+            if (a.joinToString("") == b.joinToString("")) return 0 // "altogether", "all together"
             var row = IntArray(b.size + 1) { it }
             a.forEachIndexed { i, x -> val n = IntArray(b.size + 1); n[0] = (i + 1) * 2; b.forEachIndexed { j, y -> n[j + 1] = minOf(n[j] + 1, row[j + 1] + 2, row[j] + if (x == y || near(x, y)) 0 else 1) }; row = n }
             return row[b.size]

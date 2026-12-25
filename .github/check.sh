@@ -47,9 +47,9 @@ adb shell mkdir -p /data/data/$P/files/voice1; adb shell touch /data/data/$P/fil
 bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title $2; sleep ${3:-8}; }
 snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1)"; }
 bk novel.txt Novel 15; for k in 1 2 3 4; do adb shell input tap 540 1100; sleep 4; dump; grep -q "Read aloud" u.xml && break; done; t "Read aloud" 0 6; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
-for k in $(seq 1 50); do sleep 6; adb shell ls /data/data/$P/files/voice2/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice2 | grep -vE "^$"
+for k in $(seq 1 70); do sleep 6; adb shell ls /data/data/$P/files/voice3/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice3 | grep -vE "^$"
 for k in $(seq 1 40); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
-sleep 200; mkdir -p takes; for f in $(adb shell ls /data/data/$P/files/voice2/ | tr -d '\r' | grep take_); do adb pull /data/data/$P/files/voice2/$f takes/$f >/dev/null; done; ls -l takes; tar czf takes.png takes; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-400 | tail -30
+sleep 200; mkdir -p takes; for f in $(adb shell ls /data/data/$P/files/voice3/ | tr -d '\r' | grep take_); do adb pull /data/data/$P/files/voice3/$f takes/$f >/dev/null; done; ls -l takes; tar czf takes.png takes; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-400 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
