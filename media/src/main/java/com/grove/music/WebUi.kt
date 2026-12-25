@@ -79,8 +79,8 @@ private fun SitePage(site: Site, edit: (Site) -> Unit) {
             IconBtn(Icons.Rounded.Refresh, "Reload") { tab?.reload() }
             IconBtn(Icons.Rounded.MoreVert, "More") {
                 Menu.show(site.name, buildList {
-                    add(if (site.keep) Triple(Icons.Rounded.PauseCircle, "Stop playing when I leave Mosaic") { Webs.change(ctx, site.copy(keep = false)); tab?.reload() }
-                        else Triple(Icons.Rounded.PlayCircle, "Keep playing when I leave Mosaic") { Webs.change(ctx, site.copy(keep = true)); tab?.reload() })
+                    add(if (site.keep) Triple(Icons.Rounded.PauseCircle, "Stop playing when I leave Mosaic") { Webs.change(ctx, site.copy(keep = false)); tab?.again() }
+                        else Triple(Icons.Rounded.PlayCircle, "Keep playing when I leave Mosaic") { Webs.change(ctx, site.copy(keep = true)); tab?.again() })
                     if (tab != null) add(Triple(Icons.Rounded.Block, if (tab.noGuard.value) "Block ads here" else "Don't block ads here") { tab.noGuard.value = !tab.noGuard.value; tab.reload() })
                     add(Triple(Icons.Rounded.OpenInBrowser, "Open in your browser") {
                         try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(tab?.url() ?: site.url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } catch (e: Exception) { android.util.Log.w("Mosaic", "no browser", e); toast(ctx, "No browser found") } })

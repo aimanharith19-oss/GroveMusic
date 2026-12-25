@@ -31,4 +31,5 @@ dependencies {
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
     implementation(libs.androidx.work)
+    implementation(libs.androidx.webkit)
 }

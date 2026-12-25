@@ -109,7 +109,7 @@ object Webs {
 }
 
 /** One open website. */
-class WebTab(val id: String, private val start: String) {
+class WebTab(val id: String, private var start: String) {
     private fun site() = Webs.site(id)
     var view: Page? = null
         private set
@@ -143,7 +143,10 @@ class WebTab(val id: String, private val start: String) {
     fun sleep() { if (asleep) return; asleep = true; view?.let { if (Webs.away) it.gone(); it.onPause() } }
     fun wake() { if (asleep) { asleep = false; view?.onResume() } }
 
+    private var early = false
+    /** for older web engines that can't do it earlier */
     private fun dress(v: WebView) {
+        if (early) return
         v.evaluateJavascript(MEDIA, null)
         if (site()?.keep == true) v.evaluateJavascript(STAY, null)
     }
@@ -179,10 +182,13 @@ class WebTab(val id: String, private val start: String) {
             setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false) // it keeps running while something plays
             CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) // some sign-in pages need them
             addJavascriptInterface(Bridge(), "MosaicMedia")
+            // before the page's own scripts, also in players that are embedded in a page
+            early = androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)
+            if (early) androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, MEDIA + if (site()?.keep == true) ";$STAY" else "", setOf("*"))
             setDownloadListener { url, ua, cd, mime, _ -> download(app, url, ua, cd, mime) }
             webChromeClient = object : WebChromeClient() {
                 override fun onProgressChanged(v: WebView, p: Int) { this@WebTab.progress.intValue = p }
-                override fun onReceivedTouchIconUrl(v: WebView, url: String, pre: Boolean) { site()?.let { s -> if (s.icon != url && Uri.parse(s.url).host.orEmpty().removePrefix("www.") == page.orEmpty().removePrefix("www.")) Webs.change(app, s.copy(icon = url)) } }
+                override fun onReceivedTouchIconUrl(v: WebView, url: String, pre: Boolean) { site()?.let { s -> if (s.icon != url && Webs.nameOf(s.url) == Webs.nameOf("https://$page")) Webs.change(app, s.copy(icon = url)) } }
                 override fun onReceivedIcon(v: WebView, b: Bitmap) {
                     val s = site() ?: return; if (s.icon != null) return
                     try { val f = java.io.File(app.filesDir, "web_${this@WebTab.id}.png"); f.outputStream().use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }; Webs.change(app, s.copy(icon = Uri.fromFile(f).toString())) }
@@ -266,6 +272,8 @@ class WebTab(val id: String, private val start: String) {
     fun back() { view?.goBack() }
     fun reload() { failed.value = false; crashes.clear(); val v = view; if (v == null) made.intValue++ else if (v.url.isNullOrEmpty()) v.loadUrl(start) else v.reload() }
     fun url() = view?.url ?: start
+    /** the page is made again, at the same place */
+    fun again() { start = url(); drop(); made.intValue++ }
     private fun drop() { Webs.main.removeCallbacks(stuck); playing = false; if (WebNow.tab == id) WebNow.clear(); view?.let { (it.parent as? ViewGroup)?.removeView(it); it.destroy() }; view = null; canBack.value = false }
     fun destroy() = drop()
 
@@ -275,16 +283,20 @@ class WebTab(val id: String, private val start: String) {
             "Object.defineProperty(document,'visibilityState',{get:function(){return 'visible'},configurable:true})}catch(e){}" +
             "['visibilitychange','pagehide'].forEach(function(t){window.addEventListener(t,function(e){e.stopImmediatePropagation()},true)})})()"
         /** from Canopy: reports the page's main video or sound, and remembers the site's own next / previous buttons */
-        const val MEDIA = "(function(){if(window.__mosaicCmd)return;var H={};try{var ms=navigator.mediaSession,o=ms.setActionHandler.bind(ms);ms.setActionHandler=function(a,h){H[a]=h;try{o(a,h)}catch(e){}}}catch(e){}" +
+        const val MEDIA = "(function(){if(window.__mosaicCmd)return;var H={},upd=function(){};" +
+            // Android's web engine lacks the part where websites tell the song's name and their own buttons: here it is
+            "if(!navigator.mediaSession)try{var M=null;Object.defineProperty(navigator,'mediaSession',{configurable:true,value:{playbackState:'none',get metadata(){return M},set metadata(m){M=m;setTimeout(function(){upd()},50)}," +
+            "setActionHandler:function(){},setPositionState:function(){}}});window.MediaMetadata=function(o){o=o||{};this.title=o.title||'';this.artist=o.artist||'';this.album=o.album||'';this.artwork=o.artwork||[]}}catch(e){}" +
+            "try{var ms=navigator.mediaSession,o=ms.setActionHandler.bind(ms);ms.setActionHandler=function(a,h){H[a]=h;try{o(a,h)}catch(e){}}}catch(e){}" +
             "var main=function(){var b=null,z=-1;document.querySelectorAll('video,audio').forEach(function(e){var s=(!e.paused?1e9:0)+(!e.muted?1e8:0)+(e.duration>0?1e7:0)+(e.videoWidth||1)*(e.videoHeight||1);if(s>z){z=s;b=e}});return b};" +
-            "var had=0,upd=function(){var e=main();if(!e&&!had)return;had=1;var d={on:!!e&&!e.paused&&!e.ended&&!e.muted&&e.volume>0,p:e?e.currentTime:0,d:e&&isFinite(e.duration)?e.duration:0};" +
+            "var had=0;upd=function(){var e=main();if(!e&&!had)return;had=1;var d={on:!!e&&!e.paused&&!e.ended&&!e.muted&&e.volume>0,p:e?e.currentTime:0,d:e&&isFinite(e.duration)?e.duration:0};" +
             "try{var m=navigator.mediaSession.metadata;if(m&&m.title){d.m=true;d.t=m.title;d.a=m.artist||m.album;if(m.artwork&&m.artwork.length)d.i=m.artwork[m.artwork.length-1].src}}catch(x){}" +
             "if(!d.t)d.t=document.title;if(!d.i){var g=document.querySelector('meta[property=\"og:image\"]');d.i=(g&&g.content)||(e&&e.poster)||''}" +
             "MosaicMedia.update(JSON.stringify(d))};" +
             "['play','playing','pause','ended','emptied','seeked','loadedmetadata','durationchange','volumechange'].forEach(function(t){document.addEventListener(t,upd,true)});" +
-            "setInterval(function(){var e=main();if(e&&!e.paused&&!e.muted)upd()},1000);" +
+            "setInterval(function(){var e=main();if(e&&!e.paused&&!e.muted)upd()},1000);if(window!==top)window.addEventListener('message',function(e){if(e.data&&e.data.__mosaic)window.__mosaicCmd(e.data.__mosaic,e.data.v)});" +
             "window.__mosaicCmd=function(a,v){var e=main(),h=H[{play:'play',pause:'pause',next:'nexttrack',prev:'previoustrack'}[a]];" +
-            "if(a=='seek'){if(e)e.currentTime=v}else if(h)h({action:a});else if(!e)return;else if(a=='play')e.play();else if(a=='pause')e.pause();else if(a=='next')e.currentTime=Math.min(e.duration||1e9,e.currentTime+10);else if(a=='prev')e.currentTime=Math.max(0,e.currentTime-10);" +
+            "if(a=='seek'&&e){e.currentTime=v}else if(h)h({action:a});else if(!e){document.querySelectorAll('iframe').forEach(function(f){f.contentWindow.postMessage({__mosaic:a,v:v},'*')});return}else if(a=='play')e.play();else if(a=='pause')e.pause();else if(a=='next')e.currentTime=Math.min(e.duration||1e9,e.currentTime+10);else if(a=='prev')e.currentTime=Math.max(0,e.currentTime-10);" +
             "setTimeout(upd,300)};upd()})()"
     }
 }
