@@ -171,10 +171,11 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
     override fun make(p: Piece): Sound {
         val who = when (p.who) { Who.HE -> VoicePack.man; Who.SHE -> VoicePack.narrators.first { it != narrator }; else -> narrator }
         val ref = sounds.getOrPut(who.id) { wav(java.io.File(dir, who.id + ".wav").inputStream()).let { w -> Sound(w.samples.copyOf((w.rate * who.until).toInt()) + FloatArray(w.rate / 4), w.rate) } }
-        val want = plain(p.text); var best: Sound? = null; var least = Int.MAX_VALUE; read++
+        val text = p.text.replace("\"", "").trim() // the engine cuts at every mark, and tries to read a quotation mark that is left alone
+        val want = plain(text); var best: Sound? = null; var least = Int.MAX_VALUE; read++
         for (take in 1..3) {
             if (take > 1) again++
-            val a = tts.generateWithConfig(p.text, GenerationConfig(silenceScale = 1f, /* squeezing quiet moments also swallows soft first sounds */ sid = 0, referenceAudio = ref.samples, referenceSampleRate = ref.rate, numSteps = 5,
+            val a = tts.generateWithConfig(text, GenerationConfig(silenceScale = 1f, /* squeezing quiet moments also swallows soft first sounds */ sid = 0, referenceAudio = ref.samples, referenceSampleRate = ref.rate, numSteps = 5,
                 // never much longer than the sentence can take: a lone "No." could otherwise go on for half a minute
                 extra = mapOf("temperature" to "0.6", "seed" to "${(p.text.hashCode() and 0xFFFF) + take * 7919}", "max_frames" to "${(16 + p.text.length * 1.7f).toInt()}")))
             val s = Sound(a.samples, a.sampleRate); if (s.samples.isEmpty()) continue
@@ -201,9 +202,14 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
         /** how much differs: 1 for a word heard differently or added, 2 for one that is missing ("Don't turn around" must never become "Turn around") */
         fun missed(a: List<String>, b: List<String>): Int {
             if (a.joinToString("") == b.joinToString("")) return 0 // "altogether", "all together"
-            var row = IntArray(b.size + 1) { it }
-            a.forEachIndexed { i, x -> val n = IntArray(b.size + 1); n[0] = (i + 1) * 2; b.forEachIndexed { j, y -> n[j + 1] = minOf(n[j] + 1, row[j + 1] + 2, row[j] + if (x == y || near(x, y)) 0 else 1) }; row = n }
-            return row[b.size]
+            val d = Array(a.size + 1) { i -> IntArray(b.size + 1) { j -> if (i == 0) j else i * 2 } }
+            for (i in 1..a.size) for (j in 1..b.size) {
+                var x = minOf(d[i - 1][j] + 2, d[i][j - 1] + 1, d[i - 1][j - 1] + if (a[i - 1] == b[j - 1] || near(a[i - 1], b[j - 1])) 0 else 1)
+                if (j > 1 && a[i - 1] == b[j - 2] + b[j - 1]) x = minOf(x, d[i - 1][j - 2]) // "today", "to day"
+                if (i > 1 && b[j - 1] == a[i - 2] + a[i - 1]) x = minOf(x, d[i - 2][j - 1])
+                d[i][j] = x
+            }
+            return d[a.size][b.size]
         }
         private fun near(x: String, y: String) = x.length > 4 && y.length > 4 && x.take(3) == y.take(3) && kotlin.math.abs(x.length - y.length) < 3
     }
