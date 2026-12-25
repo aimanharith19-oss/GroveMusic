@@ -177,9 +177,11 @@ class HumanVoice(c: Context, private val narrator: Narrator) : Voice {
             if (take > 1) again++
             val a = tts.generateWithConfig(text, GenerationConfig(silenceScale = 1f, /* squeezing quiet moments also swallows soft first sounds */ sid = 0, referenceAudio = ref.samples, referenceSampleRate = ref.rate, numSteps = 5,
                 // never much longer than the sentence can take: a lone "No." could otherwise go on for half a minute
-                extra = mapOf("temperature" to "0.6", "seed" to "${(p.text.hashCode() and 0xFFFF) + take * 7919}", "max_frames" to "${(16 + p.text.length * 1.7f).toInt()}")))
+                extra = mapOf("temperature" to "0.6", "seed" to "${(p.text.hashCode() and 0xFFFF) + take * 7919}", "max_frames" to "${(16 + text.length * 1.5f).toInt()}")))
             val s = Sound(a.samples, a.sampleRate); if (s.samples.isEmpty()) continue
-            val heard = hear(s); val miss = missed(want, plain(Spoken.numbers(heard)))
+            val heard = hear(s)
+            // now and then the recogniser hears nothing in a long sentence that was read well: then its length tells
+            val miss = if (heard.isBlank()) (if (s.samples.size.toFloat() / s.rate in text.length * 0.035f..text.length * 0.095f + 0.8f) 0 else 50) else missed(want, plain(Spoken.numbers(heard)))
             if (miss > 0) android.util.Log.i("Mosaic", "reading take $take: \"${p.text}\" was heard as \"$heard\" ($miss)")
             if (miss < least) { least = miss; best = s }
             // names are heard in many ways: a few differences are fine
