@@ -41,15 +41,12 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 github.com >/dev/null 2>&1 && break; sleep 8; done
-python3 .github/book.py; adb push novel.txt /sdcard/Download/novel.txt >/dev/null; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
-adb shell mkdir -p /data/data/$P/files/voice1; adb shell touch /data/data/$P/files/voice1/ok; adb shell chown -R $(adb shell stat -c %u:%g /data/data/$P/files) /data/data/$P/files/voice1
-bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title $2; sleep ${3:-8}; }
-snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1)"; }
-bk novel.txt Novel 15; for k in 1 2 3 4; do adb shell input tap 540 1100; sleep 4; dump; grep -q "Read aloud" u.xml && break; done; t "Read aloud" 0 6; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
-for k in $(seq 1 70); do sleep 6; adb shell ls /data/data/$P/files/voice3/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice3 | grep -vE "^$"
-for k in $(seq 1 40); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
-sleep 60; t "Voice and timer" 0 2; shot 04-more; t "Eponine" 0 30; snd eponine; shot 05-eponine; t "1×" 0 2; shot 06-faster; adb shell input keyevent 3; sleep 60; snd home; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-300 | tail -30
+adb shell am force-stop $P; start 14; shot 01-home; up; shot 02-home2; t You; shot 03-you; t "My stats" 0 5; shot 04-stats; back
+tab music 5; t Songs 0 4; shot 05-songs; t "Morning Light" 0 8; shot 06-player; back
+tab videos 8; t Others 0 4; t "Garden tour" 0 35; shot 07-video; adb shell input tap 540 320; sleep 0.3; adb shell input tap 975 660; sleep 6; shot 08-land; back; sleep 3; adb shell input swipe 540 400 540 2000 300; sleep 3; shot 09-mini
+t You; tab home 4; t You; t Settings 0 4; shot 10-settings; t "Files and clean up" 0 4; shot 11-files; back; t About 0 3; shot 12-about; back; back
+t Search 0 3; adb shell input text garden; sleep 3; shot 13-search
+adb shell dumpsys package $P | grep -E "versionName|versionCode"; adb logcat -d | grep -E " Mosaic *:|FATAL|AndroidRuntime" -A3 | cut -c1-300 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
