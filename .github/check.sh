@@ -44,16 +44,11 @@ strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel erro
 ffmpeg -loglevel error -y -f lavfi -i "testsrc=s=360x640:r=24:d=300" -vf transpose=1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p side.mp4
 ffmpeg -loglevel error -y -display_rotation:v:0 90 -i side.mp4 -c copy up.mp4; ffprobe -v error -show_entries stream=width,height:stream_side_data=rotation -of csv up.mp4
 adb push up.mp4 "/sdcard/Movies/Upright clip.mp4" >/dev/null
-python3 -c "
-for k in range(40): print('[%02d:%02d.00]%s'%(k*3//60,k*3%60,['Morning comes in over the hill','I can hear the city waking','Hold the light a little longer','Every window turning gold'][k%4]))" > 1.lrc
-ffmpeg -loglevel error -y -f lavfi -i "gradients=s=600x600:c0=0xff5a1f:c1=0x7a1fff:c2=0x10c0e0:nb_colors=3:d=1" -frames:v 1 g.jpg
-ffmpeg -loglevel error -y -f lavfi -i "sine=f=300" -i g.jpg -t 150 -map 0 -map 1 -c:a flac -c:v copy -disposition:v attached_pic -metadata title="Aglow" -metadata artist="Test Singer" -metadata album="Glow" -metadata LYRICS="$(cat 1.lrc)" glow.flac
-adb push glow.flac /sdcard/Music/glow.flac >/dev/null; adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
-adb shell am force-stop $P; start 12; tab music 5; t Songs 0 4; t "Aglow" 0 9; shot 01-song; t Lyrics 0 5; shot 03-lyrics; sleep 6; shot 04-lyrics2; sleep 14; shot 05-lyrics3; back; back
-adb shell cmd media_session dispatch pause
-tab videos 8; t Others 0 4; t "Upright clip" 0 30; shot 11-upright; adb shell input tap 540 700; sleep 1; shot 12-upright-controls
-adb shell input swipe 540 1700 540 700 250; sleep 20; shot 16-swiped-next; adb shell input tap 540 320; sleep 1; shot 17-next-controls
-adb shell input swipe 540 1000 540 2100 300; sleep 3; shot 18-mini; back; tab videos 5; t Others 0 4; t "Garden tour" 0 30; shot 19-wide; adb shell input tap 540 320; sleep 0.6; t "Full screen" 0 6; shot 20-land; back; sleep 3; shot 21-back
+adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
+adb shell am force-stop $P; start 12; tab videos 8; t Others 0 4; t "Upright clip" 0 4; shot 01-upright-early; sleep 28; shot 02-upright
+for k in 1 2 3 4 5; do adb shell input swipe 540 1700 540 700 250; sleep 22; dump; grep -qE "Up next" u.xml && break; done; echo "swipes $k"; shot 03-next-wide
+back; sleep 2; tab videos 5; t Others 0 4; t "Garden tour" 0 30; adb shell input tap 540 320; sleep 0.3; adb shell input tap 975 660; sleep 6; shot 04-land; adb shell input tap 1200 400; sleep 1; shot 05-land-controls; back; sleep 3; shot 06-portrait
+back; sleep 2; shot 07-mini; back; sleep 6; shot 08-home-small-window; start 8; shot 09-opened-again; tab videos 5; shot 10-videos
 adb logcat -d | grep -E " Mosaic *:|FATAL" -A3 | cut -c1-300 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
