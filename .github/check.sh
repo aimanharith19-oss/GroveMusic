@@ -41,15 +41,21 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-for k in 1 2 3 4 5 6; do adb shell ping -c1 -W3 github.com >/dev/null 2>&1 && break; sleep 8; done
-python3 .github/book.py; adb push novel.txt /sdcard/Download/novel.txt >/dev/null; adb push melayu.txt /sdcard/Download/melayu.txt >/dev/null; adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow
-adb shell mkdir -p /data/data/$P/files/voice1; adb shell touch /data/data/$P/files/voice1/ok; adb shell chown -R $(adb shell stat -c %u:%g /data/data/$P/files) /data/data/$P/files/voice1
-bk() { adb shell am start -n $P/eu.kanade.tachiyomi.ui.offline.OfflineReaderActivity -d file:///sdcard/Download/$1 --es title $2; sleep ${3:-8}; }
-snd() { echo "$1: $(adb shell dumpsys audio | grep -E "AudioPlaybackConfiguration.*CONTENT_TYPE_SPEECH" | grep -oE "state:[a-z]+" | tail -1)"; }
-bk novel.txt Novel 15; for k in 1 2 3 4; do adb shell input tap 540 1100; sleep 4; dump; grep -q "Read aloud" u.xml && break; done; t "Read aloud" 0 6; shot 01-download; t "Download the voices" 0 5; shot 02-downloading
-for k in $(seq 1 70); do sleep 6; adb shell ls /data/data/$P/files/voice3/ok >/dev/null 2>&1 && break; done; echo "voice after $((k*6)) s"; adb shell ls -la /data/data/$P/files/ /data/data/$P/files/voice3 | grep -vE "^$"
-for k in $(seq 1 40); do sleep 5; snd "wait $((k*5)) s" > w.txt; grep -q "state:started" w.txt && break; done; cat w.txt; shot 03-reading; echo "reading memory: $(adb shell dumpsys meminfo $P | grep -E 'TOTAL PSS' | head -1)"
-sleep 60; t "Voice and timer" 0 2; shot 04-more; t "Eponine" 0 30; snd eponine; shot 05-eponine; t "1×" 0 2; shot 06-faster; adb shell input keyevent 3; sleep 60; snd home; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-300 | tail -30
+ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=60" -f lavfi -i "color=c=0xd02010:s=640x360:r=24:d=20" -f lavfi -i "gradients=s=640x360:c0=0x1040ff:c1=0x10d060:x0=0:y0=180:x1=640:y1=180:speed=0.00001:r=24:d=100" -filter_complex "[0][1][2]concat=n=3:v=1" -c:v libx264 -preset ultrafast -pix_fmt yuv420p glow.mp4
+adb push glow.mp4 "/sdcard/Movies/Colour test.mp4" >/dev/null; adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
+has() { dump; grep -q "$1" u.xml && echo "$2: controls shown" || echo "$2: controls hidden"; }
+adb shell am force-stop $P; start 12; tab videos 8; t Others 0 4; t "Colour test" 0 40; shot 01-open; has "Forward 10" open
+adb shell input tap 540 220; sleep 1; shot 02-controls; sleep 7; shot 03-after8s; has "Forward 10" "8 s later"
+adb shell input tap 540 220; sleep 0.5; t "Play or pause" 0 1; shot 04-paused; sleep 7; shot 05-paused-later
+adb shell input tap 540 220; sleep 0.5; adb shell input swipe 500 700 700 700 1500 & sleep 1.2; shot 06-drag; wait
+adb shell input tap 540 220; sleep 0.5; adb shell input tap 540 420; sleep 1
+adb shell dumpsys media_session | grep -E "state=PlaybackState" | head -2
+adb shell am broadcast -a none >/dev/null
+for k in 1 2 3 4; do adb shell input swipe 300 420 900 420 400; sleep 1; done; sleep 4; shot 07-red-or-later; adb shell input swipe 540 1900 540 1000 300; sleep 3; shot 08-list
+for k in 1 2; do adb shell input swipe 300 420 900 420 400; sleep 1; done; sleep 5; shot 09-blue-green
+adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 10; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|50th|90th"; adb shell top -b -n 2 -d 5 | grep grove.music | tail -1
+adb shell input tap 540 220; sleep 0.5; t "Full screen" 0 5; shot 10-land; adb shell input tap 1200 540; sleep 1; shot 11-land-controls
+back; sleep 2; adb shell input swipe 540 400 540 2000 300; sleep 3; shot 12-mini; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-300 | tail -20
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
