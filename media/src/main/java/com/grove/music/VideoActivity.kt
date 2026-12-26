@@ -460,6 +460,7 @@ class VideoActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS) // without it Android keeps this old-style window out of the bars
         window.statusBarColor = 0; window.navigationBarColor = 0; window.isNavigationBarContrastEnforced = false // the video's light goes behind them
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         applyBars(resources.configuration)
@@ -556,7 +557,7 @@ class VideoActivity : ComponentActivity() {
         savePos()
         videoId = i.getLongExtra("id", 0)
         if (!i.getBooleanExtra("back", false)) VideoQueue.watched(videoId)
-        vw = i.getIntExtra("w", 16).coerceAtLeast(1); vh = i.getIntExtra("h", 9).coerceAtLeast(1)
+        setVideoSize(i.getIntExtra("w", 16).coerceAtLeast(1), i.getIntExtra("h", 9).coerceAtLeast(1)) // the page takes the new shape at once
         title.value = i.getStringExtra("title").orEmpty()
         if (i.getBooleanExtra("hw", false) && videoId != 0L &&
             hwCanDecode(android.content.ContentUris.withAppendedId(android.provider.MediaStore.Video.Media.EXTERNAL_CONTENT_URI, videoId))) {
