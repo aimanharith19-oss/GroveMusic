@@ -41,21 +41,20 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-ffmpeg -loglevel error -y -f lavfi -i "testsrc2=s=640x360:r=24:d=60" -f lavfi -i "color=c=0xd02010:s=640x360:r=24:d=20" -f lavfi -i "gradients=s=640x360:c0=0x1040ff:c1=0x10d060:x0=0:y0=180:x1=640:y1=180:speed=0.00001:r=24:d=100" -filter_complex "[0][1][2]concat=n=3:v=1" -c:v libx264 -preset ultrafast -pix_fmt yuv420p glow.mp4
-adb push glow.mp4 "/sdcard/Movies/Colour test.mp4" >/dev/null; adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
-has() { dump; grep -q "$1" u.xml && echo "$2: controls shown" || echo "$2: controls hidden"; }
-adb shell am force-stop $P; start 12; tab videos 8; t Others 0 4; t "Colour test" 0 40; shot 01-open; has "Forward 10" open
-adb shell input tap 540 220; sleep 1; shot 02-controls; sleep 7; shot 03-after8s; has "Forward 10" "8 s later"
-adb shell input tap 540 220; sleep 0.5; t "Play or pause" 0 1; shot 04-paused; sleep 7; shot 05-paused-later
-adb shell input tap 540 220; sleep 0.5; adb shell input swipe 500 700 700 700 1500 & sleep 1.2; shot 06-drag; wait
-adb shell input tap 540 220; sleep 0.5; adb shell input tap 540 420; sleep 1
-adb shell dumpsys media_session | grep -E "state=PlaybackState" | head -2
-adb shell am broadcast -a none >/dev/null
-for k in 1 2 3 4; do adb shell input swipe 300 420 900 420 400; sleep 1; done; sleep 4; shot 07-red-or-later; adb shell input swipe 540 1900 540 1000 300; sleep 3; shot 08-list
-for k in 1 2; do adb shell input swipe 300 420 900 420 400; sleep 1; done; sleep 5; shot 09-blue-green
-adb shell dumpsys gfxinfo $P reset >/dev/null; sleep 10; adb shell dumpsys gfxinfo $P | grep -E "Total frames|Janky frames:|50th|90th"; adb shell top -b -n 2 -d 5 | grep grove.music | tail -1
-adb shell input tap 540 220; sleep 0.5; t "Full screen" 0 5; shot 10-land; adb shell input tap 1200 540; sleep 1; shot 11-land-controls
-back; sleep 2; adb shell input swipe 540 400 540 2000 300; sleep 3; shot 12-mini; adb logcat -d | grep -E " Mosaic *:|FATAL" | cut -c1-300 | tail -20
+ffmpeg -loglevel error -y -f lavfi -i "testsrc=s=360x640:r=24:d=300" -vf transpose=1 -c:v libx264 -preset ultrafast -pix_fmt yuv420p side.mp4
+ffmpeg -loglevel error -y -display_rotation:v:0 90 -i side.mp4 -c copy up.mp4; ffprobe -v error -show_entries stream=width,height:stream_side_data=rotation -of csv up.mp4
+adb push up.mp4 "/sdcard/Movies/Upright clip.mp4" >/dev/null
+python3 -c "
+for k in range(40): print('[00:%02d.00]This is line number %d of the song'%(k*3%60,k+1) if k<20 else '[%02d:%02d.00]Later words, line %d'%(k*3//60,k*3%60,k+1))" > 1.lrc
+adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow; adb push 1.lrc /sdcard/Music/1.lrc >/dev/null; adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
+has() { dump; echo "$1: $(grep -oE 'text="(Up next|Harbour Lights, [0-9]+ episodes|Queue, [^"]*)"' u.xml | head -2 | tr '\n' ' ')"; }
+adb shell am force-stop $P; start 12; tab music 5; t Songs 0 4; t "Morning Light" 0 6; shot 01-song; tab music 3; t "Morning Light" 1 6; shot 02-player; t Lyrics 0 5; shot 03-lyrics; sleep 6; shot 04-lyrics2; sleep 14; shot 05-lyrics3; back; back
+adb shell cmd media_session dispatch pause
+tab videos 8; t "For you" 0 4; up; shot 06-foryou; t "Harbour Lights" 0 25; shot 07-show-from-foryou; has "from for you"; adb shell input tap 540 220; sleep 0.6; t Next 0 14; has "after next"; shot 08-after-next
+back; sleep 2; tab videos 6; t TV 0 4; t "Harbour Lights" 0 5; shot 09-showpage; t "Play" 0 25; has "from TV section"; shot 10-from-tv
+back; sleep 2; tab videos 6; t Others 0 4; t "Upright clip" 0 30; shot 11-upright; adb shell input tap 540 700; sleep 1; shot 12-upright-controls; sleep 7; shot 13-upright-later
+adb shell input swipe 540 700 540 2000 300; sleep 3; shot 14-mini; t "Upright clip" 1 4; shot 15-back-up; adb shell input swipe 540 1700 540 700 250; sleep 14; shot 16-swiped-next
+adb shell dumpsys package $P | grep -E "versionName|codePath"; adb logcat -d | grep -E " Mosaic *:|FATAL" -A3 | cut -c1-300 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
