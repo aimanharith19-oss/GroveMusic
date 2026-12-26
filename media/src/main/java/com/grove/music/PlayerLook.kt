@@ -20,6 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -64,28 +66,54 @@ fun rememberPageColor(model: Any?): State<Color> {
     return animateColorAsState(c, tween(500), label = "page colour")
 }
 
+/** the light of a cover ([Ambient]) gliding over when the song changes, and a slow clock that moves it while music plays */
+@Composable
+private fun rememberCoverLight(art: Any?, playing: Boolean): Pair<State<androidx.compose.ui.graphics.ImageBitmap?>, FloatState> {
+    val ctx = LocalContext.current
+    val glow = remember { Ambient(even = true) }
+    val t = remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(art, BW.light) {
+        val b = art?.let { (ctx.imageLoader.execute(ImageRequest.Builder(ctx).data(it).size(128).allowHardware(false).build()).drawable as? BitmapDrawable)?.bitmap }
+        withContext(Dispatchers.Default) {
+            if (b != null) glow.feed(Bitmap.createScaledBitmap(b, Ambient.SW, Ambient.SH, true)) else glow.dark()
+            while (glow.step(BW.light)) kotlinx.coroutines.delay(50)
+        }
+    }
+    LaunchedEffect(playing) { while (playing) { kotlinx.coroutines.delay(50); t.floatValue += 0.012f } }
+    return glow.below to t
+}
+
 /**
  * The full-screen player: [picture] fills the top edge to edge and fades into the page; [middle] lies over it (gestures, or the lyrics);
  * [controls] sit below. Swipe down to close.
  */
 @Composable
-fun PlayerPage(color: Color, lyricsOpen: Boolean, onClose: () -> Unit, swipe: Boolean = true, picture: @Composable BoxScope.() -> Unit,
+fun PlayerPage(color: Color, art: Any?, playing: Boolean, lyricsOpen: Boolean, onClose: () -> Unit, swipe: Boolean = true, picture: @Composable BoxScope.() -> Unit,
                top: @Composable RowScope.() -> Unit, middle: @Composable BoxScope.() -> Unit, controls: @Composable ColumnScope.() -> Unit) {
     val down = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val veil by animateColorAsState(if (lyricsOpen) color.copy(alpha = 0.86f) else color.copy(alpha = 0f), tween(250), label = "veil")
+    val seen by androidx.compose.animation.core.animateFloatAsState(if (lyricsOpen) 0f else 1f, tween(450), label = "picture")
+    val (light, drift) = rememberCoverLight(art, playing)
     BoxWithConstraints(Modifier.fillMaxSize().graphicsLayer { translationY = down.value; alpha = 1f - (down.value / size.height.coerceAtLeast(1f)).coerceIn(0f, 1f) * 0.5f }.background(color)
+        .drawBehind { // the cover's own colours over the whole page, wandering slowly
+            val b = light.value ?: return@drawBehind
+            val t = drift.floatValue; val w = size.width * 1.7f; val h = size.height * 1.35f
+            drawImage(b, dstOffset = androidx.compose.ui.unit.IntOffset(((size.width - w) * (0.5f + 0.5f * kotlin.math.sin(t))).toInt(), ((size.height - h) * (0.5f + 0.5f * kotlin.math.cos(t * 0.7f))).toInt()),
+                dstSize = androidx.compose.ui.unit.IntSize(w.toInt(), h.toInt()), filterQuality = androidx.compose.ui.graphics.FilterQuality.Low)
+        }
         .pointerInput(swipe, lyricsOpen) {
             if (!swipe) return@pointerInput
             detectVerticalDragGestures(onDragEnd = { if (down.value > size.height * 0.16f) onClose() else scope.launch { down.animateTo(0f, tween(220)) } },
                 onDragCancel = { scope.launch { down.animateTo(0f, tween(220)) } }) { ch, d -> ch.consume(); scope.launch { down.snapTo((down.value + d).coerceAtLeast(0f)) } }
         }) {
         Box(Modifier.fillMaxWidth().height(minOf(maxWidth * 1.2f, maxHeight * 0.55f)).clip(androidx.compose.ui.graphics.RectangleShape)) {
-            picture()
+            // the bottom of the picture melts into the light; with the lyrics open only the light stays
+            Box(Modifier.matchParentSize().graphicsLayer { alpha = seen; compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent()
+                drawRect(Brush.verticalGradient(0.45f to Color.Black, 0.75f to Color.Black.copy(alpha = 0.45f), 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            }) { picture() }
             // the buttons at the top stay readable on any picture; the bottom melts into the page
             Box(Modifier.fillMaxWidth().height(130.dp).background(Brush.verticalGradient(listOf(BW.bg.copy(alpha = 0.5f), Color.Transparent))))
-            Box(Modifier.matchParentSize().background(Brush.verticalGradient(0.5f to color.copy(alpha = 0f), 0.8f to color.copy(alpha = 0.6f), 1f to color)))
-            Box(Modifier.matchParentSize().background(veil))
         }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -135,7 +163,7 @@ fun Pills(modifier: Modifier = Modifier, content: @Composable RowScope.() -> Uni
 /** the row of five: something, previous, the big round play button, next, something */
 @Composable
 fun BigControls(playing: Boolean, toggle: () -> Unit, prev: () -> Unit, next: () -> Unit, left: @Composable () -> Unit, right: @Composable () -> Unit, modifier: Modifier = Modifier, size: Int = 72) =
-    Row(modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(top = 4.dp, bottom = 40.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
         left()
         IconBtn(Icons.Rounded.SkipPrevious, "Previous", Modifier.size(56.dp), size = 44, onClick = prev)
         Box(Modifier.size(size.dp).tap(toggle).clip(CircleShape).background(BW.fg), contentAlignment = Alignment.Center) {
@@ -154,7 +182,7 @@ fun NextUp(title: String?, sub: String?, art: Any?, onOpen: () -> Unit) {
             Pic(art, Modifier.size(42.dp))
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                 T(if (title == null) "End of the list" else title, bold = true)
-                Sub(if (title == null) "Nothing after this" else listOfNotNull("Next", sub?.takeIf { it.isNotBlank() }).joinToString(" · "), size = 12)
+                T(if (title == null) "Nothing after this" else listOfNotNull("Next", sub?.takeIf { it.isNotBlank() }).joinToString(" · "), size = 12, color = BW.fg.copy(alpha = 0.7f))
             }
             T("Open", size = 14)
         }

@@ -10,7 +10,7 @@ import kotlin.math.max
  * Light from the video over the whole player. A tiny copy of the picture ([W]×[H] points) is taken a few times a second; the light glides to it,
  * so cuts don't flash, and is spread out softly here instead of with a costly blur on the graphics chip.
  */
-class Ambient {
+class Ambient(/** the same strength everywhere (music) instead of fading away from the picture (video) */ private val even: Boolean = false) {
     /** the light below the picture, mirrored: what is at the bottom of the video shines closest to it */
     val below = mutableStateOf<ImageBitmap?>(null)
     /** the light above it, behind the clock */
@@ -26,17 +26,23 @@ class Ambient {
     private val mid = FloatArray(OW * H * 3)
     private val xs = spread(OW, W); private val ys = spread(OH, H)
 
-    /** a new small copy of the picture ([W]×[H]) */
+    /** a new small copy of the picture ([SW]×[SH]) */
     @Synchronized fun feed(b: Bitmap) {
-        val p = IntArray(W * H); b.getPixels(p, 0, W, 0, 0, W, H)
-        for (i in p.indices) {
-            val r = (p[i] shr 16 and 255) / 255f; val g = (p[i] shr 8 and 255) / 255f; val bl = (p[i] and 255) / 255f
+        val p = IntArray(SW * SH); b.getPixels(p, 0, SW, 0, 0, SW, SH)
+        val n = (SW / W) * (SH / H) * 255f
+        for (i in 0 until W * H) {
+            var r = 0f; var g = 0f; var bl = 0f
+            for (y in i / W * (SH / H) until (i / W + 1) * (SH / H)) for (x in i % W * (SW / W) until (i % W + 1) * (SW / W)) { val c = p[y * SW + x]; r += c shr 16 and 255; g += c shr 8 and 255; bl += c and 255 }
+            r /= n; g /= n; bl /= n
             val l = 0.3f * r + 0.59f * g + 0.11f * bl
             // stronger colours than in the picture, as light on a wall looks
             aim[i * 3] = (l + (r - l) * 1.5f).coerceIn(0f, 1f); aim[i * 3 + 1] = (l + (g - l) * 1.5f).coerceIn(0f, 1f); aim[i * 3 + 2] = (l + (bl - l) * 1.5f).coerceIn(0f, 1f)
         }
         if (!any) { aim.copyInto(now); any = true }
     }
+
+    /** no picture: the light goes out */
+    @Synchronized fun dark() { aim.fill(0.12f); if (!any) { aim.copyInto(now); any = true } }
 
     /** one step towards the newest picture. False when the light already stands still. Not on the main thread. */
     @Synchronized fun step(light: Boolean): Boolean {
@@ -47,7 +53,7 @@ class Ambient {
         wasLight = light; turn = 1 - turn
         for (y in 0 until H) for (x in 0 until OW) for (c in 0..2) { var v = 0f; for (k in 0..3) v += now[(y * W + xs.at[x * 4 + k]) * 3 + c] * xs.w[x * 4 + k]; mid[(y * OW + x) * 3 + c] = v }
         for (y in 0 until OH) {
-            val down = y / (OH - 1f); val strong = 1f - 0.55f * down
+            val down = y / (OH - 1f); val strong = if (even) 1f else 1f - 0.55f * down
             for (x in 0 until OW) {
                 var r = 0f; var g = 0f; var b = 0f
                 for (k in 0..3) { val i = ((H - 1 - ys.at[y * 4 + k]) * OW + x) * 3; val w = ys.w[y * 4 + k]; r += mid[i] * w; g += mid[i + 1] * w; b += mid[i + 2] * w }
@@ -64,7 +70,7 @@ class Ambient {
     /** dark enough for white text (or light enough for black text), whatever the video shows */
     private fun shade(r: Float, g: Float, b: Float, strong: Float, light: Boolean): Int {
         val l = 0.3f * r + 0.59f * g + 0.11f * b
-        val k = (if (l > 0.02f) minOf(0.62f, 0.30f / l) else 0.62f) * strong
+        val k = (if (l > 0.02f) minOf(0.62f, 0.27f / l) else 0.62f) * strong
         fun c(v: Float) = ((if (light) 1f - (1f - v) * 0.34f * strong else v * k) * 255f + 0.5f).toInt().coerceIn(0, 255)
         return (255 shl 24) or (c(r) shl 16) or (c(g) shl 8) or c(b)
     }
@@ -80,5 +86,5 @@ class Ambient {
         }
         return Spread(at, w)
     }
-    companion object { const val W = 16; const val H = 9; private const val OW = 48; private const val OH = 80 }
+    companion object { const val SW = 64; const val SH = 40; private const val W = 8; private const val H = 5; private const val OW = 48; private const val OH = 80 }
 }

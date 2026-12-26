@@ -185,22 +185,24 @@ object VideoQueue {
 
     /** the episode after [id], moving on to the next season when a season ends (or the next in the MTV queue) */
     fun next(id: Long): Video? {
+        if (id !in playlist) return autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }
         val q = playlist.indexOf(id)
-        if (q >= 0) return playlist.getOrNull(q + 1)?.let { n -> all.firstOrNull { it.id == n } }
-        // started from the YouTube-style tab: keep going with its random up next
-        if (mode == "feed") autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }?.let { return it }
-        val v = all.firstOrNull { it.id == id } ?: return null
+        return playlist.getOrNull(q + 1)?.let { n -> all.firstOrNull { it.id == n } }
+    }
+    /** the episode after [v] in its show, whatever is playing */
+    fun nextEpisode(v: Video): Video? {
         val eps = episodes(v)
         val i = eps.indexOfFirst { it.parsed.season == v.parsed.season && it.parsed.episode == v.parsed.episode }
-        if (i >= 0) return eps.getOrNull(i + 1)
-        // not a show or a queue: the first video of "up next" under the player (like YouTube's autoplay)
-        return autoNext[id]?.let { n -> all.firstOrNull { it.id == n } }
+        return if (i >= 0) eps.getOrNull(i + 1) else null
     }
 
-    /** set by the YouTube-style tab: the next open plays a random mix; anywhere else a TV episode plays its whole show */
+    /** what plays after the video that is opened: a random mix, its whole TV show (only from the TV section), or the list it was chosen from */
+    enum class Then { MIX, SHOW, LIST }
+
+    /** set by the YouTube-style tab for the next open: keeps [fromStart] */
     @Volatile var feed = false
-    /** how the current video was started: "feed" (random up next) or "show" */
-    @Volatile var mode = "show"
+    /** how the current video was started: "feed" (random up next) or "show" (a show or a list) */
+    @Volatile var mode = "feed"
 
     /** For you: every video starts from the beginning (its line still shows where you stopped) */
     @Volatile var fromStart = false

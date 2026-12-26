@@ -296,7 +296,7 @@ fun resumeList(ctx: Context, all: List<Video>): List<Resume> {
             if (!seenShows.add(show)) continue
             val label = v.parsed.title
             if (p > 5000) out += Resume(v, label, "S%02dE%02d · %s".format(v.parsed.season ?: 0, v.parsed.episode ?: 0, left(v, p)), at)
-            else VideoQueue.next(v.id)?.let { n -> out += Resume(n, label, "next · S%02dE%02d".format(n.parsed.season ?: 0, n.parsed.episode ?: 0), at) }
+            else VideoQueue.nextEpisode(v)?.let { n -> out += Resume(n, label, "next · S%02dE%02d".format(n.parsed.season ?: 0, n.parsed.episode ?: 0), at) }
         } else if (p > 5000) out += Resume(v, v.parsed.title.ifBlank { v.name }, left(v, p), at)
         if (out.size >= 12) break
     }

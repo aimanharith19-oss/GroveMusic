@@ -348,46 +348,6 @@ class VideoActivity : ComponentActivity() {
         pipParams(true)
         android.widget.Toast.makeText(this, if (on) "Leaving the player floats the video on top of comics, books and other apps" else "the video stops when you leave the player", android.widget.Toast.LENGTH_SHORT).show()
     }
-    /** subtitles from the internet: "off", "en" or "ms" (button in the player) */
-    private val subs by lazy { mutableStateOf(Subs.lang(this)) }
-    private var subsFor = Long.MIN_VALUE
-    private fun fetchSubs(force: Boolean = false) {
-        val l = subs.value
-        if (l == "off") return
-        val id = videoId
-        if (!force && subsFor == id) return
-        subsFor = id
-        val v = VideoQueue.all.firstOrNull { it.id == id }
-        val name = v?.name ?: title.value
-        val parsed = v?.parsed ?: ParsedName.of(name)
-        lifecycleScope.launch {
-            val f = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Subs.find(this@VideoActivity, name, parsed, l) }
-            if (dead || id != videoId) return@launch
-            if (f == null) { android.widget.Toast.makeText(this@VideoActivity, "No subtitles found online", android.widget.Toast.LENGTH_SHORT).show(); return@launch }
-            val u = Uri.fromFile(f)
-            val e = exo
-            if (hw.value && e != null) {
-                val pos = e.currentPosition
-                val item = (e.currentMediaItem ?: return@launch).buildUpon().setSubtitleConfigurations(listOf(
-                    androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(u).setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP)
-                        .setLanguage(l).setSelectionFlags(androidx.media3.common.C.SELECTION_FLAG_DEFAULT).build())).build()
-                e.setMediaItem(item, pos); e.prepare()
-            } else vlc(Unit) { player.addSlave(org.videolan.libvlc.interfaces.IMedia.Slave.Type.Subtitle, u, true) }
-            android.widget.Toast.makeText(this@VideoActivity, "Subtitles added", android.widget.Toast.LENGTH_SHORT).show()
-        }
-    }
-    private fun cycleSubs() {
-        val next = when (subs.value) { "off" -> "en"; "en" -> "ms"; else -> "off" }
-        subs.value = next; Subs.setLang(this, next)
-        android.widget.Toast.makeText(this, when (next) { "en" -> "finding English subtitles online"; "ms" -> "finding Malay subtitles online"; else -> "online subtitles off" },
-            android.widget.Toast.LENGTH_SHORT).show()
-        if (next != "off") fetchSubs(force = true)
-        else exo?.let { e -> if (hw.value) e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, true).build() } ?: vlc(Unit) { player.spuTrack = -1 }
-        if (next != "off") exo?.let { e -> e.trackSelectionParameters = e.trackSelectionParameters.buildUpon()
-            .setTrackTypeDisabled(androidx.media3.common.C.TRACK_TYPE_TEXT, false).build() }
-    }
-
     /** back with "keep playing" on: go to GroveMedia, sound keeps going (controls in the notification) */
     private fun leave() {
         if (!portraitNow() && !inPip.value) { exitFull(); return }
@@ -468,16 +428,18 @@ class VideoActivity : ComponentActivity() {
             ctx.startActivity(Intent(ctx, VideoActivity::class.java).putExtra("resume", true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
                 android.app.ActivityOptions.makeCustomAnimation(ctx, 0, 0).toBundle()) }
         /** GroveMedia's own portrait player, always on the VLC engine */
-        fun open(ctx: Context, v: Video, title: String) {
+        fun open(ctx: Context, v: Video, title: String, then: VideoQueue.Then = VideoQueue.Then.MIX) {
             runCatching { PlaybackService.pauseMusic() }
-            // from a TV show (its page, the videos tab, anywhere but the YouTube-style tab): play the whole show in order;
-            // the YouTube-style tab plays a random mix next
+            // a TV episode plays its whole show only when it was chosen in the TV section; everywhere else a random mix follows
             val feed = VideoQueue.feed; VideoQueue.feed = false
-            VideoQueue.mode = if (feed) "feed" else "show"
             if (!feed) VideoQueue.fromStart = false
+            when (then) {
+                VideoQueue.Then.MIX -> VideoQueue.playlist = emptyList()
+                VideoQueue.Then.SHOW -> VideoQueue.playlist = VideoQueue.episodes(v).map { it.id }
+                VideoQueue.Then.LIST -> {}
+            }
+            VideoQueue.mode = if (then == VideoQueue.Then.MIX) "feed" else "show"
             VideoNow.stay()
-            if (!feed && v.parsed.isEpisode && v.id !in VideoQueue.playlist)
-                VideoQueue.playlist = VideoQueue.episodes(v).map { it.id }
             val hw = false
             if (v.id < 0) { ctx.startActivity(Intent(ctx, VideoActivity::class.java).setAction(Intent.ACTION_VIEW).setData(Uri.fromFile(java.io.File(v.path ?: "")))
                 .putExtra("title", title).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); return }
@@ -498,6 +460,7 @@ class VideoActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         // true full screen: draw under the camera cut-out, hide status & navigation bars (swipe from an edge to peek)
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = 0; window.navigationBarColor = 0; window.isNavigationBarContrastEnforced = false // the video's light goes behind them
         window.attributes = window.attributes.apply { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS }
         applyBars(resources.configuration)
         fitPicture()
@@ -611,7 +574,6 @@ class VideoActivity : ComponentActivity() {
             val resume = getSharedPreferences("video_pos", MODE_PRIVATE).getLong(videoId.toString(), 0)
             if (resume > 5000 && !fresh) exo!!.seekTo(resume)
             exo!!.prepare(); exo!!.play()
-            fetchSubs()
             lifecycleScope.launch { thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, android.util.Size(512, 288), null) }.getOrNull() } }
             return
         }
@@ -630,7 +592,6 @@ class VideoActivity : ComponentActivity() {
             swapMedia(m, old) {
                 @Suppress("DEPRECATION")
                 (getSystemService(AUDIO_SERVICE) as AudioManager).requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
-                pPlay(); fetchSubs()
             }
             return
         }
@@ -675,7 +636,6 @@ class VideoActivity : ComponentActivity() {
             pPlay()
             val resume = getSharedPreferences("video_pos", MODE_PRIVATE).getLong(id.toString(), 0)
             if (resume > 5000 && !fresh) pTime = resume
-            fetchSubs()
             thumb = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching { contentResolver.loadThumbnail(uri, android.util.Size(512, 288), null) }.getOrNull() }
             refresh()
         }
@@ -689,7 +649,9 @@ class VideoActivity : ComponentActivity() {
         if (videoId > 0) getSharedPreferences("grove", MODE_PRIVATE).let { p ->
             p.edit().putStringSet("watched_eps", (p.getStringSet("watched_eps", emptySet()) ?: emptySet()) + videoId.toString()).apply()
         }
-        val next = VideoQueue.next(videoId) ?: return
+        // not part of a show or list: something from the random mix, also when the page with "Up next" was never open (mini player)
+        val next = VideoQueue.next(videoId) ?: (if (videoId in VideoQueue.playlist) null else VideoQueue.all.firstOrNull { it.id == videoId }?.let { upNextFor(this, it).firstOrNull() }) ?: return
+        val then = if (videoId in VideoQueue.playlist) VideoQueue.Then.LIST else VideoQueue.Then.MIX
         handler.post {
             if (isFinishing) return@post
             // this episode is finished: don't resume it from the end next time
@@ -704,7 +666,7 @@ class VideoActivity : ComponentActivity() {
             }
             android.widget.Toast.makeText(this, if (next.parsed.isEpisode) "Next: S%02dE%02d".format(next.parsed.season ?: 0, next.parsed.episode ?: 0) else "next: ${mvNames(next).second}", android.widget.Toast.LENGTH_SHORT).show()
             VideoQueue.feed = VideoQueue.mode == "feed" // a random mix stays a random mix
-            open(this, next, VideoQueue.label(next))
+            open(this, next, VideoQueue.label(next), then)
         }
     }
 
@@ -714,7 +676,7 @@ class VideoActivity : ComponentActivity() {
         // step the history back so pressing again keeps going back
         VideoQueue.history.removeAll { it == videoId }
         savePos()
-        if (prev.id < 0) { open(this, prev, VideoQueue.label(prev)); return }
+        if (prev.id < 0) { open(this, prev, VideoQueue.label(prev), if (prev.id in VideoQueue.playlist) VideoQueue.Then.LIST else VideoQueue.Then.MIX); return }
         load(Intent().putExtra("id", prev.id).putExtra("title", VideoQueue.label(prev)).putExtra("w", prev.w).putExtra("h", prev.h).putExtra("back", true))
         pipKey = ""; handler.postDelayed({ pipActions() }, 800)
     }
@@ -780,8 +742,8 @@ class VideoActivity : ComponentActivity() {
         val t = player.currentVideoTrack ?: return@vlc
         var w = t.width; val h = t.height
         if (t.sarNum > 0 && t.sarDen > 0) w = w * t.sarNum / t.sarDen
-        if (t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.LeftTop ||
-            t.orientation == org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.RightBottom) setVideoSize(h, w) else setVideoSize(w, h)
+        // all four "lying on its side" marks: phones write LeftBottom and RightTop into upright videos
+        if (t.orientation >= org.videolan.libvlc.interfaces.IMedia.VideoTrack.Orientation.LeftTop) setVideoSize(h, w) else setVideoSize(w, h)
     }
 
     /** the video's box on screen (set by the layout) */
@@ -988,13 +950,14 @@ class VideoActivity : ComponentActivity() {
             when {
                 cur == null -> emptyList()
                 cur.id in VideoQueue.playlist -> VideoQueue.playlist.mapNotNull { id -> VideoQueue.all.firstOrNull { it.id == id } }
-                cur.parsed.isEpisode -> VideoQueue.episodes(cur)
                 else -> VideoQueue.all.filter { !it.parsed.isEpisode && !isMusicVideo(this@VideoActivity, it, emptySet()) }
                     .sortedBy { it.parsed.title.lowercase() }
             }
         }
         // portrait: YouTube's watch page — video on top, title, like / share, then up next (episodes, the queue, or picks for you)
-        val split = portrait && !pip && cur != null
+        // an upright video fills the whole screen like a short one: swipe up for the next, down for the mini player
+        val tall = portrait && !pip && rawRatio.floatValue < 0.9f
+        val split = portrait && !pip && cur != null && !tall
         // like the YouTube app: the picture follows the finger and shrinks into the mini player, the page behind shows through
         val screenH = androidx.compose.ui.platform.LocalConfiguration.current.screenHeightDp * androidx.compose.ui.platform.LocalDensity.current.density
         val dens = androidx.compose.ui.platform.LocalDensity.current.density
@@ -1067,8 +1030,15 @@ class VideoActivity : ComponentActivity() {
                     scaleX = z; scaleY = z
                     translationX = a.left + (b.left - a.left) * k - (o?.left ?: 0) - (a.left - (o?.left ?: 0)) * z
                     translationY = a.top + (b.top - a.top) * k - (o?.top ?: 0) - (a.top - (o?.top ?: 0)) * z
+                    if (tall) { clip = true; val cut = (a.top - (o?.top ?: 0)) * k; shape = androidx.compose.foundation.shape.GenericShape { sz, _ -> addRect(androidx.compose.ui.geometry.Rect(0f, cut, sz.width, sz.height - cut)) } }
                 }
-            }.drawBehind { if (split) drawRect(Color.Black) }.pointerInput(Unit) {
+            }.drawBehind { if (split) drawRect(Color.Black) }.pointerInput(tall) {
+            if (tall) awaitEachGesture {
+                val a = awaitFirstDown(requireUnconsumed = false).position; var b = a; var one = true
+                do { val e = awaitPointerEvent(); b = e.changes.first().position; if (e.changes.size > 1) one = false } while (e.changes.any { it.pressed })
+                if (one && scrub == null && a.y - b.y > size.height * 0.1f && a.y - b.y > 2 * kotlin.math.abs(a.x - b.x) && a.y < size.height * 0.93f) playNextEpisode()
+            }
+        }.pointerInput(Unit) {
             awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); val on = e.changes.any { it.pressed }; if (on != touching) touching = on } }
         }.pointerInput(Unit) {
             // slide sideways across the picture to seek (full width ≈ 2 minutes, or the whole video if shorter)
@@ -1149,10 +1119,9 @@ class VideoActivity : ComponentActivity() {
                         Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.KeyboardArrowDown, 40, outline = false) {
                             if (landscape) exitFull() else toMini()
                         }
-                        Text(if (landscape) title.value else "", color = Color.White, fontSize = 16.sp,
+                        Text(if (landscape || tall) title.value else "", color = Color.White, fontSize = 16.sp,
                             fontWeight = androidx.compose.ui.text.font.FontWeight.Light, maxLines = 1, overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f).padding(start = 4.dp))
-                        Btn(if (subs.value != "off") Icons.Rounded.ClosedCaption else Icons.Rounded.ClosedCaptionOff, 40, outline = false) { cycleSubs() }
                         Btn(Icons.Rounded.Headphones, 40, outline = false) { goAudioOnly() }
                         Btn(Icons.Rounded.PictureInPictureAlt, 40, outline = false) { enterPip() }
                     }
@@ -1171,7 +1140,7 @@ class VideoActivity : ComponentActivity() {
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
                         .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 12.dp)) {
-                        if (scrub != null && fromBar) Box(Modifier.fillMaxWidth().height(if (split) 88.dp else 110.dp)) {
+                        if (scrub != null && fromBar) Box(Modifier.fillMaxWidth().height(if (split) 88.dp else 120.dp)) {
                             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
                                 val w = if (split) 120.dp else 160.dp
                                 val x = (maxWidth * scrubFrac - w / 2).coerceIn(0.dp, maxWidth - w)
@@ -1185,8 +1154,8 @@ class VideoActivity : ComponentActivity() {
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             Text("${t(posS.longValue)} / ${t(durS.longValue)}", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
-                            if (landscape) Btn(if (fill) Icons.Rounded.FitScreen else Icons.Rounded.AspectRatio, 38, outline = false) { fill = !fill }
-                            Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, 38, outline = false, name = "Full screen") { if (landscape) exitFull() else enterFull() }
+                            if (landscape || tall) Btn(if (fill) Icons.Rounded.FitScreen else Icons.Rounded.AspectRatio, 38, outline = false) { fill = !fill }
+                            if (!tall) Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, 38, outline = false, name = "Full screen") { if (landscape) exitFull() else enterFull() }
                         }
                         SeekBar(posS, durS, Color.White, Color.White.copy(alpha = 0.3f), onDrag = { ms, f -> scrub = ms; scrubFrac = f; fromBar = ms != null }) { pTime = it }
                     }
@@ -1248,7 +1217,7 @@ class VideoActivity : ComponentActivity() {
                 Item(cap(if (isShow) "S%02d E%02d".format(e.parsed.season ?: 0, e.parsed.episode ?: 0) else et), cap(sub), Modifier.background(if (now) BW.fg.copy(alpha = 0.1f) else Color.Transparent).padding(horizontal = 20.dp),
                     bold = now, titleMax = 2, subMax = 2, lead = {
                         Box(Modifier.width(140.dp).aspectRatio(16f / 9f).clip(R8)) { VideoThumb(e, Modifier.fillMaxSize(), mv = ek == "mtv"); Tag(if (now) "Playing" else t(e.duration)) }
-                    }) { if (!now) { if (!showList) { VideoQueue.playlist = emptyList(); VideoQueue.feed = VideoQueue.mode == "feed" }; open(ctx, e, VideoQueue.label(e)) } }
+                    }) { if (!now) { if (!showList) VideoQueue.feed = true; open(ctx, e, VideoQueue.label(e), if (showList) VideoQueue.Then.LIST else VideoQueue.Then.MIX) } }
             }
         }
         }
@@ -1256,14 +1225,14 @@ class VideoActivity : ComponentActivity() {
 
     /** a tiny copy of the picture on screen, for the light around it */
     private fun sample(got: (android.graphics.Bitmap) -> Unit) {
-        val b = android.graphics.Bitmap.createBitmap(Ambient.W, Ambient.H, android.graphics.Bitmap.Config.ARGB_8888)
+        val b = android.graphics.Bitmap.createBitmap(Ambient.SW, Ambient.SH, android.graphics.Bitmap.Config.ARGB_8888)
         val sv = hwView?.takeIf { hw.value }?.videoSurfaceView as? android.view.SurfaceView
         try {
             if (hw.value) { if (sv != null && sv.holder.surface.isValid) android.view.PixelCopy.request(sv, b, { if (it == android.view.PixelCopy.SUCCESS) got(b) }, handler) }
             else vlcView?.let { textureOf(it) }?.takeIf { it.isAvailable && it.width > 0 }?.let { it.getBitmap(b); got(b) }
         } catch (e: IllegalArgumentException) { android.util.Log.i("Mosaic", "no picture to take light from yet: $e") } // the picture is just moving to another place
     }
-    private fun tiny(b: android.graphics.Bitmap) = android.graphics.Bitmap.createScaledBitmap(if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b, Ambient.W, Ambient.H, true)
+    private fun tiny(b: android.graphics.Bitmap) = android.graphics.Bitmap.createScaledBitmap(if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b, Ambient.SW, Ambient.SH, true)
     private var hwView: androidx.media3.ui.PlayerView? = null
 
     private fun portraitNow() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT

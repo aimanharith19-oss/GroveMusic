@@ -198,14 +198,14 @@ fun WebPlayingScreen() {
     LaunchedEffect(Unit) { while (true) { now.longValue = WebNow.pos.longValue + if (WebNow.playing.value) (android.os.SystemClock.elapsedRealtime() - WebNow.at).coerceIn(0, 6000) else 0; delay(100) } }
     val color by rememberPageColor(noBars(WebNow.art.value))
     val website = { WebNow.visit() }
-    PlayerPage(color, showLyrics, back, picture = { WebNow.art.value.let { u -> Cover(u, if (noBars(u) != u) Modifier.clipToBounds().graphicsLayer { scaleX = 1.36f; scaleY = 1.36f } else Modifier) } }, top = {
+    PlayerPage(color, noBars(WebNow.art.value), WebNow.playing.value, showLyrics, back, picture = { WebNow.art.value.let { u -> Cover(u, if (noBars(u) != u) Modifier.clipToBounds().graphicsLayer { scaleX = 1.36f; scaleY = 1.36f } else Modifier) } }, top = {
         TwoWay(Icons.Rounded.MusicNote, "Cover", Icons.Rounded.Lyrics, "Lyrics", showLyrics) { showLyrics = it }
         IconBtn(Icons.Rounded.MoreVert, "More") { Menu.show(null, listOf(
             Triple(Icons.Rounded.Language, "Show the website", website),
             Triple(Icons.Rounded.Lyrics, "Use my own .lrc lyrics file") { pick.launch(arrayOf("*/*")) },
             Triple(Icons.Rounded.Close, "Stop") { back(); WebNow.stop() })) }
     }, middle = {
-        if (showLyrics) LyricsView(lyrics, loading, { now.longValue }, WebNow::seek, { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxSize().padding(horizontal = 20.dp))
+        if (showLyrics) LyricsView(lyrics, loading, { now.longValue }, WebNow::seek, { pick.launch(arrayOf("*/*")) }, Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showLyrics = true } })
     }, controls = {
         BigTitle(title, website)
@@ -220,6 +220,6 @@ fun WebPlayingScreen() {
         BigControls(WebNow.playing.value, WebNow::toggle, WebNow::previous, WebNow::next,
             { IconBtn(Icons.Rounded.Replay10, "Back 10 seconds", size = 28) { WebNow.seek((now.longValue - 10_000).coerceAtLeast(0)) } },
             { IconBtn(Icons.Rounded.Forward10, "Forward 10 seconds", size = 28) { WebNow.seek(now.longValue + 10_000) } })
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(24.dp))
     })
 }

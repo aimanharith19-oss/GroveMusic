@@ -84,7 +84,7 @@ fun VideoBar() {
         Row(Modifier.fillMaxWidth().tap {
             // back to the same player (it keeps its place); if it was closed meanwhile, open the video again
             if (VideoActivity.current != null) VideoActivity.resume(ctx)
-            else { VideoNow.audio.value = false; v?.let { VideoActivity.open(ctx, it, VideoQueue.label(it)) } }
+            else { VideoNow.audio.value = false; v?.let { VideoActivity.open(ctx, it, VideoQueue.label(it), if (it.id in VideoQueue.playlist) VideoQueue.Then.LIST else VideoQueue.Then.MIX) } }
         }, verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.height(63.dp).aspectRatio(VideoNow.ratio.floatValue.coerceIn(1f, 2f)).background(Color.Black)) {
                 if (VideoNow.picture.value && !VideoNow.floating.value) MiniPicture(Modifier.fillMaxSize())

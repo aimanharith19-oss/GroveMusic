@@ -102,8 +102,13 @@ android {
         }
     }
 
+    // Mosaic is in English (and Malay where the comics part has it): the other 100 languages only made it bigger
+    androidResources { localeFilters += listOf("en", "ms") }
+
     packaging {
+        dex { useLegacyPackaging = true } // packed inside the installer: about half the size to download
         jniLibs {
+            useLegacyPackaging = true
             pickFirsts += listOf("lib/*/libc++_shared.so") // VLC's libs and GroveMedia's own both carry it
             keepDebugSymbols += listOf(
                 "libandroidx.graphics.path",
