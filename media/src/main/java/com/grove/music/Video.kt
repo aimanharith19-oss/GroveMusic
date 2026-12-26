@@ -129,7 +129,7 @@ object VideoRepository {
         val cols = arrayOf(
             MediaStore.Video.Media._ID, MediaStore.Video.Media.TITLE, MediaStore.Video.Media.DISPLAY_NAME,
             MediaStore.Video.Media.DATA, MediaStore.Video.Media.DURATION, MediaStore.Video.Media.SIZE,
-            MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.DATE_ADDED,
+            MediaStore.Video.Media.WIDTH, MediaStore.Video.Media.HEIGHT, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.ORIENTATION,
         )
         val out = ArrayList<Video>()
         ctx.contentResolver.query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols, null, null,
@@ -137,10 +137,12 @@ object VideoRepository {
             fun i(n: String) = c.getColumnIndexOrThrow(n)
             while (c.moveToNext()) {
                 val name = c.getString(i(MediaStore.Video.Media.DISPLAY_NAME)) ?: continue
+                // filmed upright: stored lying on its side with a mark to turn it, so the sides change places
+                val turned = c.getInt(i(MediaStore.Video.Media.ORIENTATION)) % 180 != 0
                 out += Video(c.getLong(i(MediaStore.Video.Media._ID)), c.getString(i(MediaStore.Video.Media.TITLE)) ?: name, name,
                     c.getString(i(MediaStore.Video.Media.DATA)), c.getLong(i(MediaStore.Video.Media.DURATION)),
-                    c.getLong(i(MediaStore.Video.Media.SIZE)), c.getInt(i(MediaStore.Video.Media.WIDTH)),
-                    c.getInt(i(MediaStore.Video.Media.HEIGHT)), c.getLong(i(MediaStore.Video.Media.DATE_ADDED)))
+                    c.getLong(i(MediaStore.Video.Media.SIZE)), c.getInt(i(if (turned) MediaStore.Video.Media.HEIGHT else MediaStore.Video.Media.WIDTH)),
+                    c.getInt(i(if (turned) MediaStore.Video.Media.WIDTH else MediaStore.Video.Media.HEIGHT)), c.getLong(i(MediaStore.Video.Media.DATE_ADDED)))
             }
         }
         // like VLC: with "all files access", also find videos Android doesn't index (rmvb, vob, iso, mxf, odd mkv/ts…)
