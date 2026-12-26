@@ -45,16 +45,16 @@ ffmpeg -loglevel error -y -f lavfi -i "testsrc=s=360x640:r=24:d=300" -vf transpo
 ffmpeg -loglevel error -y -display_rotation:v:0 90 -i side.mp4 -c copy up.mp4; ffprobe -v error -show_entries stream=width,height:stream_side_data=rotation -of csv up.mp4
 adb push up.mp4 "/sdcard/Movies/Upright clip.mp4" >/dev/null
 python3 -c "
-for k in range(40): print('[00:%02d.00]This is line number %d of the song'%(k*3%60,k+1) if k<20 else '[%02d:%02d.00]Later words, line %d'%(k*3//60,k*3%60,k+1))" > 1.lrc
-adb shell appops set $P MANAGE_EXTERNAL_STORAGE allow; adb push 1.lrc /sdcard/Music/1.lrc >/dev/null; adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
-has() { dump; echo "$1: $(grep -oE 'text="(Up next|Harbour Lights, [0-9]+ episodes|Queue, [^"]*)"' u.xml | head -2 | tr '\n' ' ')"; }
-adb shell am force-stop $P; start 12; tab music 5; t Songs 0 4; t "Morning Light" 0 6; shot 01-song; tab music 3; t "Morning Light" 1 6; shot 02-player; t Lyrics 0 5; shot 03-lyrics; sleep 6; shot 04-lyrics2; sleep 14; shot 05-lyrics3; back; back
+for k in range(40): print('[%02d:%02d.00]%s'%(k*3//60,k*3%60,['Morning comes in over the hill','I can hear the city waking','Hold the light a little longer','Every window turning gold'][k%4]))" > 1.lrc
+ffmpeg -loglevel error -y -f lavfi -i "gradients=s=600x600:c0=0xff5a1f:c1=0x7a1fff:c2=0x10c0e0:nb_colors=3:d=1" -frames:v 1 g.jpg
+ffmpeg -loglevel error -y -f lavfi -i "sine=f=300" -i g.jpg -t 150 -map 0 -map 1 -c:a flac -c:v copy -disposition:v attached_pic -metadata title="Aglow" -metadata artist="Test Singer" -metadata album="Glow" -metadata LYRICS="$(cat 1.lrc)" glow.flac
+adb push glow.flac /sdcard/Music/glow.flac >/dev/null; adb shell content call --uri content://media/ --method scan_volume --arg external_primary; sleep 5
+adb shell am force-stop $P; start 12; tab music 5; t Songs 0 4; t "Aglow" 0 9; shot 01-song; t Lyrics 0 5; shot 03-lyrics; sleep 6; shot 04-lyrics2; sleep 14; shot 05-lyrics3; back; back
 adb shell cmd media_session dispatch pause
-tab videos 8; t "For you" 0 4; up; shot 06-foryou; t "Harbour Lights" 0 25; shot 07-show-from-foryou; has "from for you"; adb shell input tap 540 220; sleep 0.6; t Next 0 14; has "after next"; shot 08-after-next
-back; sleep 2; tab videos 6; t TV 0 4; t "Harbour Lights" 0 5; shot 09-showpage; t "Play" 0 25; has "from TV section"; shot 10-from-tv
-back; sleep 2; tab videos 6; t Others 0 4; t "Upright clip" 0 30; shot 11-upright; adb shell input tap 540 700; sleep 1; shot 12-upright-controls; sleep 7; shot 13-upright-later
-adb shell input swipe 540 700 540 2000 300; sleep 3; shot 14-mini; t "Upright clip" 1 4; shot 15-back-up; adb shell input swipe 540 1700 540 700 250; sleep 14; shot 16-swiped-next
-adb shell dumpsys package $P | grep -E "versionName|codePath"; adb logcat -d | grep -E " Mosaic *:|FATAL" -A3 | cut -c1-300 | tail -30
+tab videos 8; t Others 0 4; t "Upright clip" 0 30; shot 11-upright; adb shell input tap 540 700; sleep 1; shot 12-upright-controls
+adb shell input swipe 540 1700 540 700 250; sleep 20; shot 16-swiped-next; adb shell input tap 540 320; sleep 1; shot 17-next-controls
+adb shell input swipe 540 1000 540 2100 300; sleep 3; shot 18-mini; back; tab videos 5; t Others 0 4; t "Garden tour" 0 30; shot 19-wide; adb shell input tap 540 320; sleep 0.6; t "Full screen" 0 6; shot 20-land; back; sleep 3; shot 21-back
+adb logcat -d | grep -E " Mosaic *:|FATAL" -A3 | cut -c1-300 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
