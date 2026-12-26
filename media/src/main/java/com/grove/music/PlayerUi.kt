@@ -1,5 +1,8 @@
 package com.grove.music
 
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.drawWithContent
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -131,7 +134,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, o
     val album1 = song?.let { s -> vm.songs.value.filter { it.albumId == s.albumId }.takeIf { it.size > 1 } }
     val openAlbum: (() -> Unit)? = if (song != null && album1 != null) ({ open(Screen.Detail(song.album, song.artist, album1.sortedWith(compareBy({ it.track }, { it.title })))) }) else null
 
-    PlayerPage(color, showLyrics, back, swipeMini, picture = {
+    PlayerPage(color, md.artworkUri, conn.isPlaying.value, showLyrics, back, swipeMini, picture = {
         AnimatedContent(item.mediaId to md.artworkUri, contentKey = { it.first }, transitionSpec = {
             (slideInHorizontally(tween(260)) { it * dir } + fadeIn(tween(160))) togetherWith (slideOutHorizontally(tween(220)) { -it * dir } + fadeOut(tween(200)))
         }, label = "cover") { (id, uri) -> Cover(uri?.let { coverRequest(ctx, it) }, Modifier.graphicsLayer { translationX = if (id == curId) drag.value else 0f }) }
@@ -148,7 +151,7 @@ fun NowPlayingScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, o
             })
         }
     }, middle = {
-        if (showLyrics) LyricsView(lyrics, lyricsLoading, { posS.longValue }, conn::seekTo, { pickLrc.launch(arrayOf("*/*")) }, Modifier.fillMaxSize().padding(horizontal = 20.dp))
+        if (showLyrics) LyricsView(lyrics, lyricsLoading, { posS.longValue }, conn::seekTo, { pickLrc.launch(arrayOf("*/*")) }, Modifier.fillMaxSize())
         else Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { showLyrics = true } }
             .pointerInput(Unit) {
                 detectHorizontalDragGestures(onDragEnd = {
@@ -220,14 +223,20 @@ private fun ColumnScope.Queue(conn: PlayerConnection) {
     }
 }
 
+/** words that shine: [glow] 0…1, [seen] how visible the words are */
+@Composable
+private fun GlowText(text: String, glow: Float, size: Int, modifier: Modifier = Modifier, seen: Float = 1f, max: Int = 1) =
+    androidx.compose.material3.Text(text, modifier, color = BW.fg.copy(alpha = seen), fontSize = size.sp, lineHeight = (size * 1.35f).sp, fontWeight = FontWeight.Bold, maxLines = max, overflow = TextOverflow.Ellipsis,
+        style = androidx.compose.ui.text.TextStyle(shadow = if (glow > 0.02f) androidx.compose.ui.graphics.Shadow(BW.fg.copy(alpha = (if (BW.light) 0.35f else 0.85f) * glow), Offset.Zero, 12f + 26f * glow) else null))
+
 /** The line being sung right now; tap for all the lyrics. */
 @Composable
 fun LiveLyric(lyrics: Lyrics?, pos: () -> Long, onOpen: () -> Unit) {
     if (lyrics == null || !lyrics.synced || lyrics.lines.isEmpty()) return
     val cur by remember(lyrics) { derivedStateOf { lyrics.lines.indexOfLast { it.time <= pos() + 150 } } }
     Row(Modifier.fillMaxWidth().heightIn(min = 40.dp).tap(onOpen), verticalAlignment = Alignment.CenterVertically) {
-        AnimatedContent(cur, Modifier.weight(1f), transitionSpec = { fadeIn(tween(200)) togetherWith fadeOut(tween(140)) }, label = "live") { i ->
-            T(lyrics.lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪", Modifier.fillMaxWidth(), 16, bold = true)
+        AnimatedContent(cur, Modifier.weight(1f), transitionSpec = { fadeIn(tween(450)) togetherWith fadeOut(tween(350)) }, label = "live") { i ->
+            GlowText(lyrics.lines.getOrNull(i)?.text?.takeIf { it.isNotBlank() } ?: "♪", 1f, 17, Modifier.fillMaxWidth(), max = 1)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = BW.fg, modifier = Modifier.size(24.dp))
     }
@@ -236,9 +245,10 @@ fun LiveLyric(lyrics: Lyrics?, pos: () -> Long, onOpen: () -> Unit) {
 @Composable
 fun TimeRow(posS: State<Long>, durS: State<Long>, middle: String) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Sub(fmt(posS.value), size = 12)
-        Sub(middle, Modifier.weight(1f).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally), size = 11)
-        Sub(fmt(durS.value), size = 12)
+        val c = BW.fg.copy(alpha = 0.7f)
+        T(fmt(posS.value), size = 12, color = c)
+        T(middle, Modifier.weight(1f).padding(horizontal = 8.dp).wrapContentWidth(Alignment.CenterHorizontally), 11, c)
+        T(fmt(durS.value), size = 12, color = c)
     }
 }
 
@@ -249,11 +259,20 @@ fun LyricsView(lyrics: Lyrics?, loading: Boolean, pos: () -> Long, onSeek: (Long
         if (lyrics == null) { Empty("No lyrics found. You can add a .lrc file, choose a lyrics folder, or turn on online lyrics in Settings.", "Choose a .lrc file", onPick); return@Box }
         val state = rememberLazyListState()
         val cur by remember(lyrics) { derivedStateOf { if (lyrics.synced) lyrics.lines.indexOfLast { it.time <= pos() + 150 } else -1 } }
-        LaunchedEffect(cur) { if (cur >= 0) state.animateScrollToItem((cur - 3).coerceAtLeast(0)) }
-        LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
+        // the sung line stays a third down the page and shines; the lines before and after fade away the further they are
+        LaunchedEffect(cur) { if (cur >= 0) state.animateScrollToItem(cur, -(state.layoutInfo.viewportSize.height * 0.32f).toInt()) }
+        LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 24.dp), modifier = Modifier.fillMaxSize()
+            .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }.drawWithContent {
+                drawContent()
+                drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(0f to Color.Transparent, 0.12f to Color.Black, 0.8f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
+            }) {
             itemsIndexed(lyrics.lines) { i, l ->
-                T(l.text.ifBlank { "♪" }, (if (lyrics.synced) Modifier.tap { onSeek(l.time) } else Modifier).fillMaxWidth().padding(vertical = 7.dp), 21,
-                    if (i == cur || !lyrics.synced) BW.fg else BW.dim.copy(alpha = 0.7f), bold = i == cur, max = 6)
+                if (!lyrics.synced) { T(l.text.ifBlank { "♪" }, Modifier.fillMaxWidth().padding(vertical = 7.dp), 21, max = 6); return@itemsIndexed }
+                val far = if (cur < 0) i + 1 else abs(i - cur)
+                val on by animateFloatAsState(if (far == 0) 1f else 0f, tween(if (far == 0) 350 else 700), label = "glow")
+                val seen by animateFloatAsState(when (far) { 0 -> 1f; 1 -> 0.5f; 2 -> 0.36f; 3 -> 0.27f; else -> 0.2f }, tween(600), label = "fade")
+                GlowText(l.text.ifBlank { "♪" }, on, 24, Modifier.tap { onSeek(l.time) }.fillMaxWidth().padding(vertical = 9.dp)
+                    .graphicsLayer { val z = 0.94f + 0.06f * on; scaleX = z; scaleY = z; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }, seen, 6)
             }
             item { Sub("Lyrics: ${lyrics.source}${if (!lyrics.synced) ", not synced" else ""}", Modifier.padding(top = 16.dp, bottom = 40.dp)) }
         }
