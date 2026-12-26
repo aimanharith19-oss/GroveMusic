@@ -8,7 +8,7 @@ import android.net.Uri
 import android.provider.MediaStore
 
 /**
- * Simple overall stats for Grove Launcher's feed card: time spent on music, videos, comics and books for a period
+ * Simple overall stats for Grove Launcher's feed card: time spent on music and videos for a period
  * ("today", "month" (default), "year", "all" — pass it as the selection), plus the top item of each.
  * Only Grove Launcher may read it.
  */
@@ -37,8 +37,6 @@ class MediaStatsProvider : ContentProvider() {
     private fun stats(ctx: android.content.Context, period: String): Cursor {
         val music = Stats(StatsLog.read(ctx))
         val watch = Stats(StatsLog.readWatch(ctx))
-        val comics = runCatching { ComicTime(ctx) }.getOrNull()
-        val book = runCatching { BookTime(ctx) }.getOrNull()
         fun ms(s: Stats) = when (period) { "today" -> s.todayMs; "month" -> s.monthMs; "year" -> s.yearMs; else -> s.totalMs }
         val topSong = music.top(period, 1).firstOrNull()
         val topVideo = watch.top(period, 1).firstOrNull()
@@ -57,12 +55,11 @@ class MediaStatsProvider : ContentProvider() {
             period,
             ms(music), music.top(period, 9999).sumOf { it.second },
             ms(watch), watch.top(period, 9999).size,
-            comics?.of(period) ?: 0L, comics?.chapters ?: 0,
-            book?.of(period) ?: 0L, book?.top?.size ?: 0,
+            0L, 0, // comics and books moved to Folio
+            0L, 0,
             topSong?.let { title(ctx, MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, it.first) }, topSong?.second ?: 0,
             topVideo?.let { title(ctx, MediaStore.Video.Media.EXTERNAL_CONTENT_URI, it.first) }, topVideo?.third ?: 0L,
-            comics?.top?.firstOrNull()?.title,
-            book?.top?.firstOrNull()?.first,
+            null, null,
             songArt, topArtist?.key, topArtist?.value ?: 0, artistArt,
             topSong?.let { info[it.first]?.first },
         ))

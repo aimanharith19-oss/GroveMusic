@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -22,16 +21,16 @@ private fun hrs(ms: Long): String = if (ms >= 3_600_000) "%.1f h".format(ms / 3_
 private val PERIODS = listOf("today" to "Today", "month" to "This month", "year" to "This year", "all" to "All time")
 private val Pad = Modifier.padding(horizontal = Edge)
 
-/** My stats: everything, your taste, then music, videos, comics and books */
+/** My stats: everything, your taste, then music and videos */
 @Composable
 fun StatsPage(vm: MusicViewModel) {
     var sub by rememberTab("stats", "all")
     SubPage("My stats") {
-        val tabs = listOf("all" to "All", "for you" to "Taste", "music" to "Music", "videos" to "Videos", "comics" to "Comics", "book" to "Books")
+        val tabs = listOf("all" to "All", "for you" to "Taste", "music" to "Music", "videos" to "Videos")
         TextTabs(tabs, sub) { sub = it }
         SwipeTabs(tabs.map { it.first }, sub, { sub = it }, Modifier.weight(1f)) { s ->
             when (s) {
-                "for you" -> TasteStats(vm); "music" -> MusicStats(vm); "videos" -> VideoStats(vm); "comics" -> ComicStats(); "book" -> BookStats(); else -> AllStats(vm)
+                "for you" -> TasteStats(vm); "music" -> MusicStats(vm); "videos" -> VideoStats(vm); else -> AllStats(vm)
             }
         }
     }
@@ -72,29 +71,27 @@ private fun Share(label: String, frac: Float, value: String? = null) = Row(Pad.p
 private fun Rank(n: Int, title: String, sub: String?, value: String, pic: @Composable () -> Unit, onClick: (() -> Unit)? = null) =
     Item(title, sub, Pad, lead = { Row(verticalAlignment = Alignment.CenterVertically) { T("$n", Modifier.width(28.dp), 15, if (n <= 3) BW.fg else BW.dim, bold = n <= 3); pic() } }, tail = { Sub(value, Modifier.padding(start = 10.dp)) }, onClick = onClick)
 
-private class AllData(val music: Stats, val watch: Stats, val comics: ComicTime, val book: BookTime)
+private class AllData(val music: Stats, val watch: Stats)
 
 @Composable
 private fun AllStats(vm: MusicViewModel) {
     val ctx = LocalContext.current
     var d by remember { mutableStateOf<AllData?>(null) }
     var period by rememberTab("stats_period", "month")
-    LaunchedEffect(Unit) { d = withContext(Dispatchers.IO) { AllData(Stats(StatsLog.read(ctx)), Stats(StatsLog.readWatch(ctx)), ComicTime(ctx), BookTime(ctx)) } }
+    LaunchedEffect(Unit) { d = withContext(Dispatchers.IO) { AllData(Stats(StatsLog.read(ctx)), Stats(StatsLog.readWatch(ctx))) } }
     val x = d ?: run { Empty("Loading…"); return }
     fun ms(s: Stats) = when (period) { "today" -> s.todayMs; "month" -> s.monthMs; "year" -> s.yearMs; else -> s.totalMs }
-    val parts = listOf("Music" to ms(x.music), "Videos" to ms(x.watch), "Comics" to x.comics.of(period), "Books" to x.book.of(period))
+    val parts = listOf("Music" to ms(x.music), "Videos" to ms(x.watch))
     val total = parts.sumOf { it.second }
     LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
         item {
             Chips(PERIODS, period) { period = it }
             Column(Pad.padding(top = 20.dp, bottom = 10.dp)) { T(hrs(total), size = 40, bold = true); Sub("Total time in Mosaic") }
             parts.forEach { (l, v) -> Share(l, if (total > 0) v.toFloat() / total else 0f, hrs(v)) }
-            Nums(listOf("${x.music.top(period, 9999).sumOf { it.second }}" to "Songs played", "${x.watch.top(period, 9999).size}" to "Videos watched", "${x.comics.chapters}" to "Chapters read", "${x.book.started}" to "Books started"))
+            Nums(listOf("${x.music.top(period, 9999).sumOf { it.second }}" to "Songs played", "${x.watch.top(period, 9999).size}" to "Videos watched"))
             Section("Your top", Pad)
             x.music.top(period, 1).firstOrNull()?.let { (id, n, _) -> vm.song(id.toString())?.let { s -> Item(s.title, "Song · $n plays", Pad, lead = { Pic(s.artUri, Modifier.size(52.dp)) }) } }
             x.watch.top(period, 1).firstOrNull()?.let { (id, _, m) -> vm.videos.value.firstOrNull { it.id == id }?.let { v -> Item(v.parsed.title, "Video · ${hrs(m)}", Pad, lead = { VideoPoster(v, Modifier.size(52.dp).clip(R8)) }) } }
-            x.comics.top.firstOrNull()?.let { c -> Item(c.title, "Comic · ${c.chapters} chapters · ${hrs(c.ms)}", Pad, lead = { Pic(c.cover, Modifier.size(52.dp), Icons.AutoMirrored.Rounded.MenuBook) }) }
-            x.book.top.firstOrNull()?.let { (t, m, _) -> Item(t, "Book · ${hrs(m)}", Pad, lead = { Pic(null, Modifier.size(52.dp), Icons.Rounded.Book) }) }
             if (total == 0L) Sub("Nothing yet in this period", Pad)
         }
     }
@@ -114,58 +111,6 @@ private fun VideoStats(vm: MusicViewModel) {
             Rank(i + 1, v?.parsed?.title ?: "Removed video", v?.takeIf { it.parsed.isEpisode }?.let { "S${it.parsed.season} E${it.parsed.episode}" }, hrs(ms), {
                 if (v != null) VideoPoster(v, Modifier.size(40.dp, 56.dp).clip(R8)) else Pic(null, Modifier.size(40.dp, 56.dp), Icons.Rounded.Movie) })
         }
-    }
-}
-
-/** Comics: kept by Mosaic's own reading log, so it opens straight away. */
-@Composable
-private fun ComicStats() {
-    val ctx = LocalContext.current
-    var c by remember { mutableStateOf<ComicTime?>(null) }
-    LaunchedEffect(Unit) {
-        c = withContext(Dispatchers.IO) { ComicTime(ctx) }
-        // first time: bring in what was read before (from the comic history), in the background
-        val sp = ctx.getSharedPreferences("grove_comics", Context.MODE_PRIVATE)
-        if (!sp.getBoolean("imported", false)) {
-            val h = withContext(Dispatchers.IO) { runCatching { Books.history(ctx) }.onFailure { android.util.Log.w("Mosaic", "comic history", it) }.getOrDefault(emptyList()) }
-            if (h.isNotEmpty()) withContext(Dispatchers.IO) {
-                h.forEach { r -> ComicLog.add(ctx, r.mangaId, r.title, (r.cover as? String), r.chapterId, r.chapter, 0) }
-                h.groupBy { it.mangaId }.forEach { (id, l) -> sp.edit().putLong("time:$id", sp.getLong("time:$id", 0) + l.sumOf { it.readMs }).putLong("last:$id", l.maxOf { it.lastRead }).apply() }
-                h.filter { it.lastRead > 0 && it.readMs > 0 }.groupBy { java.time.Instant.ofEpochMilli(it.lastRead).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString() }
-                    .forEach { (d, l) -> sp.edit().putLong("day:$d", sp.getLong("day:$d", 0) + l.sumOf { it.readMs }).apply() }
-                sp.edit().putBoolean("imported", true).apply()
-                c = ComicTime(ctx)
-            }
-        }
-    }
-    val x = c ?: run { Empty("Loading…"); return }
-    if (x.comics == 0) { Empty("Read a chapter and your comic stats show up here"); return }
-    LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
-        item {
-            PeriodNums(x.today, x.month, x.year, x.total)
-            Sub("${x.chapters} chapters from ${x.comics} comics", Pad)
-            Bars(x.daily.map { it.second }, "2 weeks ago", "Today")
-            Section("Most read", Pad)
-        }
-        itemsIndexed(x.top) { i, b -> Rank(i + 1, b.title, "${b.chapters} chapters" + (b.chapter?.let { " · last: $it" } ?: ""), hrs(b.ms), { Pic(b.cover, Modifier.size(40.dp, 56.dp), Icons.AutoMirrored.Rounded.MenuBook) }) { Books.openBook(ctx, b.id) } }
-    }
-}
-
-@Composable
-private fun BookStats() {
-    val ctx = LocalContext.current
-    var b by remember { mutableStateOf<BookTime?>(null) }
-    LaunchedEffect(Unit) { b = withContext(Dispatchers.IO) { BookTime(ctx) } }
-    val x = b ?: run { Empty("Loading…"); return }
-    if (x.started == 0) { Empty("Open a book and your reading stats show up here"); return }
-    LazyColumn(contentPadding = PaddingValues(bottom = 20.dp)) {
-        item {
-            PeriodNums(x.today, x.month, x.year, x.total)
-            Sub("${x.started} books started, ${x.finished} finished", Pad)
-            Bars(x.daily.map { it.second }, "2 weeks ago", "Today")
-            Section("Most read", Pad)
-        }
-        itemsIndexed(x.top) { i, (t, ms, pr) -> Rank(i + 1, t, pr?.let { "$it% read" }, hrs(ms), { Pic(null, Modifier.size(40.dp, 56.dp), Icons.Rounded.Book) }) }
     }
 }
 

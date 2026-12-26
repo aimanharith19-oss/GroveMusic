@@ -110,50 +110,6 @@ object Peek {
         ))
     }
 
-    fun comic(ctx: Context, b: BookRead) = show(PeekData(
-        kind = "COMIC", title = b.title, sub = b.chapter, image = b.cover, ratio = 0.7f,
-        rows = listOfNotNull(
-            "last chapter" to b.chapter,
-            b.lastRead.takeIf { it > 0 }?.let { "last read" to ago(it) },
-            b.readMs.takeIf { it > 0 }?.let { "time on this chapter" to hm(it) },
-        ),
-        more = { withContext(Dispatchers.IO) {
-            val h = Books.history(ctx).filter { it.mangaId == b.mangaId }
-            PeekMore(listOfNotNull(
-                ("chapters read" to h.size.toString()).takeIf { h.isNotEmpty() },
-                h.sumOf { it.readMs }.takeIf { it > 0 }?.let { "total reading time" to hm(it) },
-                Books.library(ctx).firstOrNull { it.id == b.mangaId }?.unread?.takeIf { it > 0 }?.let { "unread" to "$it chapters" },
-            ))
-        } },
-        actions = listOf("continue" to { Books.openReader(ctx, b) }, "details" to { Books.openBook(ctx, b.mangaId) }),
-    ))
-
-    fun comic(ctx: Context, l: Books.Lib) = show(PeekData(
-        kind = "COMIC", title = l.title, sub = if (l.unread > 0) "${l.unread} unread chapters" else "all caught up", image = l.cover, ratio = 0.7f,
-        rows = listOf("unread" to l.unread.toString()),
-        more = { withContext(Dispatchers.IO) {
-            val h = Books.history(ctx).filter { it.mangaId == l.id }
-            PeekMore(listOfNotNull(
-                h.maxByOrNull { it.lastRead }?.let { "last read" to "${it.chapter} · ${ago(it.lastRead)}" },
-                ("chapters read" to h.size.toString()).takeIf { h.isNotEmpty() },
-                h.sumOf { it.readMs }.takeIf { it > 0 }?.let { "total reading time" to hm(it) },
-            ))
-        } },
-        actions = listOf("open" to { Books.openBook(ctx, l.id) }),
-    ))
-
-    fun book(ctx: Context, name: String) {
-        val t = BookTime(ctx).top.firstOrNull { it.first == name }
-        show(PeekData(
-            kind = "BOOK", title = name, sub = "from your book folders", image = null, ratio = 0.7f,
-            rows = listOfNotNull(
-                t?.second?.let { "reading time" to hm(it) },
-                t?.third?.let { "progress" to "$it%" },
-            ),
-            more = { BookInfo.peek(ctx, name) },
-            actions = listOf("open book tab" to { HomeNav.goto.value = "book" }),
-        ))
-    }
 }
 
 /** What you get from ⋯ or a long press: the picture, a few facts, and everything you can do with it. Tap outside to close. */

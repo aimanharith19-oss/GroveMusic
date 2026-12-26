@@ -1,25 +1,28 @@
 plugins {
-    alias(mihonx.plugins.android.library)
-    alias(mihonx.plugins.compose)
+    id("com.android.library")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// GroveMedia: music & video (the original Grove Music app), included in the Grove Book app
+// Mosaic: music and video
 android {
     namespace = "com.grove.music"
-    defaultConfig { consumerProguardFiles("consumer-rules.pro") }
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    ndkVersion = "29.0.14206865"
+    defaultConfig { minSdk = 35; consumerProguardFiles("consumer-rules.pro") }
     // Chromaprint (audio fingerprint) for recognising songs by their sound
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt") } }
 }
 
+kotlin { compilerOptions { freeCompilerArgs.addAll("-opt-in=androidx.compose.foundation.ExperimentalFoundationApi", "-opt-in=androidx.compose.foundation.layout.ExperimentalLayoutApi", "-opt-in=androidx.compose.material3.ExperimentalMaterial3Api", "-opt-in=kotlinx.coroutines.ExperimentalCoroutinesApi") } }
+
 dependencies {
     implementation("org.videolan.android:libvlc-all:3.7.7")
-    // VLC's real video player (VideoLAN source, unchanged)
-    api("org.videolan.grove:vlc-android:3.7.2") // api: the app's data binding must see VLC's layouts
-    implementation(libs.androidx.compose.foundation)
-    implementation(libs.androidx.compose.material3)
-    implementation(libs.androidx.compose.animation)
-    api("androidx.compose.material:material-icons-extended:1.7.8") // the comics pages use the same icons
-    implementation(libs.androidx.activity.compose)
+    implementation(platform("androidx.compose:compose-bom-beta:2026.10.01"))
+    implementation("androidx.compose.foundation:foundation")
+    implementation("androidx.compose.material3:material3")
+    implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.material:material-icons-extended:1.7.8")
+    implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
@@ -30,7 +33,4 @@ dependencies {
     implementation("net.jthink:jaudiotagger:3.0.1")
     implementation("androidx.documentfile:documentfile:1.1.0")
     implementation("io.coil-kt:coil-compose:2.7.0")
-    implementation(libs.androidx.work)
-    implementation(libs.androidx.webkit)
-    implementation("org.apache.commons:commons-compress:1.28.0") // unpacks the reading voice
 }

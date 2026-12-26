@@ -20,7 +20,7 @@ class MainActivity : ComponentActivity() {
         useHighestRefreshRate()
         conn = PlayerConnection(this)
         val prefs = Prefs(this)
-        BW.init(this); Webs.load(this)
+        BW.init(this)
         GroveFolders.ensure(this)
         // made before the first page is drawn: made by another thread while drawing, reading them crashed the app at start
         vm.playlists.lists.value.size; TvPick.version.intValue; MvPick.version.intValue
@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
         Thread { runCatching { addShortcuts() } }.start()
     }
 
-    /** long-press the app icon: for you, shuffle music, continue watching, comics, search */
+    /** long-press the app icon: for you, shuffle music, continue watching, search */
     private fun addShortcuts() {
         val sm = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
         fun sc(id: String, label: String, icon: Int, extra: String) = android.content.pm.ShortcutInfo.Builder(this, id)
@@ -52,7 +52,6 @@ class MainActivity : ComponentActivity() {
             sc("foryou", "For you", R.drawable.sc_foryou, "foryou"),
             sc("shuffle", "Shuffle music", R.drawable.sc_shuffle, "shuffle"),
             sc("continue", "Continue watching", R.drawable.sc_continue, "continue"),
-            sc("comics", "Comics", R.drawable.sc_comics, "comics"),
             sc("search", "Search", R.drawable.sc_search, "search"),
         ).take(sm.maxShortcutCountPerActivity.coerceAtLeast(4))
         sm.dynamicShortcuts = list
@@ -99,23 +98,14 @@ class MainActivity : ComponentActivity() {
         if (!isInPictureInPictureMode && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.CREATED) VideoNow.send(this, VideoActivity.ACT_STOP)
     }
 
-    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet(); Webs.shown() }
+    override fun onStart() { super.onStart(); VideoNow.under.incrementAndGet() }
 
     override fun onStop() {
         super.onStop()
-        if (VideoNow.under.decrementAndGet() == 0) Webs.left()
+        VideoNow.under.decrementAndGet()
         // switch the launcher icon to the current accent colour once the app is in the background
         val app = applicationContext
         Thread { runCatching { IconSwitcher.apply(app, Prefs(app).accent) } }.start()
-    }
-
-    /** a website's video fills the screen: no bars, and sideways */
-    fun webFull(on: Boolean) {
-        requestedOrientation = if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-            systemBarsBehavior = androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            if (on) hide(androidx.core.view.WindowInsetsCompat.Type.systemBars()) else show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
-        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -124,10 +114,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handle(i: Intent?) {
-        // from the comic widget / comic notification: go to the comics tab
         i?.getStringExtra("tab")?.let { HomeNav.goto.value = it }
-        i?.getStringExtra("comicsSub")?.let { UiMemory.tabs["comics"] = it; BookBridge.comicsSub.value = it }
-        i?.getLongExtra("mangaId", -1L)?.takeIf { it > 0 }?.let { BookBridge.openManga.value = it }
         // from Canopy's Media tab: a TV show's page, a movie's page, play a video, or the music player
         i?.getStringExtra("openShow")?.takeIf { it.isNotBlank() }?.let { HomeNav.screen.value = Screen.Show(it) }
         i?.getLongExtra("openVideo", 0L)?.takeIf { it != 0L }?.let { HomeNav.screen.value = Screen.VideoInfo(it) }
@@ -143,7 +130,6 @@ class MainActivity : ComponentActivity() {
             "foryou" -> { UiMemory.tabs["videos"] = "for you"; HomeNav.videoSub.value = "for you"; HomeNav.goto.value = "videos" }
             "shuffle" -> HomeNav.action.value = "shuffle"
             "continue" -> HomeNav.action.value = "continue"
-            "comics" -> HomeNav.goto.value = "comics"
             "search" -> HomeNav.action.value = "search"
         }
         if (i?.action == Intent.ACTION_VIEW) i.data?.let { conn.playUri(it) }
@@ -161,7 +147,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        conn.release(); if (isFinishing) Webs.closeAll() else Webs.letGo(this); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
+        conn.release(); VideoNow.stay = {}; VideoNow.turned = {}; VideoNow.floating.value = false
         super.onDestroy()
     }
 }

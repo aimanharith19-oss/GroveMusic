@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
@@ -29,7 +28,7 @@ fun SettingsScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, ope
     BackHandler(page != null) { page = null }
     val back = LocalBack.current
     Column(Modifier.fillMaxSize()) {
-        PageHeader(when (page) { "look" -> "Black or white"; "music" -> "Music"; "folders" -> "Music folders"; "lyrics" -> "Lyrics"; "videos" -> "Videos"; "read" -> "Comics and books"; "files" -> "Files and clean up"; "backup" -> "Backup"; "about" -> "About"; else -> "Settings" },
+        PageHeader(when (page) { "look" -> "Black or white"; "music" -> "Music"; "folders" -> "Music folders"; "lyrics" -> "Lyrics"; "videos" -> "Videos"; "files" -> "Files and clean up"; "about" -> "About"; else -> "Settings" },
             { if (page != null) page = null else back() })
         if (page == "folders") Box(Modifier.weight(1f)) { MusicFolders(vm) { l, i -> conn.playSongs(l, i); open(Screen.Playing) } }
         else key(page) {
@@ -40,7 +39,6 @@ fun SettingsScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, ope
                     "lyrics" -> LyricsSettings(prefs)
                     "videos" -> VideoSettings(vm, prefs)
                     "files" -> FilesPage(vm, open)
-                    "backup" -> BackupPage()
                     "about" -> AboutPage()
                     else -> {
                         MenuRow(Icons.Rounded.BarChart, "My stats") { open(Screen.Stats) }
@@ -49,10 +47,8 @@ fun SettingsScreen(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs, ope
                         MenuRow(Icons.Rounded.LibraryMusic, "Music folders", "Play songs folder by folder") { page = "folders" }
                         MenuRow(Icons.Rounded.Lyrics, "Lyrics", "Online lyrics, folder, car") { page = "lyrics" }
                         MenuRow(Icons.Rounded.Movie, "Videos", "Player, folders, movie info") { page = "videos" }
-                        MenuRow(Icons.AutoMirrored.Rounded.MenuBook, "Comics and books", "Reader, downloads, sources") { UiMemory.tabs["comics"] = "more"; BookBridge.comicsSub.value = "more"; HomeNav.goto.value = "comics" }
                         MenuRow(Icons.Rounded.Folder, "Files and clean up", "Organise, duplicates, delete") { page = "files" }
-                        MenuRow(Icons.Rounded.Backup, "Backup") { page = "backup" }
-                        MenuRow(Icons.Rounded.Refresh, "Rescan library", "Look for new music, videos, books and chapters", arrow = false) { vm.rescanAll(ctx) }
+                        MenuRow(Icons.Rounded.Refresh, "Rescan library", "Look for new music and videos", arrow = false) { vm.rescanAll(ctx) }
                         MenuRow(Icons.Rounded.Info, "About") { page = "about" }
                     }
                 }
@@ -168,22 +164,13 @@ private fun FilesPage(vm: MusicViewModel, open: (Screen) -> Unit) {
     MenuRow(Icons.Rounded.DriveFileMove, "Songs with no info", "Fix or edit them one by one") { open(Screen.NoInfo) }
     Section("Make space")
     MenuRow(Icons.Rounded.ContentCopy, "Duplicate songs", "Keep the best copy, delete the rest") { open(Screen.Duplicates) }
-    MenuRow(Icons.Rounded.PhotoLibrary, "Clean up photos", "Duplicates and old screenshots") { UiMemory.tabs["photos"] = "clean up"; HomeNav.goto.value = "photos" }
     MenuRow(Icons.Rounded.Delete, "Delete songs", "Pick many at once, asks first") { Deleter.bulk.value = "songs" }
     MenuRow(Icons.Rounded.Delete, "Delete videos", "Pick many at once, asks first") { Deleter.bulk.value = "videos" }
-}
-
-/** Back up and restore: comics and books (library, history, sources and their settings, app settings). */
-@Composable
-private fun BackupPage() {
+    // comics and books moved to Folio: their old data stays until Folio copied it, or until it's removed here
     val ctx = LocalContext.current
-    val stamp = remember { java.text.SimpleDateFormat("yyyy-MM-dd_HH-mm", java.util.Locale.US).format(java.util.Date()) }
-    val out = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { u ->
-        if (u != null) { BookBridge.backup?.invoke(ctx, u); toast(ctx, "Backing up. You'll get a notification when it's done", true) } }
-    val inn = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
-        if (u != null) { BookBridge.restore?.invoke(ctx, u); toast(ctx, "Restoring. Watch the notification", true) } }
-    MenuRow(Icons.Rounded.CloudUpload, "Back up comics and books", "Library, history, sources and their settings") { out.launch("Mosaic_comics_$stamp.gmbk") }
-    MenuRow(Icons.Rounded.CloudDownload, "Restore a backup", "From a .gmbk file, or an older .tachibk") { inn.launch(arrayOf("*/*")) }
+    var old by remember { mutableStateOf(Handover.any(ctx)) }; var sure by remember { mutableStateOf(false) }
+    if (old) MenuRow(Icons.Rounded.Delete, "Remove old comics and books data", "Only if you already moved it to Folio, or don't want it") { sure = true }
+    if (sure) Ask("Remove old comics and books data?", "Your comic library, reading progress and sources from Mosaic are deleted. Open Folio first if you want to keep them.", "Remove", "Keep", { sure = false }, { sure = false; Handover.clear(ctx); old = false })
 }
 
 @Composable
@@ -197,7 +184,7 @@ private fun AboutPage() {
 
 private val CHANGES = listOf(
     "black and white" to "one simple look on every page: black, white, or the same as your phone",
-    "five tabs" to "home, music, videos, photos and read (comics and books together)",
+    "three tabs" to "home, music and videos",
     "videos" to "VLC player, picture-in-picture, audio-only, pinch zoom-to-fill, immersive full screen",
     "video info" to "posters, cast and episodes from TMDB / TVmaze, rename files",
     "open with" to "set Mosaic as default player for music and video files",
@@ -207,17 +194,16 @@ private val CHANGES = listOf(
     "crossfade" to "smooth crossfade between songs; skipping does a quick fade with no jump",
     "tag editor" to "edit song info and artwork, even on damaged tags",
     "android auto" to "browse playlists, mixes and songs in the car",
-    "backup" to "back up and restore your comics library, sources and settings",
     "sound" to "bit-perfect USB DAC output, hi-res 24-bit path for USB DACs and lossless earbuds, gapless albums",
     "DSD" to "plays .dsf / .dff (DSD64–DSD512) as 24-bit PCM, from your music or picked folders",
     "A-B loop" to "repeat any part of a song from the now playing screen",
     "widgets" to "pill, wide and square home screen widgets plus a quick settings play tile",
-    "rescan" to "rescan library now covers music, videos, books and new comic chapters",
+    "rescan" to "rescan library now covers music and videos",
     "picture-in-picture" to "play / pause button in the floating video updates right away",
     "4K / 8K video" to "4K / 8K videos use the phone's hardware decoder inside the same Mosaic player — all controls stay",
     "every format" to "plays everything VLC plays (mkv, avi, rmvb, vob, iso, ts, webm, wmv…); optional all-files access finds unlisted videos",
     "car lyrics" to "Android Auto shows the line being sung big, with the next line under it",
     "stays put" to "reopening Mosaic keeps your tab and sub-tab, until the app is force-closed",
     "watch progress" to "videos show a progress line of how far you've watched",
-    "stability" to "fixed random crashes — comics data is now read through the comics own connection",
+    "reading" to "comics and books now live in their own app, Folio",
 )

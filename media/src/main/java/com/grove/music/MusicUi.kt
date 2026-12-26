@@ -380,27 +380,24 @@ fun ArtistScreen(name: String, vm: MusicViewModel, conn: PlayerConnection, open:
 
 private fun fans(n: Int): String = when { n >= 1_000_000 -> "%.1fM".format(n / 1_000_000f); n >= 1_000 -> "%.1fK".format(n / 1_000f); else -> n.toString() }
 
-/** one search for everything: songs, artists, albums, playlists, videos, shows, comics */
+/** one search for everything: songs, artists, albums, playlists, videos, shows */
 @Composable
 fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit) {
     var q by rememberSaveable { mutableStateOf("") }
     val ctx = LocalContext.current
     val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() }.onFailure { android.util.Log.w("Mosaic", "search focus", it) }; if (vm.videos.value.isEmpty()) vm.loadVideos() }
-    var lib by remember { mutableStateOf<List<Books.Lib>>(emptyList()) }
-    LaunchedEffect(Unit) { lib = Books.library(ctx) }
     val songs = vm.songs.value; val videos = vm.videos.value
     val t = q.trim().lowercase()
-    class Found(val songs: List<Song>, val artists: List<String>, val albums: List<List<Song>>, val lists: List<Playlist>, val shows: List<Video>, val videos: List<Video>, val comics: List<Books.Lib>)
-    val r = remember(t, songs, videos, lib, vm.playlists.lists.value) {
+    class Found(val songs: List<Song>, val artists: List<String>, val albums: List<List<Song>>, val lists: List<Playlist>, val shows: List<Video>, val videos: List<Video>)
+    val r = remember(t, songs, videos, vm.playlists.lists.value) {
         if (t.isEmpty()) null else Found(
             songs.filter { it.title.lowercase().contains(t) || it.artist.lowercase().contains(t) },
             songs.flatMap { ArtistRepository.split(it.artist) }.distinctBy { ArtistRepository.key(it) }.filter { it.lowercase().contains(t) }.sortedBy { it.lowercase() }.take(8),
             songs.groupBy { it.albumId }.values.filter { it[0].album.lowercase().contains(t) || it[0].artist.lowercase().contains(t) }.take(10),
             vm.playlists.lists.value.filter { it.name.lowercase().contains(t) },
             videos.filter { it.parsed.isEpisode && it.parsed.title.lowercase().contains(t) }.distinctBy { it.parsed.title.lowercase() }.take(10),
-            videos.filter { !it.parsed.isEpisode && (it.parsed.title.lowercase().contains(t) || it.name.lowercase().contains(t)) }.take(30),
-            lib.filter { it.title.lowercase().contains(t) }.take(10))
+            videos.filter { !it.parsed.isEpisode && (it.parsed.title.lowercase().contains(t) || it.name.lowercase().contains(t)) }.take(30))
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = Edge, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -409,8 +406,8 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> U
             Field(q, { q = it }, "Search everything", Modifier.weight(1f).padding(start = 4.dp).focusRequester(focus), icon = Icons.Rounded.Search, clear = true)
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 16.dp)) {
-            if (r == null) { item { Empty("Songs, artists, albums, playlists, videos and comics") }; return@LazyColumn }
-            if (listOf(r.songs, r.artists, r.albums, r.lists, r.shows, r.videos, r.comics).all { it.isEmpty() }) item { Empty("Nothing found for “$q”") }
+            if (r == null) { item { Empty("Songs, artists, albums, playlists and videos") }; return@LazyColumn }
+            if (listOf(r.songs, r.artists, r.albums, r.lists, r.shows, r.videos).all { it.isEmpty() }) item { Empty("Nothing found for “$q”") }
             if (r.artists.isNotEmpty()) item { Section("Artists", EdgePad) }
             itemsIndexed(r.artists) { _, n ->
                 val info = remember(n, vm.artistTick.intValue) { ArtistRepository.cached(ctx, n) }
@@ -425,8 +422,6 @@ fun SearchScreen(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> U
             if (r.videos.isNotEmpty()) item { Section("Videos", EdgePad) }
             itemsIndexed(r.videos) { _, v -> Item(v.parsed.title.ifBlank { v.name }, fmtDur(v.duration), EdgePad, lead = { VideoThumb(v, Modifier.size(76.dp, 44.dp)) },
                 onLong = { Peek.video(ctx, v) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }) { VideoActivity.open(ctx, v, VideoQueue.label(v)) } }
-            if (r.comics.isNotEmpty()) item { Section("Comics", EdgePad) }
-            itemsIndexed(r.comics) { _, c -> Item(c.title, if (c.unread > 0) "${c.unread} new" else null, EdgePad, lead = { Pic(c.cover, Modifier.size(40.dp, 56.dp)) }) { Books.openBook(ctx, c.id) } }
             if (r.songs.isNotEmpty()) item { Section("Songs, ${r.songs.size}", EdgePad) }
             itemsIndexed(r.songs.take(100), key = { _, s -> "s${s.id}" }) { i, s -> SongRow(s) { conn.playSongs(r.songs, i); open(Screen.Playing) } }
         }

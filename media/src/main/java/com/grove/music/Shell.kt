@@ -18,12 +18,9 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.MenuBook
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -90,9 +87,6 @@ private val TABS = listOf(
     TabDef("home", "Home", Icons.Rounded.Home, Icons.Outlined.Home),
     TabDef("music", "Music", Icons.Rounded.MusicNote, Icons.Outlined.MusicNote),
     TabDef("videos", "Videos", Icons.Rounded.Movie, Icons.Outlined.Movie),
-    TabDef("photos", "Photos", Icons.Rounded.Photo, Icons.Outlined.Photo),
-    TabDef("read", "Read", Icons.AutoMirrored.Rounded.MenuBook, Icons.AutoMirrored.Outlined.MenuBook),
-    TabDef("web", "Web", Icons.Rounded.Language, Icons.Rounded.Language),
 )
 
 /** status bar icons that can be read on the page's background */
@@ -113,7 +107,6 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
         buildList {
             add(if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO else Manifest.permission.READ_EXTERNAL_STORAGE)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_VIDEO)
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.READ_MEDIA_IMAGES)
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
             if (Build.VERSION.SDK_INT < 29) add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         }.toTypedArray()
@@ -149,8 +142,6 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
         HomeNav.goto.value = null
         when (g) {
             "stats" -> { open(Screen.Stats); return@LaunchedEffect }
-            "book" -> { page = "read"; BookBridge.comicsSub.value = "book" }
-            "comics" -> { page = "read"; if (BookBridge.comicsSub.value == null) BookBridge.comicsSub.value = "library" }
             else -> if (TABS.any { it.id == g }) page = g
         }
         stack = listOf(Screen.Home)
@@ -179,8 +170,6 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
         CompositionLocalProvider(LocalVm provides vm, LocalOpen provides open, LocalBack provides back) {
             Box(Modifier.fillMaxSize().background(BW.bg)) {
                 val top = stack.last()
-                // a comic or book page fills the screen on its own
-                val deep = top == Screen.Home && page == "read" && BookBridge.deep.values.any { it }
                 Column(if (top == Screen.Playing) Modifier.fillMaxSize() else Modifier.fillMaxSize().navigationBarsPadding().imePadding()) {
                     AnimatedContent(top, Modifier.weight(1f).fillMaxWidth(), transitionSpec = {
                         val up = tween<androidx.compose.ui.unit.IntOffset>(260)
@@ -193,7 +182,7 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                         saved.SaveableStateProvider(if (s == Screen.Home) "home" else "${s::class.simpleName}:${s.hashCode()}") { Box(if (s == Screen.Playing) Modifier else Modifier.statusBarsPadding()) {
                             when (s) {
                                 Screen.Home -> MainTabs(page, vm, conn, open) { permLauncher.launch(perms) }
-                                Screen.Playing -> if (WebNow.active.value) WebPlayingScreen() else NowPlayingScreen(vm, conn, prefs, open)
+                                Screen.Playing -> NowPlayingScreen(vm, conn, prefs, open)
                                 Screen.Settings -> SettingsScreen(vm, conn, prefs, open)
                                 Screen.Stats -> StatsPage(vm)
                                 is Screen.Artist -> ArtistScreen(s.name, vm, conn, open)
@@ -212,26 +201,24 @@ fun GroveApp(vm: MusicViewModel, conn: PlayerConnection, prefs: Prefs) {
                     // a video goes on in the mini player on every page
                     val videoBar = VideoNow.audio.value || VideoNow.bar.value
                     if (videoBar) VideoBar()
-                    if (!deep && top != Screen.Playing) {
+                    if (top != Screen.Playing) {
                         UndoBar(vm)
-                        if (videoBar) Unit else if (WebNow.active.value) WebBar { open(Screen.Playing) } else MiniPlayer(conn) { open(Screen.Playing) }
+                        if (!videoBar) MiniPlayer(conn) { open(Screen.Playing) }
                     }
-                    if (!deep && top == Screen.Home) Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (top == Screen.Home) Row(Modifier.fillMaxWidth().height(60.dp), verticalAlignment = Alignment.CenterVertically) {
                         TABS.forEach { t ->
                             val on = t.id == page
-                            Box(Modifier.weight(1f).fillMaxHeight().tap { if (t.id == "web" && on) Webs.current.value = null; page = t.id }, contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f).fillMaxHeight().tap { page = t.id }, contentAlignment = Alignment.Center) {
                                 Icon(if (on) t.on else t.off, t.label, tint = if (on) BW.fg else BW.dim, modifier = Modifier.size(28.dp))
                             }
                         }
                     }
                 }
-                WebHost(top == Screen.Home && page == "web")
                 Sheet(addTarget != null, { addTarget = null }) { AddToPlaylist(vm, addTarget ?: emptyList()) { addTarget = null } }
                 PeekOverlay()
                 MenuHost()
                 DeleteHost(vm)
                 if (HomeNav.stream.value) Ask("Open network stream", null, "Close", null, { HomeNav.stream.value = false }, { HomeNav.stream.value = false }) { StreamBox() }
-                WebFull()
                 crash?.let { c ->
                     Ask("Mosaic closed unexpectedly", null, "Share", "Close", { crash = null }, {
                         ctx.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
@@ -250,49 +237,7 @@ private fun MainTabs(page: String, vm: MusicViewModel, conn: PlayerConnection, o
         when (page) {
             "music" -> MusicPage(vm, conn, open, askPerms)
             "videos" -> VideosPage(vm, open)
-            "photos" -> PhotosPage()
-            "read" -> ReadPage()
-            "web" -> WebPage()
             else -> HomePage(vm, conn, open)
-        }
-    }
-}
-
-/** comics and books: your library, books, new chapters; the rest behind the ⋯ button */
-@Composable
-fun ReadPage() {
-    val ctx = LocalContext.current
-    var sub by rememberTab("comics", "library")
-    LaunchedEffect(BookBridge.comicsSub.value) { BookBridge.comicsSub.value?.let { sub = it; BookBridge.comicsSub.value = null } }
-    LaunchedEffect(BookBridge.openManga.value) { if (BookBridge.openManga.value != null) sub = "library" }
-    var updates by remember { mutableIntStateOf(0) }
-    // how many new chapters are waiting (refreshed while this tab is open, e.g. after an update check)
-    LaunchedEffect(sub) { while (true) { updates = withContext(Dispatchers.IO) { Books.newChapters(ctx) }; delay(20_000) } }
-    val deep = BookBridge.deep.values.any { it }
-    val more = mapOf("history" to "History", "browse" to "Browse", "more" to "More")
-    BackHandler(sub in more && !deep) { sub = "library" }
-    Column(Modifier.fillMaxSize()) {
-        if (!deep) {
-            if (sub in more) PageHeader(more.getValue(sub), { sub = "library" })
-            else {
-                PageHeader("Read") {
-                    // what the open page can do: search, filter, sort, check for new chapters…
-                    val own = BookBridge.menu[if (sub == "book") "books" else sub].orEmpty()
-                    own.firstOrNull { it.first.contains("search", true) }?.let { (_, f) -> IconBtn(Icons.Rounded.Search, "Search", onClick = f) }
-                    IconBtn(Icons.Rounded.MoreHoriz, "More") {
-                        Menu.show(null, own.map { (l, f) -> Triple(Menu.icon(l), cap(l), f) } + listOf(
-                            Triple(Icons.Rounded.History, "Reading history") { sub = "history" },
-                            Triple(Icons.Rounded.Explore, "Browse sources and extensions") { sub = "browse" },
-                            Triple(Icons.Rounded.Settings, "Downloads, comic settings and more") { sub = "more" }))
-                    }
-                }
-                TextTabs(listOf("library" to "Comics", "book" to "Books", "updates" to "New"), sub, { if (it == "updates") updates else 0 }) { sub = it }
-            }
-        }
-        val pages = listOf("library", "book", "updates")
-        if (sub in more) key(sub) { BookBridge.embed?.invoke(sub, Modifier.weight(1f).fillMaxWidth()) }
-        else SwipeTabs(pages, sub, { sub = it }, Modifier.weight(1f), swipe = !deep) { s ->
-            key(if (s == "book") BookBridge.tick.intValue else 0) { BookBridge.embed?.invoke(s, Modifier.fillMaxSize()) }
         }
     }
 }

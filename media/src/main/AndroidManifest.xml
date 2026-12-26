@@ -3,7 +3,6 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
-    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
@@ -13,8 +12,6 @@
 
     <!-- app-wide label/icon live in the host app's manifest -->
     <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
-    <!-- Bastion: ad blocking for the YouTube tab -->
-    <queries><provider android:authorities="org.grove.guard.status" /></queries>
     <application>
         <activity
             android:name=".MainActivity"
@@ -200,18 +197,10 @@
             </intent-filter>
         </activity>
         <!-- one launcher entry per accent colour; only the one matching the app theme is enabled -->
-        <service android:name=".ReadService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
-        <service android:name=".WebService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <service android:name=".VideoService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
-        <!-- native comic reader (GroveMedia's own, replaces Grove Book's reader) -->
         <activity android:name=".ShortsActivity" android:exported="false" android:screenOrientation="portrait"
             android:theme="@android:style/Theme.Black.NoTitleBar" />
-        <activity android:name=".PhotoActivity" android:exported="false"
-            android:theme="@android:style/Theme.Black.NoTitleBar" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout" />
         <!-- video player: its own task so picture-in-picture can float over Grove's home -->
-        <activity android:name=".VlcOpen" android:exported="false" android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|keyboard|keyboardHidden" />
         <activity android:name=".VideoActivity" android:exported="true"
             android:taskAffinity="com.grove.music.video" android:launchMode="singleTask"
             android:supportsPictureInPicture="true" android:resizeableActivity="true" android:excludeFromRecents="true"
@@ -787,6 +776,8 @@
 
         <provider android:name=".ArtProvider" android:authorities="com.grove.music.art" android:exported="true" />
         <!-- simple overall stats for Grove Launcher's feed card (only Grove Launcher may read them) -->
+        <!-- hands the comics and books that used to live here to Folio (only Folio may ask) -->
+        <provider android:name=".Handover" android:authorities="com.grove.music.reading" android:exported="true" />
         <provider android:name=".MediaStatsProvider" android:authorities="com.grove.music.mediastats" android:exported="true" />
         <!-- headset / Bluetooth play button and system "resume" work even when Grove is closed -->
         <receiver android:name=".WidgetPill" android:exported="false" android:label="Mosaic · pill">
@@ -796,10 +787,6 @@
         <receiver android:name=".WidgetWide" android:exported="false" android:label="Mosaic · wide">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/gm_widget_wide" />
-        </receiver>
-        <receiver android:name=".WidgetComics" android:exported="false" android:label="Mosaic · comics">
-            <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>
-            <meta-data android:name="android.appwidget.provider" android:resource="@xml/gm_widget_comics" />
         </receiver>
         <receiver android:name=".WidgetSquare" android:exported="false" android:label="Mosaic · square">
             <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE" /></intent-filter>

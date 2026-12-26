@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.*
@@ -19,8 +18,8 @@ import kotlinx.coroutines.withContext
 
 fun dayNo(): Int = java.util.Calendar.getInstance().run { get(java.util.Calendar.YEAR) * 1000 + get(java.util.Calendar.DAY_OF_YEAR) }
 
-/** something you stopped half way: a video, a comic or a book */
-private class Cont(val title: String, val sub: String, val at: Long, val video: Video?, val cover: Any?, val go: () -> Unit)
+/** a video you stopped half way */
+private class Cont(val title: String, val sub: String, val at: Long, val video: Video, val go: () -> Unit)
 
 /** First tab: pick up where you left off, shuffle, your pins, and what's new. */
 @Composable
@@ -34,7 +33,7 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
     LaunchedEffect(songs) { plays = withContext(Dispatchers.IO) { StatsLog.read(ctx) } }
     val play: (List<Song>, Int) -> Unit = { l, i -> if (l.isNotEmpty()) { conn.playSongs(l, i); open(Screen.Playing) } }
 
-    // refreshed every time Mosaic comes back (e.g. after closing the reader or a video)
+    // refreshed every time Mosaic comes back (e.g. after closing a video)
     var tick by remember { mutableIntStateOf(0) }
     val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -43,19 +42,10 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
     }
     val cont by produceState(emptyList<Cont>(), videos, tick, WatchVersion.intValue) {
         value = withContext(Dispatchers.IO) {
-            (resumeList(ctx, videos).map { r -> Cont(r.label, cap(r.sub), r.at, r.v, null) { VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else r.label) } } +
-                Reading.recent(ctx).map { b -> Cont(b.title, cap(b.sub), b.at, null, b.cover) { b.open(ctx) } }).sortedByDescending { it.at }
+            resumeList(ctx, videos).map { r -> Cont(r.label, cap(r.sub), r.at, r.v) { VideoActivity.open(ctx, r.v, if (r.v.parsed.isEpisode) VideoQueue.label(r.v) else r.label) } }.sortedByDescending { it.at }
         }
     }
     var allCont by remember { mutableStateOf(false) }
-    var lib by remember { mutableStateOf<List<Books.Lib>>(emptyList()) }
-    var books by remember { mutableStateOf<List<String>>(emptyList()) }
-    LaunchedEffect(tick) {
-        withContext(Dispatchers.IO) { lib = Books.library(ctx); books = BookTime(ctx).top.map { it.first } }
-        ComicWidget.refresh(ctx)
-    }
-    val updates = remember(lib) { lib.filter { it.unread > 0 } }
-
     // your pinned songs first, then the ones you play most
     val dial = remember(vm.pins.value, plays, songs) {
         val pinned = vm.pins.value.filter { it.startsWith("song:") }
@@ -73,7 +63,7 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
         val cutoff = System.currentTimeMillis() / 1000 - 30L * 86_400
         songs.filter { it.added >= cutoff }.sortedByDescending { it.added }.take(60).shuffled(kotlin.random.Random(dayNo())).take(30)
     }
-    // today's picks: episodes from different shows, a comic and a book; new every day or with "New picks"
+    // today's picks: episodes from different shows: new every day or with "New picks"
     var reroll by remember { mutableIntStateOf(0) }
     val seed = dayNo() * 31 + reroll
     val episodes = remember(videos, seed, TvPick.version.intValue) {
@@ -84,8 +74,6 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
         if (picks.size < 6) picks += videos.filter { it.parsed.isEpisode && it !in picks }.shuffled(rnd).take(6 - picks.size)
         picks.toList()
     }
-    val book = remember(books, seed) { books.shuffled(kotlin.random.Random(seed)).firstOrNull() }
-    val comic = remember(lib, seed) { lib.shuffled(kotlin.random.Random(seed + 7)).firstOrNull() }
     val newVideos = remember(videos) { videos.sortedByDescending { it.added }.take(12) }
     val mixes = remember(songs, vm.mixSalt.intValue, vm.metaTick.intValue) { Radio.dailyMixes(songs, vm.playlists.liked.ids, vm.mixSalt.intValue, { Meta.genreOf(ctx, it) }) }
     val genres = remember(songs, vm.metaTick.intValue) {
@@ -111,10 +99,10 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
                     val c = cont[i]
                     Item(c.title, c.sub, pad, lead = {
                         Box(Modifier.width(76.dp).height(48.dp), contentAlignment = Alignment.Center) {
-                            if (c.video != null) VideoThumb(c.video, Modifier.fillMaxSize()) else Pic(c.cover, Modifier.fillMaxSize(), Icons.AutoMirrored.Rounded.MenuBook)
+                            VideoThumb(c.video, Modifier.fillMaxSize())
                         }
-                    }, tail = { Icon(if (c.video != null) Icons.Rounded.PlayArrow else Icons.AutoMirrored.Rounded.MenuBook, null, tint = BW.fg, modifier = Modifier.padding(horizontal = 8.dp)) },
-                        onLong = c.video?.let { v -> { Peek.video(ctx, v) { c.go() } } }) { c.go() }
+                    }, tail = { Icon(Icons.Rounded.PlayArrow, null, tint = BW.fg, modifier = Modifier.padding(horizontal = 8.dp)) },
+                        onLong = { Peek.video(ctx, c.video) { c.go() } }) { c.go() }
                 }
             }
             item {
@@ -132,24 +120,16 @@ fun HomePage(vm: MusicViewModel, conn: PlayerConnection, open: (Screen) -> Unit)
                     }
                 }
             }
-            if (updates.isNotEmpty()) item {
-                Section("New chapters", pad, "See all") { BookBridge.comicsSub.value = "updates"; HomeNav.goto.value = "comics" }
-                Shelf(updates, 3) { _, f, m ->
-                    Card(f.title, "${f.unread} new", m, 0.7f, { Peek.comic(ctx, f) }, { Books.openBook(ctx, f.id) }) { Pic(f.cover, Modifier.matchParentSize(), Icons.AutoMirrored.Rounded.MenuBook) }
-                }
-            }
             if (recent.isNotEmpty()) item {
                 Section("Recently played", pad)
                 Shelf(recent, 3) { i, s, m -> Card(s.title, s.artist, m, onLong = { Peek.song(ctx, s, vm) }, onClick = { play(recent, i) }) { Pic(s.artUri, Modifier.matchParentSize()) } }
             }
-            if (episodes.isNotEmpty() || comic != null || book != null) item {
+            if (episodes.isNotEmpty()) item {
                 Section("For today", pad, "New picks") { reroll++ }
-                if (episodes.isNotEmpty()) Shelf(episodes, 2) { _, v, m ->
+                Shelf(episodes, 2) { _, v, m ->
                     val go = { VideoActivity.open(ctx, v, VideoQueue.label(v)) }
                     Card(v.parsed.title, "S%02d E%02d".format(v.parsed.season ?: 0, v.parsed.episode ?: 0), m, 16f / 9f, { Peek.video(ctx, v, go) }, go) { VideoThumb(v, Modifier.matchParentSize()) }
                 }
-                comic?.let { f -> Item(f.title, "A comic for today", pad, lead = { Pic(f.cover, Modifier.size(40.dp, 56.dp), Icons.AutoMirrored.Rounded.MenuBook) }, onLong = { Peek.comic(ctx, f) }) { Books.openBook(ctx, f.id) } }
-                book?.let { b -> Item(b, "A book for today", pad, lead = { Pic(null, Modifier.size(40.dp, 56.dp), Icons.AutoMirrored.Rounded.MenuBook) }, onLong = { Peek.book(ctx, b) }) { HomeNav.goto.value = "book" } }
             }
             if (newVideos.isNotEmpty()) item {
                 Section("New videos", pad, "See all") { HomeNav.goto.value = "videos" }
