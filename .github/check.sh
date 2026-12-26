@@ -41,12 +41,9 @@ adb shell cmd media_session dispatch pause
 V=$P/com.grove.music.VideoActivity
 film() { adb shell screenrecord --time-limit $2 --size 540x1200 /sdcard/$1.mp4 & sleep 1.5; }
 strip() { wait; adb pull /sdcard/$1.mp4 $1.mp4 >/dev/null; ffmpeg -loglevel error -y -i $1.mp4 -vf "fps=${2:-12},scale=150:-2,tile=16x6" -frames:v 1 $1.png; }
-adb shell am force-stop $P; start 14; shot 01-home; up; shot 02-home2; t You; shot 03-you; t "My stats" 0 5; shot 04-stats; back
-tab music 5; t Songs 0 4; shot 05-songs; t "Morning Light" 0 8; shot 06-player; back
-tab videos 8; t Others 0 4; t "Garden tour" 0 35; shot 07-video; adb shell input tap 540 320; sleep 0.3; adb shell input tap 975 660; sleep 6; shot 08-land; back; sleep 3; adb shell input swipe 540 400 540 2000 300; sleep 3; shot 09-mini
-t You; tab home 4; t You; t Settings 0 4; shot 10-settings; t "Files and clean up" 0 4; shot 11-files; back; t About 0 3; shot 12-about; back; back
-t Search 0 3; adb shell input text garden; sleep 3; shot 13-search
-adb shell dumpsys package $P | grep -E "versionName|versionCode"; adb logcat -d | grep -E " Mosaic *:|FATAL|AndroidRuntime" -A3 | cut -c1-300 | tail -30
+adb shell am force-stop $P; start 14; tab videos 8; t Others 0 4; t "Garden tour" 0 90; shot 01-video; adb shell dumpsys media_session | grep -E "state=PlaybackState" | head -2
+adb shell input tap 540 320; sleep 0.4; t "Full screen" 0 6; shot 02-land; back; sleep 3; shot 03-back; adb shell input swipe 540 400 540 2000 300; sleep 4; shot 04-mini
+t "Holiday clip" 0 25; shot 05-second; adb logcat -d | grep -E " Mosaic *:|FATAL|AndroidRuntime" -A3 | cut -c1-300 | tail -30
 else
 start 30; shot 01-home; up; shot 02-home2; up; shot 02-home3
 t You; shot 03-you; t "My stats"; shot 04-stats; back
