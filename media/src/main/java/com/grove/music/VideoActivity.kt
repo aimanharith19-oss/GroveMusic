@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import org.videolan.libvlc.LibVLC
 import org.videolan.libvlc.Media
 import org.videolan.libvlc.MediaPlayer
@@ -964,7 +965,9 @@ class VideoActivity : ComponentActivity() {
             delay(30)
             preview?.let { p -> frame = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { p.at(t) } ?: frame }
         }
-        LaunchedEffect(show, playing, scrub) { if (show && playing && scrub == null) { delay(3500); show = false } }
+        // the controls go away 5 seconds after the last touch on the picture
+        var touching by remember { mutableStateOf(false) }
+        LaunchedEffect(show, touching, scrub) { if (show && !touching && scrub == null) { delay(5000); show = false } }
         // never leave the player shrunk in or after picture-in-picture
         LaunchedEffect(inPip.value) { if (!docked) dock.floatValue = 0f }
         LaunchedEffect(dockGo.intValue) {
@@ -1005,6 +1008,15 @@ class VideoActivity : ComponentActivity() {
         fun into(): androidx.compose.ui.geometry.Rect = VideoNow.slot ?: androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset(10 * dens, screenH - 90 * dens), androidx.compose.ui.geometry.Size(112 * dens, 63 * dens))
         fun travel() = (into().top - from().top).coerceAtLeast(200f)
         val scope = rememberCoroutineScope()
+        // light from the video: a tiny copy of the picture some times a second, only while this page is on screen
+        val glow = remember { Ambient() }
+        val lit = !pip && !away.value && !docked
+        LaunchedEffect(videoId) { val v = VideoQueue.all.firstOrNull { it.id == videoId } ?: return@LaunchedEffect
+            val b = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thumbs.get(this@VideoActivity, v, false)?.let { tiny(it) } }; if (b != null) glow.feed(b) }
+        LaunchedEffect(lit) { if (lit) lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+            launch { while (true) { if (dock.floatValue == 0f && !loading.value) sample { glow.feed(it) }; delay(if (playing) 220 else 1000) } }
+            launch(kotlinx.coroutines.Dispatchers.Default) { while (true) delay(if (glow.step(BW.light)) 60 else 200) }
+        } }
         Column(Modifier.fillMaxSize().graphicsLayer { alpha = if (away.value) 0f else 1f }.pointerInput(Unit) {
             // swipe down = the mini player. Measured here, outside the moving layer, from where the finger went down to where it is:
             // a busy moment (video starting) or another control taking a touch no longer loses the swipe. A list scroll wins over it.
@@ -1031,7 +1043,15 @@ class VideoActivity : ComponentActivity() {
                 val fast = speed.calculateVelocity().y
                 glide(if (moved > screenH * 0.12f && fast > -800f || moved > 60f && fast > 1200f) 1f else 0f, (fast / travel()).coerceIn(-12f, 12f))
             }
-        }.drawBehind { drawRect(Color.Black, alpha = if (VideoNow.under.get() > 0) (1f - dock.floatValue * 1.15f).coerceIn(0f, 1f) else 1f) }) {
+        }.drawBehind { drawRect(Color.Black, alpha = if (VideoNow.under.get() > 0) (1f - dock.floatValue * 1.15f).coerceIn(0f, 1f) else 1f)
+            val a = (1f - dock.floatValue * 2.2f).coerceIn(0f, 1f); val box = videoBox
+            if (a > 0f && !pip && box != null) {
+                val w = size.width.toInt(); val h = size.height.toInt(); val to = if (split) box.bottom.coerceIn(0, h) else 0
+                fun put(b: androidx.compose.ui.graphics.ImageBitmap, y: Int, t: Int) { if (t > 0) drawImage(b, dstOffset = androidx.compose.ui.unit.IntOffset(0, y), dstSize = androidx.compose.ui.unit.IntSize(w, t), alpha = a, filterQuality = androidx.compose.ui.graphics.FilterQuality.Low) }
+                if (split) glow.above.value?.let { put(it, 0, box.top.coerceIn(0, h)) }
+                glow.below.value?.let { put(it, to, h - to) }
+            }
+        }) {
         Box((if (split) Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout.union(WindowInsets.statusBarsIgnoringVisibility).only(WindowInsetsSides.Top)).aspectRatio(videoRatio.floatValue.coerceIn(1f, 2.4f)) else Modifier.fillMaxSize())
             .onGloballyPositioned { c ->
                 // where the video really is on screen: picture-in-picture (swipe home or swipe down) grows from here
@@ -1048,7 +1068,9 @@ class VideoActivity : ComponentActivity() {
                     translationX = a.left + (b.left - a.left) * k - (o?.left ?: 0) - (a.left - (o?.left ?: 0)) * z
                     translationY = a.top + (b.top - a.top) * k - (o?.top ?: 0) - (a.top - (o?.top ?: 0)) * z
                 }
-            }.drawBehind { drawRect(Color.Black, alpha = if (split) 1f else 1f - dock.floatValue) }.pointerInput(Unit) {
+            }.drawBehind { if (split) drawRect(Color.Black) }.pointerInput(Unit) {
+            awaitPointerEventScope { while (true) { val e = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); val on = e.changes.any { it.pressed }; if (on != touching) touching = on } }
+        }.pointerInput(Unit) {
             // slide sideways across the picture to seek (full width ≈ 2 minutes, or the whole video if shorter)
             var acc = 0f
             detectHorizontalDragGestures(
@@ -1069,7 +1091,7 @@ class VideoActivity : ComponentActivity() {
         }) {
             var exoView by remember { mutableStateOf<androidx.media3.ui.PlayerView?>(null) }
             if (hw.value) AndroidView({ c -> androidx.media3.ui.PlayerView(c).also { v ->
-                    v.useController = false; v.player = exo; v.setBackgroundColor(android.graphics.Color.BLACK); exoView = v } },
+                    v.useController = false; v.player = exo; v.setBackgroundColor(android.graphics.Color.BLACK); exoView = v; hwView = v } },
                 Modifier.fillMaxSize(), update = { v -> v.player = exo })
             // the picture: VLC's own view, drawn the same way VLC's player does (VLC keeps the video's shape inside it);
             // a TextureView so it moves and resizes exactly with the page
@@ -1106,12 +1128,12 @@ class VideoActivity : ComponentActivity() {
                 else { ownScale = if (fill) MediaPlayer.ScaleType.SURFACE_FIT_SCREEN else MediaPlayer.ScaleType.SURFACE_BEST_FIT; vlcScale = ownScale; fitPicture() }
             }
             // sliding across the middle: big preview frame with how far you've moved
-            scrub?.takeIf { !fromBar || split }?.let { sc ->
+            scrub?.takeIf { !fromBar }?.let { sc ->
                 Column(Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.55f), androidx.compose.foundation.shape.RoundedCornerShape(10.dp))
                     .padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     frame?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop,
                         modifier = Modifier.width(220.dp).height(124.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp))) }
-                    val dlt = sc - if (fromBar) posS.longValue else scrubStart
+                    val dlt = sc - scrubStart
                     Text((if (dlt >= 0) "+" else "−") + t(kotlin.math.abs(dlt)), color = Color.White, fontSize = 22.sp,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold, modifier = Modifier.padding(top = 6.dp))
                     Text("${t(sc)} / ${t(pLen)}", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
@@ -1134,23 +1156,27 @@ class VideoActivity : ComponentActivity() {
                         Btn(Icons.Rounded.Headphones, 40, outline = false) { goAudioOnly() }
                         Btn(Icons.Rounded.PictureInPictureAlt, 40, outline = false) { enterPip() }
                     }
-                    if (!split) Row(Modifier.align(Alignment.Center), horizontalArrangement = Arrangement.spacedBy(if (landscape) 64.dp else 40.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // a wide, low picture gets smaller buttons
+                    val big = if (landscape) 72 else if (videoRatio.floatValue > 2f) 50 else 60
+                    if (scrub == null) Row(Modifier.align(Alignment.Center).then(if (split) Modifier.offset(y = (-4).dp) else Modifier), horizontalArrangement = Arrangement.spacedBy(if (landscape) 34.dp else 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Btn(Icons.Rounded.Replay10, 46, outline = false, name = "Back 10 seconds") { skip(-10_000) }
                         // previous: back to the start, or (in the first seconds) back to what you watched before
-                        Btn(Icons.Rounded.SkipPrevious, 46, outline = false) { if (pTime > 5000) pTime = 0 else playPrevious() }
-                        Box(Modifier.size(72.dp).clip(CircleShape).background(Color.White)
+                        Btn(Icons.Rounded.SkipPrevious, 48, outline = false, name = "Previous") { if (pTime > 5000) pTime = 0 else playPrevious() }
+                        Box(Modifier.size(big.dp).clip(CircleShape).background(Color.White)
                             .pointerInput(Unit) { detectTapGestures { toggle() } }, contentAlignment = Alignment.Center) {
-                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause", tint = Color.Black, modifier = Modifier.size(42.dp))
+                            Icon(if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow, "Play or pause", tint = Color.Black, modifier = Modifier.size((big * 0.58f).dp))
                         }
-                        Btn(Icons.Rounded.SkipNext, 46, outline = false) { playNextEpisode() }
+                        Btn(Icons.Rounded.SkipNext, 48, outline = false, name = "Next") { playNextEpisode() }
+                        Btn(Icons.Rounded.Forward10, 46, outline = false, name = "Forward 10 seconds") { skip(10_000) }
                     }
                     Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().windowInsetsPadding(WindowInsets.displayCutout)
                         .then(if (split) Modifier else Modifier.navigationBarsPadding()).padding(horizontal = 12.dp)) {
-                        if (scrub != null && fromBar && !split) Box(Modifier.fillMaxWidth().height(110.dp)) {
+                        if (scrub != null && fromBar) Box(Modifier.fillMaxWidth().height(if (split) 88.dp else 110.dp)) {
                             androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
-                                val w = 160.dp
+                                val w = if (split) 120.dp else 160.dp
                                 val x = (maxWidth * scrubFrac - w / 2).coerceIn(0.dp, maxWidth - w)
                                 Column(Modifier.padding(start = x).width(w), horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Box(Modifier.width(w).height(90.dp).clip(R8).background(Color.Black)) {
+                                    Box(Modifier.width(w).aspectRatio(16f / 9f).clip(R8).background(Color.Black)) {
                                         frame?.let { androidx.compose.foundation.Image(it.asImageBitmap(), null, contentScale = androidx.compose.ui.layout.ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
                                     }
                                     Text(t(scrub!!), color = Color.White, fontSize = 13.sp)
@@ -1158,11 +1184,11 @@ class VideoActivity : ComponentActivity() {
                             }
                         }
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (split) Spacer(Modifier.weight(1f)) else Text("${t(posS.longValue)} / ${t(durS.longValue)}", color = Color.White, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                            Text("${t(posS.longValue)} / ${t(durS.longValue)}", color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 4.dp))
                             if (landscape) Btn(if (fill) Icons.Rounded.FitScreen else Icons.Rounded.AspectRatio, 38, outline = false) { fill = !fill }
-                            Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, 38, outline = false) { if (landscape) exitFull() else enterFull() }
+                            Btn(if (landscape) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen, 38, outline = false, name = "Full screen") { if (landscape) exitFull() else enterFull() }
                         }
-                        if (!split) SeekBar(posS, durS, Color.White, Color.White.copy(alpha = 0.3f), onDrag = { ms, f -> scrub = ms; scrubFrac = f; fromBar = ms != null }) { pTime = it }
+                        SeekBar(posS, durS, Color.White, Color.White.copy(alpha = 0.3f), onDrag = { ms, f -> scrub = ms; scrubFrac = f; fromBar = ms != null }) { pTime = it }
                     }
                 }
             }
@@ -1171,13 +1197,13 @@ class VideoActivity : ComponentActivity() {
                 Box(Modifier.fillMaxHeight().fillMaxWidth(if (durS.longValue > 0) (posS.longValue.toFloat() / durS.longValue).coerceIn(0f, 1f) else 0f).background(Color.White))
             }
         }
-        if (split) EpisodeList(cur!!, eps, playing, posS, durS, { ms, f -> scrub = ms; scrubFrac = f; fromBar = ms != null }, Modifier.weight(1f).graphicsLayer { val k = dock.floatValue; alpha = (1f - k * 2.2f).coerceIn(0f, 1f); translationY = k * size.height })
+        if (split) EpisodeList(cur!!, eps, Modifier.weight(1f).graphicsLayer { val k = dock.floatValue; alpha = (1f - k * 2.2f).coerceIn(0f, 1f); translationY = k * size.height })
         }
     }
 
     /** under the video (portrait only), like YouTube: title, like / share, then the show's episodes, the queue, or "up next" picks */
     @Composable
-    private fun EpisodeList(curV: Video, epsIn: List<Video>, playing: Boolean, posS: State<Long>, durS: State<Long>, onDrag: (Long?, Float) -> Unit, modifier: Modifier) {
+    private fun EpisodeList(curV: Video, epsIn: List<Video>, modifier: Modifier) {
         val ctx = this@VideoActivity
         val showList = epsIn.size > 1 && curV.id in VideoQueue.playlist
         val recs = remember(curV.id) { if (showList) emptyList() else upNextFor(ctx, curV) }
@@ -1195,33 +1221,23 @@ class VideoActivity : ComponentActivity() {
         val title = if (curEp != null) "%s · S%02dE%02d · %s".format(curV.parsed.title, curV.parsed.season ?: 0, curV.parsed.episode ?: 0, curEp) else title0
         val favKey = "v:${curV.id}"
         var liked by remember(curV.id) { mutableStateOf(favKey in Prefs(ctx).videoFavs) }
-        // the page in the video's own colour, like the music player
-        val color by androidx.compose.animation.animateColorAsState(produceState(BW.card, curV.id, BW.light) {
-            value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { Thumbs.get(ctx, curV, kind == "mtv")?.let(::pageColor) } ?: BW.card }.value, androidx.compose.animation.core.tween(500), label = "page colour")
         var times by remember(curV.id) { mutableIntStateOf(0) }
         LaunchedEffect(curV.id) { times = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { StatsLog.readWatch(ctx).count { it.id == curV.id && it.ms >= 30_000 } } }
-        Column(modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Brush.verticalGradient(0f to color, 0.7f to color, 1f to BW.bg)).navigationBarsPadding()) {
+        Column(modifier.fillMaxWidth()) { // no background: the light of the video is behind it
             Column(Modifier.padding(start = 20.dp, end = 20.dp, top = 14.dp)) {
                 T(cap(title), size = 21, bold = true, max = 2)
                 T(listOf(channel, cap(VideoKinds.label(kind)), videoAgo(curV.added * 1000)).filter { it.isNotBlank() }.distinct().joinToString(" · "), Modifier.padding(top = 2.dp), 14, BW.fg.copy(alpha = 0.7f))
                 Pills(Modifier.padding(top = 12.dp, bottom = 4.dp)) {
                     PillBtn(Icons.Rounded.PlayArrow, "Times watched", "$times")
                     PillBtn(if (liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder, if (liked) "Unlike" else "Like", if (liked) "Liked" else "Like") { liked = toggleVideoFav(ctx, favKey) }
-                    PillBtn(Icons.Rounded.Headphones, "Sound only") { goAudioOnly() }
-                    PillBtn(Icons.Rounded.PictureInPictureAlt, "Small window") { enterPip() }
                     PillBtn(Icons.Rounded.Share, "Share") {
                         try { startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("video/*").putExtra(Intent.EXTRA_STREAM, curV.uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share video")) }
                         catch (e: Exception) { android.util.Log.w("Mosaic", "sharing a video", e); toast(ctx, "Couldn't share this video") }
                     }
                 }
-                SeekBar(posS, durS, off = BW.fg.copy(alpha = 0.25f), onDrag = onDrag) { pTime = it }
-                TimeRow(posS, durS, "")
-                BigControls(playing, { toggle() }, { if (pTime > 5000) pTime = 0 else playPrevious() }, { playNextEpisode() },
-                    { IconBtn(Icons.Rounded.Replay10, "Back 10 seconds", size = 30) { skip(-10_000) } }, { IconBtn(Icons.Rounded.Forward10, "Forward 10 seconds", size = 30) { skip(10_000) } }, size = 68)
-                Box(Modifier.align(Alignment.CenterHorizontally).padding(top = 2.dp).size(40.dp, 4.dp).clip(Pill).background(BW.fg.copy(alpha = 0.3f)))
-                T(if (isShow) "${curV.parsed.title}, ${eps.size} episodes" else if (showList) "Queue, ${eps.size} videos" else "Up next", Modifier.padding(top = 10.dp, bottom = 6.dp), 17, bold = true)
+                T(if (isShow) "${curV.parsed.title}, ${eps.size} episodes" else if (showList) "Queue, ${eps.size} videos" else "Up next", Modifier.padding(top = 14.dp, bottom = 6.dp), 17, bold = true)
             }
-        androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxWidth()) {
+        androidx.compose.foundation.lazy.LazyColumn(state = state, modifier = Modifier.weight(1f).fillMaxWidth(), contentPadding = WindowInsets.navigationBars.asPaddingValues()) {
             items(eps.size) { i ->
                 val e = eps[i]
                 val now = e.id == videoId
@@ -1238,15 +1254,27 @@ class VideoActivity : ComponentActivity() {
         }
     }
 
+    /** a tiny copy of the picture on screen, for the light around it */
+    private fun sample(got: (android.graphics.Bitmap) -> Unit) {
+        val b = android.graphics.Bitmap.createBitmap(Ambient.W, Ambient.H, android.graphics.Bitmap.Config.ARGB_8888)
+        val sv = hwView?.takeIf { hw.value }?.videoSurfaceView as? android.view.SurfaceView
+        try {
+            if (hw.value) { if (sv != null && sv.holder.surface.isValid) android.view.PixelCopy.request(sv, b, { if (it == android.view.PixelCopy.SUCCESS) got(b) }, handler) }
+            else vlcView?.let { textureOf(it) }?.takeIf { it.isAvailable && it.width > 0 }?.let { it.getBitmap(b); got(b) }
+        } catch (e: IllegalArgumentException) { android.util.Log.i("Mosaic", "no picture to take light from yet: $e") } // the picture is just moving to another place
+    }
+    private fun tiny(b: android.graphics.Bitmap) = android.graphics.Bitmap.createScaledBitmap(if (b.config == android.graphics.Bitmap.Config.HARDWARE) b.copy(android.graphics.Bitmap.Config.ARGB_8888, false) else b, Ambient.W, Ambient.H, true)
+    private var hwView: androidx.media3.ui.PlayerView? = null
+
     private fun portraitNow() = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     private fun t(ms: Long): String { val s = ms / 1000; return if (s >= 3600) "%d:%02d:%02d".format(s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(s / 60, s % 60) }
 
     @Composable
-    private fun Btn(icon: ImageVector, size: Int = 44, outline: Boolean = true, onClick: () -> Unit) {
+    private fun Btn(icon: ImageVector, size: Int = 44, outline: Boolean = true, name: String? = null, onClick: () -> Unit) {
         Box(Modifier.size(size.dp).clip(CircleShape).then(if (outline) Modifier.border(2.dp, Color.White, CircleShape) else Modifier)
             .pointerInput(Unit) { detectTapGestures { onClick() } }, contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size((size * 0.6f).dp))
+            Icon(icon, name, tint = Color.White, modifier = Modifier.size((size * 0.6f).dp))
         }
     }
 }
